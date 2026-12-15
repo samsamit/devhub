@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@dev-hub/web",
+        "exec",
+        "vp",
+        "dev",
+        "--port",
+        "5273",
+        "--strictPort"
+      ],
+      "port": 5273
+    },
+    {
+      "name": "server",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["--watch", "app/server.ts", "--dev"],
+      "port": 5274
+    },
+    {
+      "name": "daily",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["start"],
+      "port": 5280
+    }
+  ]
+}

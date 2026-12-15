@@ -1,0 +1,195 @@
+// Pages' rules (docs/specs/pages.md 3): titles, size, edits, and the ticket a
+// page links to, read through tickets' own verb (D8).
+
+import { VerbFailure, type VerbContext } from "@dev-hub/core";
+import { HTML_MAX, TITLE_MAX, type Chat, type Page } from "./contract.ts";
+import { syncExport } from "./export.ts";
+import { pagesStore } from "./store.ts";
+
+export type Deps = { now: () => Date; newId: () => string };
+export const realDeps: Deps = { now: () => new Date(), newId: () => crypto.randomUUID() };
+
+export function checkTitle(title: string): string {
+  const t = title.trim();
+  if (t.length === 0) throw new VerbFailure("a page needs a title");
+  if (/[\r\n]/.test(t)) throw new VerbFailure("a page's title is one line");
+  if (t.length > TITLE_MAX)
+    throw new VerbFailure(`a page's title is at most ${TITLE_MAX} characters`);
+  return t;
+}
+
+export function checkHtml(html: string): string {
+  if (html.length > HTML_MAX) {
+    throw new VerbFailure(
+      `the page is ${html.length} characters; at most ${HTML_MAX}: split it into pages`,
+    );
+  }
+  return html;
+}
+
+export type Edit = { find: string; replace: string };
+
+/** The text after each edit in turn; each `find` must be there exactly once when its turn comes. */
+export function applyEdits(html: string, edits: readonly Edit[]): string {
+  let text = html;
+  edits.forEach(({ find, replace }, i) => {
+    const at = text.indexOf(find);
+    const which = `edit ${i + 1} of ${edits.length}`;
+    if (find.length === 0) throw new VerbFailure(`${which}: find is empty`);
+    if (at < 0)
+      throw new VerbFailure(`${which}: its find text isn't in the page; nothing was saved`);
+    if (text.indexOf(find, at + 1) >= 0) {
+      throw new VerbFailure(
+        `${which}: its find text is in the page more than once; add context to make it unique. ` +
+          "Nothing was saved",
+      );
+    }
+    text = text.slice(0, at) + replace + text.slice(at + find.length);
+  });
+  return text;
+}
+
+function call(ctx: VerbContext) {
+  if (!ctx.call) throw new Error("pages needs ctx.call");
+  return ctx.call;
+}
+
+/** Refuses a project that isn't in dev-hub's list. */
+export async function checkProject(ctx: VerbContext, projectId: string): Promise<void> {
+  const { projects } = (await call(ctx)("projects.list", { includeHidden: true })) as {
+    projects: { id: string }[];
+  };
+  if (!projects.some((p) => p.id === projectId)) {
+    throw new VerbFailure(`no project "${projectId}"; projects.list lists them`);
+  }
+}
+
+/** The ticket by id or key, read through tickets.get; refused while tickets is off. */
+export async function ticketOf(
+  ctx: VerbContext,
+  projectId: string,
+  ticketId: string,
+): Promise<{ id: string; key: string }> {
+  if (ctx.verb && !ctx.verb("tickets.get")) {
+    throw new VerbFailure("the tickets feature is off, so a page can't be linked to a ticket");
+  }
+  const { ticket } = (await call(ctx)("tickets.get", { projectId, ticketId })) as {
+    ticket: { id: string; key: string };
+  };
+  return { id: ticket.id, key: ticket.key };
+}
+
+/**
+ * The ticket of the project the calling session works on, when it is linked
+ * to exactly one (session-tools.md 7): a ticket session's page goes on its
+ * ticket. Best-effort: no session, tickets off or a failure link none.
+ */
+export async function sessionTicket(
+  ctx: VerbContext,
+  projectId: string,
+): Promise<{ id: string; key: string } | null> {
+  if (!ctx.session || (ctx.verb && !ctx.verb("tickets.list"))) return null;
+  try {
+    const { tickets } = (await call(ctx)("tickets.list", { projectId, category: "all" })) as {
+      tickets: { id: string; key: string; sessionIds?: string[] }[];
+    };
+    const own = tickets.filter((t) => t.sessionIds?.includes(ctx.session!));
+    return own.length === 1 ? { id: own[0]!.id, key: own[0]!.key } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The page in the project, or a failure saying so. */
+export function pageIn(ctx: VerbContext, projectId: string, id: string): Page {
+  const page = pagesStore(ctx.db).get(projectId, id);
+  if (!page) throw new VerbFailure(`no page "${id}" in this project; pages.list lists them`);
+  return page;
+}
+
+/** Saves a changed page as one more revision, by the calling session, and emits it. */
+export function saveRevision(
+  ctx: VerbContext,
+  deps: Deps,
+  page: Page,
+  change: Partial<Page>,
+): Page {
+  const next: Page = {
+    ...page,
+    ...change,
+    revision: page.revision + 1,
+    updatedBy: ctx.session ?? null,
+    updatedAt: deps.now().toISOString(),
+  };
+  pagesStore(ctx.db).save(next);
+  syncExport(next);
+  ctx.emit({ type: "pages.saved", page: next });
+  return next;
+}
+
+type RoomRow = { id: string; members: { sessionId?: string | null }[] };
+
+/** The project's rooms, through rooms' own verb; none while rooms is off. */
+async function roomsOf(ctx: VerbContext, projectId: string): Promise<RoomRow[]> {
+  if (ctx.verb && !ctx.verb("rooms.list")) return [];
+  const { rooms } = (await call(ctx)("rooms.list", { projectId })) as { rooms: RoomRow[] };
+  return rooms;
+}
+
+/**
+ * The chat a page written by this session links to (page-context.md 2): the
+ * session's room when it is a member of one in the project, else the session;
+ * none for the person or the CLI. Best-effort: a failed room lookup links the
+ * session.
+ */
+export async function writerChat(ctx: VerbContext, projectId: string): Promise<Chat | null> {
+  if (!ctx.session) return null;
+  try {
+    const room = (await roomsOf(ctx, projectId)).find((r) =>
+      r.members.some((m) => m.sessionId === ctx.session),
+    );
+    if (room) return { kind: "room", id: room.id };
+  } catch {
+    // The session, then.
+  }
+  return { kind: "session", id: ctx.session };
+}
+
+/**
+ * Refuses a chat a page can't be linked to (page-context.md 2). The person may
+ * link any session or room of the page's project. An agent only its own chat:
+ * its own session, or a room it is a member of; a linked page goes with every
+ * message the person sends there, so an agent can't put one in another
+ * session's context (ADR 0002 keeps sessions it didn't start out of its reach).
+ */
+export async function checkChat(ctx: VerbContext, projectId: string, chat: Chat): Promise<void> {
+  const agent = ctx.caller === "agent";
+  if (chat.kind === "session") {
+    if (chat.id === ctx.session) return;
+    if (agent) {
+      throw new VerbFailure(
+        "an agent links a page to its own session or room only; the user links others",
+      );
+    }
+    if (ctx.verb && !ctx.verb("sessions.list")) {
+      throw new VerbFailure("the sessions feature is off, so a page can't be linked to a session");
+    }
+    const { sessions } = (await call(ctx)("sessions.list", { projectId })) as {
+      sessions: { id: string }[];
+    };
+    if (!sessions.some((s) => s.id === chat.id)) {
+      throw new VerbFailure(`no session "${chat.id}" in this project; sessions.list lists them`);
+    }
+    return;
+  }
+  if (ctx.verb && !ctx.verb("rooms.list")) {
+    throw new VerbFailure("the rooms feature is off, so a page can't be linked to a room");
+  }
+  const room = (await roomsOf(ctx, projectId)).find((r) => r.id === chat.id);
+  if (!room) throw new VerbFailure(`no room "${chat.id}" in this project; rooms.list lists them`);
+  if (agent && !room.members.some((m) => m.sessionId && m.sessionId === ctx.session)) {
+    throw new VerbFailure(
+      "an agent links a page to its own session or room only; the user links others",
+    );
+  }
+}

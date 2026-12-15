@@ -1,0 +1,16 @@
+@import "tailwindcss";
+@import "@dev-hub/core/ui/theme.css";
+
+/* Tailwind scans core's UI package and features for class names too. */
+@source "../../core/ui";
+@source "../../features";
+
+/* The page itself never scrolls (T-11): the shell fills the viewport and each
+   pane, the sidebar and every list scroll on their own. `clip`, not `hidden`:
+   a hidden box can still be scrolled by script or by focus moving into it. */
+html,
+body,
+#root {
+  height: 100%;
+  overflow: clip;
+}

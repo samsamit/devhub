@@ -1,0 +1,9 @@
+{
+  "name": "@dev-hub/tests",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dev-hub/core": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

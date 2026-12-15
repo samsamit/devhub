@@ -1,0 +1,28 @@
+{
+  "name": "@dev-hub/feature-sessions",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./manifest.ts",
+    "./chat": "./chat.ts",
+    "./fake-sdk": "./fake-sdk.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.332",
+    "@anthropic-ai/sdk": "1.10.0",
+    "@dev-hub/core": "workspace:*",
+    "@dnd-kit/core": "6.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@tanstack/react-virtual": "3.14.25",
+    "lucide-react": "1.75.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "happy-dom": "21.0.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

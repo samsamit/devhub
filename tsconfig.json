@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "app",
+    "cli",
+    "core",
+    "features",
+    "spikes",
+    "tests",
+    "lint",
+    "scripts",
+    ".claude/hooks",
+    "*.ts"
+  ]
+}

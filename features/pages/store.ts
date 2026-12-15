@@ -1,0 +1,227 @@
+// Pages in SQLite (docs/specs/pages.md 2): dev-hub's own data, in `pages_pages`.
+
+import type { DatabaseSync } from "@dev-hub/core";
+import type { Chat, Page } from "./contract.ts";
+
+export const migrations = [
+  {
+    id: "001-create-pages",
+    sql: `CREATE TABLE pages_pages (
+      id TEXT PRIMARY KEY,
+      project_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      html TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      ticket_id TEXT,
+      ticket_key TEXT,
+      created_by TEXT,
+      updated_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE INDEX pages_pages_project ON pages_pages (project_id, updated_at);
+    CREATE INDEX pages_pages_ticket ON pages_pages (ticket_id);`,
+  },
+  {
+    // T-28: pages linked to chats, and what each chat last got of the page.
+    id: "002-page-chats",
+    sql: `CREATE TABLE pages_chats (
+      page_id TEXT NOT NULL,
+      chat_kind TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      linked_at TEXT NOT NULL,
+      sent_revision INTEGER,
+      sent_text TEXT,
+      PRIMARY KEY (page_id, chat_kind, chat_id)
+    );
+    CREATE INDEX pages_chats_chat ON pages_chats (chat_kind, chat_id);`,
+  },
+];
+
+type ChatRow = { page_id: string; chat_kind: Chat["kind"]; chat_id: string };
+
+type Row = {
+  id: string;
+  project_id: string;
+  title: string;
+  html: string;
+  revision: number;
+  ticket_id: string | null;
+  ticket_key: string | null;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+const pageOf = (r: Row, chats: Chat[]): Page => ({
+  id: r.id,
+  projectId: r.project_id,
+  title: r.title,
+  html: r.html,
+  revision: r.revision,
+  ticket: r.ticket_id && r.ticket_key ? { id: r.ticket_id, key: r.ticket_key } : null,
+  chats,
+  createdBy: r.created_by,
+  updatedBy: r.updated_by,
+  createdAt: r.created_at,
+  updatedAt: r.updated_at,
+});
+
+export function pagesStore(db: DatabaseSync) {
+  const chatsOf = (pageIds: readonly string[]): Map<string, Chat[]> => {
+    const out = new Map<string, Chat[]>();
+    if (pageIds.length === 0) return out;
+    const rows = db
+      .prepare(
+        `SELECT page_id, chat_kind, chat_id FROM pages_chats
+         WHERE page_id IN (${pageIds.map(() => "?").join(", ")}) ORDER BY linked_at, rowid`,
+      )
+      .all(...pageIds) as ChatRow[];
+    for (const r of rows) {
+      const list = out.get(r.page_id) ?? [];
+      list.push({ kind: r.chat_kind, id: r.chat_id });
+      out.set(r.page_id, list);
+    }
+    return out;
+  };
+  const pagesOf = (rows: Row[]): Page[] => {
+    const chats = new Map<string, Chat[]>();
+    // SQLite takes at most a few hundred parameters at once.
+    for (let i = 0; i < rows.length; i += 200) {
+      for (const [k, v] of chatsOf(rows.slice(i, i + 200).map((r) => r.id))) chats.set(k, v);
+    }
+    return rows.map((r) => pageOf(r, chats.get(r.id) ?? []));
+  };
+  return {
+    insert(page: Page) {
+      db.prepare(
+        `INSERT INTO pages_pages (id, project_id, title, html, revision, ticket_id, ticket_key,
+           created_by, updated_by, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        page.id,
+        page.projectId,
+        page.title,
+        page.html,
+        page.revision,
+        page.ticket?.id ?? null,
+        page.ticket?.key ?? null,
+        page.createdBy,
+        page.updatedBy,
+        page.createdAt,
+        page.updatedAt,
+      );
+    },
+    save(page: Page) {
+      db.prepare(
+        `UPDATE pages_pages SET title = ?, html = ?, revision = ?, ticket_id = ?, ticket_key = ?,
+           updated_by = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        page.title,
+        page.html,
+        page.revision,
+        page.ticket?.id ?? null,
+        page.ticket?.key ?? null,
+        page.updatedBy,
+        page.updatedAt,
+        page.id,
+      );
+    },
+    /** The page, when it is in this project. */
+    get(projectId: string, id: string): Page | undefined {
+      const row = db
+        .prepare("SELECT * FROM pages_pages WHERE id = ? AND project_id = ?")
+        .get(id, projectId) as Row | undefined;
+      return row && pagesOf([row])[0];
+    },
+    /** The page, in whichever project. */
+    byId(id: string): Page | undefined {
+      const row = db.prepare("SELECT * FROM pages_pages WHERE id = ?").get(id) as Row | undefined;
+      return row && pagesOf([row])[0];
+    },
+    /** The project's pages (optionally one ticket's), the latest change first. */
+    list(projectId: string, ticketId?: string): Page[] {
+      const rows = (
+        ticketId === undefined
+          ? db
+              .prepare(
+                "SELECT * FROM pages_pages WHERE project_id = ? ORDER BY updated_at DESC, id",
+              )
+              .all(projectId)
+          : db
+              .prepare(
+                `SELECT * FROM pages_pages WHERE project_id = ? AND ticket_id = ?
+               ORDER BY updated_at DESC, id`,
+              )
+              .all(projectId, ticketId)
+      ) as Row[];
+      return pagesOf(rows);
+    },
+    /** Every page linked to the ticket. */
+    ofTicket(ticketId: string): Page[] {
+      return pagesOf(
+        db.prepare("SELECT * FROM pages_pages WHERE ticket_id = ?").all(ticketId) as Row[],
+      );
+    },
+    delete(id: string) {
+      db.prepare("DELETE FROM pages_pages WHERE id = ?").run(id);
+      db.prepare("DELETE FROM pages_chats WHERE page_id = ?").run(id);
+    },
+    /** Links the page to the chat; false when it was linked already. */
+    link(pageId: string, chat: Chat, at: string): boolean {
+      const r = db
+        .prepare(
+          `INSERT OR IGNORE INTO pages_chats (page_id, chat_kind, chat_id, linked_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run(pageId, chat.kind, chat.id, at);
+      return Number(r.changes) > 0;
+    },
+    /** Unlinks the page from the chat; false when it wasn't linked. */
+    unlink(pageId: string, chat: Chat): boolean {
+      const r = db
+        .prepare("DELETE FROM pages_chats WHERE page_id = ? AND chat_kind = ? AND chat_id = ?")
+        .run(pageId, chat.kind, chat.id);
+      return Number(r.changes) > 0;
+    },
+    /** The ids of the pages linked to the chat. */
+    ofChat(chat: Chat): string[] {
+      return (
+        db
+          .prepare("SELECT page_id FROM pages_chats WHERE chat_kind = ? AND chat_id = ?")
+          .all(chat.kind, chat.id) as { page_id: string }[]
+      ).map((r) => r.page_id);
+    },
+    /** What the chat last got of the page; undefined when it isn't linked there. */
+    sent(pageId: string, chat: Chat): { revision: number | null; text: string | null } | undefined {
+      const row = db
+        .prepare(
+          `SELECT sent_revision, sent_text FROM pages_chats
+           WHERE page_id = ? AND chat_kind = ? AND chat_id = ?`,
+        )
+        .get(pageId, chat.kind, chat.id) as
+        | { sent_revision: number | null; sent_text: string | null }
+        | undefined;
+      return row && { revision: row.sent_revision, text: row.sent_text };
+    },
+    /** Notes what a linked chat got; nothing for a chat the page isn't linked to. */
+    recordSent(pageId: string, chat: Chat, revision: number, text: string) {
+      db.prepare(
+        `UPDATE pages_chats SET sent_revision = ?, sent_text = ?
+         WHERE page_id = ? AND chat_kind = ? AND chat_id = ?`,
+      ).run(revision, text, pageId, chat.kind, chat.id);
+    },
+    /** Deletes the project's pages; returns their ids. */
+    deleteProject(projectId: string): string[] {
+      const ids = (
+        db.prepare("SELECT id FROM pages_pages WHERE project_id = ?").all(projectId) as {
+          id: string;
+        }[]
+      ).map((r) => r.id);
+      db.prepare("DELETE FROM pages_pages WHERE project_id = ?").run(projectId);
+      for (const id of ids) db.prepare("DELETE FROM pages_chats WHERE page_id = ?").run(id);
+      return ids;
+    },
+  };
+}

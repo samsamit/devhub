@@ -1,0 +1,19 @@
+dev-hub
+Copyright 2026 Samu Tiainen
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes material from the following third-party projects, each under its
+own licence:
+
+- .claude/skills/impeccable: from https://github.com/pbakaus/impeccable,
+  Apache License 2.0.
+- .claude/skills/react-best-practices: from
+  https://github.com/vercel-labs/agent-skills, MIT License.
+- .claude/skills/hono: from https://github.com/honojs/skills, MIT License.
+- .claude/skills/vitest: from https://github.com/antfu/skills (generated from
+  https://github.com/vitest-dev/vitest), MIT License.
+- .claude/skills/shadcn and core/ui/components: from
+  https://github.com/shadcn-ui/ui, MIT License.
+- features/harness/claude-settings.schema.json: from SchemaStore,
+  https://github.com/SchemaStore/schemastore, Apache License 2.0.

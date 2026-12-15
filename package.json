@@ -1,0 +1,34 @@
+{
+  "name": "dev-hub",
+  "private": true,
+  "description": "The one app a developer opens to work with Claude across all their projects.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/samsamit/devhub.git"
+  },
+  "type": "module",
+  "scripts": {
+    "start": "pnpm --filter @dev-hub/web build && node app/server.ts",
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:server": "node --watch app/server.ts --dev",
+    "dev:web": "pnpm --filter @dev-hub/web exec vp dev --port 5273 --strictPort",
+    "devhub": "node cli/main.ts",
+    "stress": "pnpm --filter @dev-hub/web build && node app/stress.ts",
+    "demo": "pnpm --filter @dev-hub/web build && node app/demo.ts",
+    "shots": "node scripts/shots.ts",
+    "shots:browser": "playwright-core install chromium"
+  },
+  "dependencies": {
+    "@dev-hub/cli": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "playwright-core": "1.65.1",
+    "vite-plus": "1.6.0"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@10.28.0"
+}

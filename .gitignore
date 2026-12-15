@@ -1,0 +1,20 @@
+node_modules/
+dist/
+*.db
+*.db-wal
+*.db-shm
+.env
+.DS_Store
+
+# Claude Code hook state
+.claude/.gate/
+.claude/settings.local.json
+.claude/worktrees/
+
+# guild's ticket worktrees
+.worktrees/
+
+# Local secrets, logs and tool state
+.env.*
+*.log
+.impeccable/

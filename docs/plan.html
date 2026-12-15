@@ -1,0 +1,775 @@
+<title>dev-hub Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a drafting sheet. A sticky index rail on the left, sections stacked on the right; state shown as stamped pills. */
+:root {
+  --paper: #f5f6f8;
+  --sheet: #ffffff;
+  --ink: #17202c;
+  --ink-soft: #4d5868;
+  --rule: #d9dee6;
+  --accent: #1f5fd1;
+  --accent-soft: #e5edfb;
+  --core: #1f5fd1;
+  --around: #c2622d;
+  --meta: #8a5cc4;
+  --glue: #6b7a8f;
+  --web: #2c8a7a;
+  --tests: #a7b1bf;
+  --ok: #1d7a4a;  --ok-bg: #e2f3ea;
+  --warn: #9a5b00; --warn-bg: #fcefd9;
+  --no: #b0303a;  --no-bg: #fbe4e6;
+  --open: #4d5868; --open-bg: #eceff3;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0f141b; --sheet: #161d27; --ink: #e6ebf2; --ink-soft: #9aa6b6; --rule: #2a3442;
+    --accent: #7aa7ff; --accent-soft: #1c2b47;
+    --core: #6f9dff; --around: #e88a55; --meta: #b08ae6; --glue: #8796ab; --web: #4fbfa9; --tests: #4a5566;
+    --ok: #6fd39c; --ok-bg: #16301f; --warn: #f0b45a; --warn-bg: #352710; --no: #f08890; --no-bg: #3a1a1e; --open: #aab4c3; --open-bg: #222b37;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0f141b; --sheet: #161d27; --ink: #e6ebf2; --ink-soft: #9aa6b6; --rule: #2a3442;
+  --accent: #7aa7ff; --accent-soft: #1c2b47;
+  --core: #6f9dff; --around: #e88a55; --meta: #b08ae6; --glue: #8796ab; --web: #4fbfa9; --tests: #4a5566;
+  --ok: #6fd39c; --ok-bg: #16301f; --warn: #f0b45a; --warn-bg: #352710; --no: #f08890; --no-bg: #3a1a1e; --open: #aab4c3; --open-bg: #222b37;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--paper); color: var(--ink);
+  font: 15px/1.6 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 64px;
+}
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+p { margin: 0; }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+a { color: var(--accent); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+.wrap { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 200px 1fr; gap: 40px; }
+@media (max-width: 860px) { .wrap { grid-template-columns: 1fr; gap: 0; } .rail { display: none; } }
+
+/* header */
+.masthead { max-width: 1180px; margin: 0 auto; padding-block: 40px 28px; border-bottom: 1px solid var(--rule); margin-bottom: 32px; display: grid; gap: 14px; }
+.eyebrow { font: 500 12px/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.masthead h1 { font-size: clamp(32px, 5vw, 48px); line-height: 1.05; }
+.masthead .lede { color: var(--ink-soft); max-width: 62ch; font-size: 16px; }
+.status { display: flex; flex-wrap: wrap; gap: 8px 20px; font: 13px/1.4 var(--f-mono); color: var(--ink-soft); }
+.status b { color: var(--ink); font-weight: 500; }
+
+/* rail */
+.rail { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; display: grid; gap: 2px; font-size: 14px; }
+.rail a { color: var(--ink-soft); text-decoration: none; padding: 6px 10px; border-radius: 6px; display: flex; justify-content: space-between; gap: 8px; }
+.rail a:hover { background: var(--accent-soft); color: var(--ink); }
+.rail .n { font-family: var(--f-mono); font-size: 12px; color: var(--ink-soft); }
+
+main { display: grid; gap: 56px; min-width: 0; }
+section { display: grid; gap: 18px; scroll-margin-top: 24px; }
+.sec-head { display: grid; gap: 6px; }
+.sec-head h2 { font-size: 24px; }
+.sec-head p { color: var(--ink-soft); max-width: 68ch; }
+
+/* pills */
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 11px/1 var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 8px; border-radius: 999px; white-space: nowrap; }
+.pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill.open { color: var(--open); background: var(--open-bg); }
+.pill.proposed { color: var(--warn); background: var(--warn-bg); }
+.pill.decided { color: var(--ok); background: var(--ok-bg); }
+.pill.out { color: var(--no); background: var(--no-bg); }
+
+/* loop */
+.loop { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; }
+.node { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; flex: 1 1 140px; display: grid; gap: 4px; align-content: start; }
+.node h3 { font-size: 15px; }
+.node p { font-size: 13px; color: var(--ink-soft); line-height: 1.45; }
+.arrow { align-self: center; color: var(--ink-soft); font-family: var(--f-mono); }
+@media (max-width: 640px) { .arrow { display: none; } }
+.note { font-size: 14px; color: var(--ink-soft); border-left: 2px solid var(--accent); padding-left: 12px; max-width: 70ch; }
+
+/* size chart */
+.chart { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; display: grid; gap: 12px; }
+.bar-row { display: grid; grid-template-columns: 190px 1fr 64px; gap: 14px; align-items: center; font-size: 14px; }
+.bar-row .lbl { display: grid; line-height: 1.3; }
+.bar-row .lbl small { color: var(--ink-soft); font-size: 12px; }
+.track { height: 18px; background: var(--paper); border-radius: 4px; overflow: hidden; }
+.fill { height: 100%; border-radius: 4px; }
+.bar-row .val { font: 500 13px var(--f-mono); text-align: right; font-variant-numeric: tabular-nums; }
+.axis { display: grid; grid-template-columns: 190px 1fr 64px; gap: 14px; font: 11px var(--f-mono); color: var(--ink-soft); }
+.axis .ticks { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 4px; }
+@media (max-width: 560px) { .bar-row, .axis { grid-template-columns: 1fr 52px; } .bar-row .lbl { grid-column: 1 / -1; } .axis > span:first-child { display: none; } }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.fact { border-top: 2px solid var(--ink); padding-top: 10px; display: grid; gap: 2px; }
+.fact b { font: 600 26px/1.1 var(--f-display); font-variant-numeric: tabular-nums; }
+.fact span { font-size: 13px; color: var(--ink-soft); }
+
+/* cards grid */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; }
+.card-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.card h3 { font-size: 16px; }
+.card p { font-size: 14px; color: var(--ink-soft); }
+.tag { font: 500 12px var(--f-mono); color: var(--ink-soft); }
+
+/* scope board */
+.board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+@media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+.col { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 16px; display: grid; gap: 10px; align-content: start; }
+.col-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.col-head h3 { font-size: 16px; }
+.col-head .count { font: 12px var(--f-mono); color: var(--ink-soft); }
+.col ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.col li { font-size: 14px; line-height: 1.45; padding: 8px 10px; border-radius: 8px; background: var(--paper); }
+.col.v0 { border-top: 3px solid var(--ok); }
+.col.v1 { border-top: 3px solid var(--warn); }
+.col.no { border-top: 3px solid var(--no); }
+.col.no li { color: var(--ink-soft); }
+
+/* arch */
+.arch { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 20px; display: grid; gap: 14px; overflow-x: auto; }
+.surfaces { display: grid; grid-template-columns: repeat(3, minmax(150px, 1fr)); gap: 10px; }
+.surface { border: 1px dashed var(--rule); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: grid; gap: 2px; }
+.surface b { font-family: var(--f-display); font-size: 14px; }
+.surface span { color: var(--ink-soft); }
+.down { text-align: center; font: 12px var(--f-mono); color: var(--ink-soft); }
+.core { border: 2px solid var(--accent); border-radius: 10px; padding: 14px; display: grid; gap: 10px; min-width: 480px; }
+.core-title { font: 500 12px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.mods { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.mod { background: var(--accent-soft); border-radius: 6px; padding: 8px 10px; font-size: 13px; display: grid; gap: 2px; }
+.mod b { font-family: var(--f-display); }
+.mod span { color: var(--ink-soft); font-size: 12px; }
+.ext { display: flex; flex-wrap: wrap; gap: 8px; }
+.ext span { font: 12px var(--f-mono); border: 1px solid var(--rule); border-radius: 6px; padding: 5px 8px; color: var(--ink-soft); }
+.keep { display: grid; gap: 6px; font-size: 14px; }
+.keep li { color: var(--ink-soft); }
+
+/* questions */
+.qs { display: grid; gap: 10px; counter-reset: q; }
+.q { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; align-items: start; }
+.q .num { font: 600 18px/1.3 var(--f-display); color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.q h3 { font-size: 15px; line-height: 1.4; }
+.q p { grid-column: 2 / 3; font-size: 14px; color: var(--ink-soft); }
+.q .ans { grid-column: 2 / 4; font-size: 14px; border-top: 1px dashed var(--rule); padding-top: 8px; margin-top: 4px; color: var(--ink-soft); font-style: italic; }
+@media (max-width: 560px) { .q { grid-template-columns: 28px 1fr; } .q .pill { grid-column: 2; justify-self: start; } .q .ans { grid-column: 2; } }
+
+/* vision */
+.vision { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 22px; display: grid; gap: 12px; }
+.vision blockquote { margin: 0; font: 600 clamp(20px, 3vw, 26px)/1.3 var(--f-display); text-wrap: balance; }
+.vision p { color: var(--ink-soft); max-width: 70ch; }
+.tension { border-left: 3px solid var(--warn); background: var(--warn-bg); border-radius: 0 8px 8px 0; padding: 12px 14px; font-size: 14px; display: grid; gap: 4px; max-width: 80ch; }
+.tension b { color: var(--warn); font-family: var(--f-display); }
+.roles { display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 13px; color: var(--ink-soft); }
+.roles span { display: inline-flex; gap: 8px; align-items: center; }
+.table-wrap { overflow-x: auto; background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 620px; }
+th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 500 11px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+tr:last-child td { border-bottom: 0; }
+td.what { font-weight: 500; }
+td.tool { color: var(--ink-soft); }
+td.how { color: var(--ink-soft); }
+.role { display: inline-block; font: 500 11px/1 var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 8px; border-radius: 6px; white-space: nowrap; }
+.role.own { color: var(--accent); background: var(--accent-soft); }
+.role.embed { color: var(--ok); background: var(--ok-bg); }
+.role.link { color: var(--open); background: var(--open-bg); }
+
+/* log */
+.log { display: grid; gap: 10px; }
+.entry { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; display: grid; grid-template-columns: 44px 1fr auto; gap: 4px 12px; }
+.entry .id { font: 600 14px/1.5 var(--f-mono); color: var(--ok); }
+.entry h3 { font-size: 15px; }
+.entry p { grid-column: 2 / 4; font-size: 14px; color: var(--ink-soft); }
+.entry .date { font: 12px var(--f-mono); color: var(--ink-soft); }
+.q .ans.got { font-style: normal; color: var(--ink); }
+.empty { border: 1px dashed var(--rule); border-radius: 10px; padding: 28px 20px; text-align: center; color: var(--ink-soft); font-size: 14px; display: grid; gap: 4px; }
+.empty b { color: var(--ink); font-family: var(--f-display); font-size: 16px; }
+
+/* layers */
+.stack { display: grid; gap: 10px; }
+.layer { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 18px; display: grid; grid-template-columns: 56px 1fr; gap: 6px 16px; }
+.layer .lnum { grid-row: span 4; font: 700 34px/1 var(--f-display); color: var(--accent); }
+.layer.l1 { border-left: 4px solid var(--accent); }
+.layer-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.layer h3 { font-size: 18px; }
+.layer .desc { color: var(--ink-soft); font-size: 14px; max-width: 75ch; }
+.layer .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 18px; font-size: 14px; padding-top: 8px; border-top: 1px dashed var(--rule); }
+.layer .kv div { display: grid; gap: 2px; }
+.layer .kv dt, .kv .k { font: 500 11px var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.layer .kv .risk { color: var(--warn); }
+@media (max-width: 560px) { .layer { grid-template-columns: 1fr; } .layer .lnum { grid-row: auto; font-size: 26px; } }
+.pill.parked { color: var(--meta); background: var(--accent-soft); }
+.pill.rec { color: var(--accent); background: var(--accent-soft); }
+.decide { background: var(--sheet); border: 1px solid var(--rule); border-radius: 12px; padding: 18px; display: grid; gap: 12px; }
+.decide-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.decide h3 { font-size: 18px; }
+.opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.opt { border: 1px solid var(--rule); border-radius: 8px; padding: 12px; display: grid; gap: 6px; align-content: start; font-size: 14px; }
+.opt.pick { border: 2px solid var(--accent); }
+.opt b { font-family: var(--f-display); font-size: 15px; }
+.opt ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-soft); }
+.opt .plus::marker { content: "+  "; color: var(--ok); }
+.opt .minus::marker { content: "−  "; color: var(--no); }
+.recline { font-size: 14px; border-left: 3px solid var(--accent); padding-left: 12px; max-width: 80ch; }
+.recline b { color: var(--accent); }
+.alert { border-left: 3px solid var(--no); background: var(--no-bg); border-radius: 0 8px 8px 0; padding: 12px 14px; font-size: 14px; display: grid; gap: 6px; max-width: 86ch; }
+.alert b { color: var(--no); font-family: var(--f-display); }
+.alert q { font-style: italic; }
+.src { font: 12px var(--f-mono); color: var(--ink-soft); }
+.col.later { border-top: 3px solid var(--meta); }
+</style>
+
+<header class="masthead">
+  <span class="eyebrow">Rewrite of guild · planning board</span>
+  <h1>dev-hub</h1>
+  <p class="lede">The one app a developer opens to work with Claude across all their projects. Built in four layers on Claude Code itself, so it stays small where guild grew to about 127k lines in 26 days.</p>
+  <div class="status">
+    <span>Phase <b>Layers 1–4 on main: sessions, harness, library; the lead, rooms, tickets, schedules and connectors (Linear, Custom) built, off by default</b></span>
+    <span>Open questions <b>0</b></span>
+    <span>Decisions <b>21</b></span>
+    <span>Updated <b>2026-11-30</b></span>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="rail" aria-label="Sections">
+    <a href="#vision">Vision <span class="n">01</span></a>
+    <a href="#layers">The four layers <span class="n">02</span></a>
+    <a href="#l1">Building layer 1 <span class="n">03</span></a>
+    <a href="#primitives">Claude Code's pieces <span class="n">04</span></a>
+    <a href="#lessons">Lessons from guild <span class="n">05</span></a>
+    <a href="#principles">Principles <span class="n">06</span></a>
+    <a href="#scope">Scope <span class="n">07</span></a>
+    <a href="#arch">Architecture <span class="n">08</span></a>
+    <a href="#agentic">Agentic development <span class="n">09</span></a>
+    <a href="#questions">Open questions <span class="n">10</span></a>
+    <a href="#decisions">Decisions <span class="n">11</span></a>
+  </nav>
+
+  <main>
+    <section id="vision">
+      <div class="sec-head"><h2>Vision</h2></div>
+      <div class="vision">
+        <blockquote>dev-hub is the one app a developer opens to work with Claude across all their projects.</blockquote>
+        <p>It starts as a better home for Claude Code sessions. Then it makes the harness visible: skills, agents, rules and settings. Then it adds a lead agent that runs the work, and a library of dev-hub's own agents and skills to run it with.</p>
+        <div class="tension">
+          <b>The tension to manage</b>
+          <span>Layer 1 competes with tools Anthropic ships every week, including Claude Code's terminal UI and the Claude desktop app. dev-hub shouldn't try to match their every feature. It wins on what they don't do: all your projects in one place, the whole harness visible, and a lead running the work.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="layers">
+      <div class="sec-head">
+        <h2>The four layers</h2>
+        <p>Each layer rests on the one below it. My take and the main risk are written under each.</p>
+      </div>
+      <div class="stack">
+        <div class="layer l1">
+          <span class="lnum">1</span>
+          <div class="layer-top"><h3>Claude sessions</h3><span class="pill decided">Direction set</span></div>
+          <p class="desc">Connect repos as projects and launch Claude sessions on them. Show each session and the subsessions it starts, in a clean UI that replaces the terminal and the Claude app.</p>
+          <dl class="kv">
+            <div><dt>Builds on</dt><dd>Claude Code sessions, transcripts and subagents</dd></div>
+            <div><dt>My take</dt><dd>Making sessions the base is the right call. Every other layer is either a session or something a session reads.</dd></div>
+            <div><dt class="risk">Risk</dt><dd>This was guild's biggest module (chat, 6.9k lines). Permission prompts, streaming, resume and the session tree all have to be solid before anything else.</dd></div>
+          </dl>
+        </div>
+        <div class="layer">
+          <span class="lnum">2</span>
+          <div class="layer-top"><h3>The harness, visible</h3><span class="pill decided">Direction set</span></div>
+          <p class="desc">See and manage the skills, agents, rules, Claude settings and config for each project and for the user. Create and edit them in place.</p>
+          <dl class="kv">
+            <div><dt>Builds on</dt><dd>The files Claude Code already reads: <code>SKILL.md</code>, <code>agents/*.md</code>, <code>CLAUDE.md</code>, <code>settings.json</code> layers</dd></div>
+            <div><dt>My take</dt><dd>This is the most underserved need here. The valuable part is showing which layer wins and why a skill is or isn't loaded.</dd></div>
+            <div><dt class="risk">Risk</dt><dd>Claude Code's formats keep changing. The files must stay the truth. dev-hub never keeps its own copy.</dd></div>
+            <div><dt>Built</dt><dd>Merged to <code>main</code> 2026-11-20, enabled: the <code>harness</code> feature, read-only first (<code>b830642</code>), then create, edit and delete harness files and set settings values (<code>a656b8d</code>). Its pages were redesigned 2026-11-23 (<code>f0a38b3</code>, <code>8265336</code>), and the Claude settings page was organised by the questions people ask, with a summary (<code>5f25509</code>).</dd></div>
+          </dl>
+        </div>
+        <div class="layer">
+          <span class="lnum">3</span>
+          <div class="layer-top"><h3>The lead</h3><span class="pill decided">Direction set</span></div>
+          <p class="desc">An optional lead agent that is the user's main contact point. It can use every dev-hub feature and orchestrates work across projects. It never does project work itself. It only delegates and manages.</p>
+          <dl class="kv">
+            <div><dt>Builds on</dt><dd>A layer-1 session with a system prompt and dev-hub's verbs as MCP tools</dd></div>
+            <div><dt>My take</dt><dd>The "never does the work" rule is good and can be enforced: give the lead no edit or shell tools, only dev-hub's. If layer 1 is right, the lead is mostly configuration, not a new subsystem.</dd></div>
+            <div><dt class="risk">Risk</dt><dd>guild's assistant also got memory, briefings and views (about 8k lines). The lead's memory should be a short notes text the lead writes through verbs, not guild's memory system.</dd></div>
+            <div><dt>Built</dt><dd>Merged to <code>main</code> 2026-11-23, <b>off by default</b> (D11): the <code>lead</code> feature (first sidebar section, the center's start view when on) on a generic session profile (no built-in tools, strict MCP, every read and write verb kept to the projects you tick), core's <code>hub.features</code>, verbs that declare their own scope (<code>agents: false</code> verbs refused centrally), and hidden projects so the lead's own folder stays out of project lists. <b>To turn it on:</b> Settings (the gear in the sidebar header); it applies at once. <b>Durable lead, slice 1</b> (2026-11-24): notes it keeps across chats (the Notes entry under Lead), New chat and "New chat, forget this one" in the Chat row's menu, <code>lead.status</code> for the sessions it started, and asking with buttons. <b>Slice 2</b> (2026-11-24): wakes. When a session the lead started finishes, asks you or fails, dev-hub sends the lead one batched report ("From dev-hub" in its chat) once it is idle, after Claude's usage limit resets; on by default, switched and paused in the Chat row's menu ("Wake on its sessions' reports", "Pause wakes after", 20 by default), with a Resume line under Chat while paused. Core gained a feature's <code>on</code> map for server-side events.</dd></div>
+          </dl>
+        </div>
+        <div class="layer">
+          <span class="lnum">4</span>
+          <div class="layer-top"><h3>dev-hub's own agents and skills</h3><span class="pill decided">Direction set</span></div>
+          <p class="desc">A library of agents, agent teams and skills that the user or the lead creates, offered to any project as an alternative to its own. They can be copied into a project when needed.</p>
+          <dl class="kv">
+            <div><dt>Builds on</dt><dd>Claude Code's plugin format, loaded into sessions dev-hub starts</dd></div>
+            <div><dt>My take</dt><dd>Keep the exact Claude Code format so a library item works in a plain terminal too, and copying it into a project is a file copy. Layer 2's editor edits these as well.</dd></div>
+            <div><dt class="risk">Risk</dt><dd>Claude Code's own agent teams are experimental and don't run in Agent SDK sessions, so dev-hub builds its own from Claude Code's parts (D10).</dd></div>
+            <div><dt>Built</dt><dd>Merged to <code>main</code> 2026-11-23, enabled: the <code>library</code> feature, a plugin folder every dev-hub session loads and the harness edits, and copying a library skill or agent into a project as its own files. A personal library per project built 2026-11-25 (LOCAL-37): a second plugin folder under <code>$DEV_HUB_HOME/project-libraries/&lt;folder&gt;-&lt;hash&gt;</code>, keyed by the project's path so it survives removing and re-adding the folder, loaded only into that project's sessions as <code>personal:&lt;name&gt;</code> and never written to the repo; <code>library.personal</code> describes it, the harness creates and edits in it (scope <code>personal</code>, the project's own, so a session may write there like in its <code>.claude</code>), and <code>library.copy</code> / <code>library.move</code> (approve) carry an item between the common library, the personal library and the project's <code>.claude</code>. Removing a project leaves its personal library and the dialog says so. Names, checked on Claude Code 2.1.331: plugin items are namespaced, so <code>foo</code> (project), <code>dev-hub:foo</code> and <code>personal:foo</code> all load and none overrides another (the harness view marks them "Also in …"); <code>~/.claude</code> and the project still override each other as before ("Overridden"). Two plugins of the same plugin name mix: a skill name goes to the first plugin loaded, an agent name to the last, so a personal library named like the common one is not loaded and <code>library.personal</code> says why. Agent teams (D10) slice 1 built 2026-11-24: the <code>rooms</code> feature (off by default; switch it on in Settings) with rooms the lead proposes and the person OKs, addressed delivery, the loop guard and the usage-limit wait, and in <code>sessions</code> role sessions, bound verbs and <code>sessions.bind</code> (<a href="specs/agent-teams.md">docs/specs/agent-teams.md</a>). Hiring built 2026-12-03 (T-7, <a href="specs/hiring.md">docs/specs/hiring.md</a>): the <code>hiring</code> feature (off by default), where an agent proposes an agent as a candidate, an inert row no session loads, and the person hires it (an approve verb) into dev-hub's library or the project's personal library, never a <code>.claude</code> folder, after seeing what it asks for, a diff for a change and the chat card under the proposal; a room proposal may name candidates, hired on the room's OK, and <code>rooms.roster</code> lists the personal library's agents too. Adding members to an open room waits for a week of use. Discussing a candidate and the recruiter built 2026-12-11 (T-49, <a href="specs/hiring-discuss.md">docs/specs/hiring-discuss.md</a>, ADR 0011): Discuss on every candidate card opens its thread on the Hirings page, where the person comments on the candidate or one part of it, sees what changed since their comment with widened fields marked, and the recruiter answers; the recruiter is one dev-hub session (hidden folder, no file or shell tools, a tool ceiling) that dev-hub starts with hiring, drafts candidates from briefs (<code>hiring.request</code>) under the person's hiring guide (Settings → Agents → Hiring guide), and never hires. A live chat in place of the thread built 2026-12-14 (T-54, ADR 0013): Chat with recruiter on every candidate and in the Hirings header opens the recruiter's own session in the right pane with the candidate (or all of them) pinned as context, the recruiter revises in the chat with a note per revision, and the card under each revision shows its diff and hires that revision.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section id="l1">
+      <div class="sec-head">
+        <h2>Building layer 1</h2>
+        <p>Three choices decided how sessions get built (D3–D5). The research behind them stays here for reference.</p>
+      </div>
+
+      <div class="card">
+        <h3>How guild uses Claude today</h3>
+        <p>guild never calls an API. It spawns the installed <code>claude</code> CLI, signed in as you, in three ways:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Use</th><th>How it runs</th><th>Lifetime</th><th>Permissions</th></tr></thead>
+            <tbody>
+              <tr><td class="what">Workflow steps</td><td class="how"><code>claude -p &lt;prompt&gt; --output-format stream-json</code>, one shot, log tailed</td><td class="how">Detached: survives a server restart</td><td class="how">Unattended: <code>--permission-mode auto --permission-prompts none</code></td></tr>
+              <tr><td class="what">Chats and agent sessions</td><td class="how">Stream-json both ways with <code>--permission-prompt-tool stdio</code>. guild speaks the control protocol by hand: <code>can_use_tool</code>, <code>interrupt</code>, <code>set_model</code>, <code>get_context_usage</code></td><td class="how">A child of the server: stops with it and resumes by session id</td><td class="how">Each question goes to the UI and the answer back over stdin</td></tr>
+              <tr><td class="what">The assistant</td><td class="how">The same chat process with <code>--tools ""</code> and <code>--strict-mcp-config</code>: no built-in tools, only guild's MCP tools</td><td class="how">Same as chats</td><td class="how">guild's tools are pre-allowed</td></tr>
+              <tr><td class="what">Open in terminal</td><td class="how">Plain <code>claude --resume &lt;id&gt;</code> in your terminal</td><td class="how">Yours</td><td class="how">Claude Code's own prompts</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Sign-in is your own <code>claude auth login</code>, read with <code>claude auth status --json</code>. guild can also run on extra subscriptions with tokens from <code>claude setup-token</code>, falls back to another one when an account hits its usage limit, and tracks each account's allowance from the <code>rate_limit_event</code> lines. The chat code is about 2k lines: <code>chats.ts</code> 1.7k and <code>conversation.ts</code> 0.3k.</p>
+      </div>
+
+      <div class="tension">
+        <b>Sign-in: dev-hub never handles login</b>
+        <span>D6 makes dev-hub something other developers install, so the docs' rule applies: third-party products may not offer claude.ai login without Anthropic's approval. dev-hub stays clear of it the way t3code does. It has no login screen, stores no tokens, and runs each user's own installed <code>claude</code>, which they signed in to themselves with <code>claude auth login</code>. dev-hub only reads and shows which account is in use. API keys work too, through the user's own environment. Before a public release, confirm this reading with Anthropic.</span>
+        <span class="src">Sources: code.claude.com/docs/en/agent-sdk/overview, /legal-and-compliance</span>
+      </div>
+
+      <h3 style="margin-top:8px">How the Agent SDK signs in</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Question</th><th>Answer</th></tr></thead>
+          <tbody>
+            <tr><td class="what">What actually runs?</td><td class="how">The SDK is a library that spawns the Claude Code binary as a child process, one per session, and talks to it over the same control protocol guild hand-rolled. By default it uses a binary bundled with the SDK (SDK v0.3.191 bundles Claude Code 2.1.191). <code>pathToClaudeCodeExecutable</code> points it at your installed <code>claude</code> instead.</td></tr>
+            <tr><td class="what">Whose credentials?</td><td class="how">Whatever that binary finds: your <code>claude auth login</code> in <code>~/.claude</code> (or <code>CLAUDE_CONFIG_DIR</code>), a <code>claude setup-token</code> token, or <code>ANTHROPIC_API_KEY</code>. An API key in the environment wins, so dev-hub should clear it unless you choose it.</td></tr>
+            <tr><td class="what">Subscription or API billing?</td><td class="how">Subscription, when the binary is signed in with your claude.ai login and no API key is set. Usage counts against your plan's limits, as in the terminal.</td></tr>
+            <tr><td class="what">How do we check?</td><td class="how"><code>initializationResult()</code> returns <code>account</code> with <code>email</code>, <code>subscriptionType</code>, <code>tokenSource</code> and <code>apiKeySource</code>. dev-hub shows that, and warns if an API key is the source.</td></tr>
+            <tr><td class="what">Is it allowed?</td><td class="how">dev-hub is for any developer (D6), so it must not offer claude.ai login itself. It runs each user's own installed <code>claude</code>, which they signed in to themselves, as t3code does. See the sign-in note above.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style="margin-top:8px">How t3code does it</h3>
+      <div class="grid">
+        <div class="card"><h3>Agent SDK, your binary</h3><p>t3code (pingdotgg/t3code, checked 2026-11-18) depends on <code>@anthropic-ai/claude-agent-sdk</code> and passes <code>pathToClaudeCodeExecutable</code> set to a "Binary path" that defaults to <code>claude</code>. Its docs: it "uses Claude Code's login and configuration".</p></div>
+        <div class="card"><h3>Login shown, not handled</h3><p>A probe session with no prompt reads <code>initializationResult().account</code> and labels the provider "Claude Max Subscription", "API key" and so on. Login itself is always <code>claude auth login</code> on the machine.</p></div>
+        <div class="card"><h3>Accounts as config dirs</h3><p>Extra accounts are extra provider instances, each with its own <code>CLAUDE_CONFIG_DIR</code>. Routers such as OpenRouter go in per-instance env vars. It reads usage windows to show which limit was hit.</p></div>
+        <div class="card"><h3>The warning sign</h3><p>Its Claude adapter alone is about 14.7k lines, plus a ~1k-line provider. Most of that is edge cases (resume when the store is gone, compaction, Windows spawning, mounts). A reason to keep dev-hub's adapter thin and accept rough edges.</p></div>
+      </div>
+
+      <div class="decide">
+        <div class="decide-top"><h3>1. Drive Claude through the CLI or the Agent SDK?</h3><span class="pill decided">Decided</span></div>
+        <div class="opts">
+          <div class="opt pick"><b>Agent SDK (TypeScript)</b>
+            <ul>
+              <li class="plus">Permission prompts and questions come to a callback (<code>canUseTool</code>) and the answer goes straight back</li>
+              <li class="plus">Typed events. Subagent messages carry <code>parent_tool_use_id</code>, which gives the session tree</li>
+              <li class="plus">Interrupt, change model or permission mode, and queue messages mid-turn</li>
+              <li class="plus">Loads plugins, agents, skills, MCP servers and in-process MCP tools, which layers 3 and 4 need</li>
+              <li class="minus">Runs one <code>claude</code> child process per session, so a session stops when its host process stops. It resumes from disk.</li>
+            </ul>
+          </div>
+          <div class="opt"><b>Spawn the CLI (guild's way)</b>
+            <ul>
+              <li class="plus">A detached run survives the server restarting</li>
+              <li class="plus">No library dependency</li>
+              <li class="plus">Proven: guild's chats already work this way</li>
+              <li class="minus">The control protocol guild speaks by hand isn't documented, so a Claude Code update can break it. guild already handles one case where a request isn't supported.</li>
+              <li class="minus">guild's chats weren't detached either, so this option doesn't keep chats alive across restarts</li>
+            </ul>
+          </div>
+        </div>
+        <p class="recline"><b>Decided (D3):</b> use the Agent SDK. It is the documented, typed, Anthropic-maintained version of the protocol guild hand-rolled, so dev-hub drops that code instead of rewriting it. Point it at your installed <code>claude</code> with <code>pathToClaudeCodeExecutable</code>, as t3code does, and the first spike confirmed that <code>account</code> reports your subscription. Host it in a small long-lived local process (the session host) that's separate from the UI. Restarting or updating the UI then doesn't stop sessions, which is most of what guild got from detached runs. If the host itself restarts, sessions resume from their transcripts.</p>
+      </div>
+
+      <div class="decide">
+        <div class="decide-top"><h3>2. Show sessions started outside dev-hub?</h3><span class="pill decided">Decided</span></div>
+        <div class="opts">
+          <div class="opt"><b>Found on this machine</b>
+            <ul>
+              <li>Many session transcripts in <code>~/.claude/projects</code>, many touched in the last week</li>
+              <li>Each line has the folder, git branch and where the session started (terminal, desktop app, SDK)</li>
+              <li>Subagents have their own transcripts under their session's folder</li>
+              <li><code>~/.claude/sessions/</code> lists running sessions with status and name</li>
+            </ul>
+          </div>
+          <div class="opt"><b>The catch</b>
+            <ul>
+              <li class="minus">The docs say the transcript format is internal and changes between versions</li>
+              <li class="minus">Two processes resuming one session can lose messages. Taking over a session needs a fork.</li>
+              <li class="plus">Resuming any session by id is documented and supported</li>
+            </ul>
+          </div>
+        </div>
+        <p class="recline"><b>Decided (D4):</b> v0 shows only sessions dev-hub started. Next, add a read-only "elsewhere" list per project that reads only the stable parts of a transcript (folder, title, time, messages) and offers "continue here" as a fork. The format risk then touches one small, replaceable reader.</p>
+      </div>
+
+      <div class="decide">
+        <div class="decide-top"><h3>3. Web app or desktop app?</h3><span class="pill decided">Decided</span></div>
+        <div class="opts">
+          <div class="opt pick"><b>Local web app first</b>
+            <ul>
+              <li class="plus">Cheapest to build. guild proved the stack.</li>
+              <li class="plus">Its UI is just a client of the session host, so a desktop shell can wrap it later</li>
+              <li class="minus">No native notifications or tray icon</li>
+            </ul>
+          </div>
+          <div class="opt"><b>Desktop app (Electron or Tauri)</b>
+            <ul>
+              <li class="plus">Feels like a real app, with notifications and a dock icon</li>
+              <li class="minus">A packaging, signing and updating burden from day one. guild's update machinery was its own module.</li>
+            </ul>
+          </div>
+        </div>
+        <p class="recline"><b>Decided (D5):</b> a local web app on top of the session host. A desktop shell is a later wrapper, not a rewrite. With chat as the main UI, embedding a real terminal is no longer needed for v0.</p>
+      </div>
+    </section>
+
+    <section id="primitives">
+      <div class="sec-head">
+        <h2>Claude Code's pieces are dev-hub's pieces</h2>
+        <p>The rule that keeps all four layers small: every dev-hub concept maps onto something Claude Code already has. Where nothing maps, it needs a decision.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>dev-hub</th><th>Claude Code</th><th>Layer</th><th>Notes</th></tr></thead>
+          <tbody>
+            <tr><td class="what">Project</td><td class="tool">A repo folder</td><td>1</td><td class="how">dev-hub keeps a list of folders, and nothing in the repo</td></tr>
+            <tr><td class="what">Session</td><td class="tool">A session and its <code>.jsonl</code> transcript</td><td>1</td><td class="how">Resumable in a terminal on the same id</td></tr>
+            <tr><td class="what">Subsession</td><td class="tool">A subagent (Task) or a session another session started</td><td>1</td><td class="how">Shown as a tree under its parent</td></tr>
+            <tr><td class="what">Skill</td><td class="tool"><code>skills/*/SKILL.md</code></td><td>2, 4</td><td class="how">User, project and plugin scopes</td></tr>
+            <tr><td class="what">Agent</td><td class="tool"><code>agents/*.md</code></td><td>2, 4</td><td class="how">User, project and plugin scopes</td></tr>
+            <tr><td class="what">Rules</td><td class="tool"><code>CLAUDE.md</code>, <code>.claude/rules</code></td><td>2</td><td class="how">Show which ones load for a given folder</td></tr>
+            <tr><td class="what">Settings</td><td class="tool"><code>settings.json</code> layers</td><td>2</td><td class="how">Show the merged result and which file each value came from</td></tr>
+            <tr><td class="what">Lead</td><td class="tool">A session with a system prompt and MCP tools</td><td>3</td><td class="how">dev-hub's verbs served over MCP</td></tr>
+            <tr><td class="what">Library</td><td class="tool">A plugin directory</td><td>4</td><td class="how">Loaded into the sessions dev-hub starts</td></tr>
+            <tr><td class="what">Agent team</td><td class="tool">Agent definitions in a plugin folder (Claude Code's experimental teams don't run under the SDK)</td><td>4</td><td class="how">D10: roles (library agent files) in rooms; dev-hub runs members as sessions and delivers addressed messages</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="lessons">
+      <div class="sec-head">
+        <h2>Lessons from guild</h2>
+        <p>guild's size in thousands of lines, measured 2026-11-18. The modules this plan builds on (chat, Claude settings, skills, memory) were "extras" in guild, at about 10k lines.</p>
+      </div>
+      <div class="chart" role="img" aria-label="guild's lines of code by area: web 46k, tests 35k, ticket engine 21k, built around the engine 13k, service and glue 9k, code about the code 3k">
+        <div class="bar-row"><span class="lbl">Web UI<small>16 pages</small></span><div class="track"><div class="fill" style="width:100%;background:var(--web)"></div></div><span class="val">46k</span></div>
+        <div class="bar-row"><span class="lbl">Tests</span><div class="track"><div class="fill" style="width:76.1%;background:var(--tests)"></div></div><span class="val">35k</span></div>
+        <div class="bar-row"><span class="lbl">Ticket engine<small>sync, workflows, runs, workspaces</small></span><div class="track"><div class="fill" style="width:45.7%;background:var(--core)"></div></div><span class="val">21k</span></div>
+        <div class="bar-row"><span class="lbl">Built around it<small>chat 6.9k, memory, skills, metrics…</small></span><div class="track"><div class="fill" style="width:28.3%;background:var(--around)"></div></div><span class="val">13k</span></div>
+        <div class="bar-row"><span class="lbl">Service, server, glue</span><div class="track"><div class="fill" style="width:19.6%;background:var(--glue)"></div></div><span class="val">9k</span></div>
+        <div class="bar-row"><span class="lbl">Code about the code<small>features table, lint, releases, update</small></span><div class="track"><div class="fill" style="width:6.5%;background:var(--meta)"></div></div><span class="val">3k</span></div>
+        <div class="axis"><span></span><div class="ticks"><span>0</span><span>10k</span><span>20k</span><span>30k</span><span>40k</span></div><span></span></div>
+      </div>
+      <div class="grid">
+        <div class="card"><h3>Two products, no center</h3><p>guild was a ticket engine and a Claude wrapper at once, and each kept growing. dev-hub has one center: the Claude session.</p></div>
+        <div class="card"><h3>Generality before need</h3><p>4 trackers, 3 runners, two-way sync and field mappings, before a second user. dev-hub supports Claude Code only.</p></div>
+        <div class="card"><h3>The config became a language</h3><p>Templates, checks and YAML card layouts, each needing a schema, docs, migrations and UI. dev-hub reuses Claude Code's own file formats instead.</p></div>
+        <div class="card"><h3>Process became bloat</h3><p>A plan doc, release note, migration and features-table entry for every landing. It was meant to contain growth and added to it.</p></div>
+        <div class="card"><h3>Built faster than validated</h3><p>At 32 commits a day, features shipped before anyone knew they were needed.</p></div>
+        <div class="card"><h3>Endless UI polish</h3><p>Every knob needed UI and every UI needed consistency work. The audit produced 91 findings and more plans.</p></div>
+      </div>
+    </section>
+
+    <section id="principles">
+      <div class="sec-head">
+        <h2>Principles</h2>
+        <p>Agreed ones go into CLAUDE.md so agents follow them too. All are agreed except P5, which D8 replaced.</p>
+      </div>
+      <div class="grid">
+        <div class="card"><div class="card-top"><span class="tag">P1</span><span class="pill decided">Agreed</span></div><h3>Claude Code's pieces only</h3><p>Every concept maps onto a Claude Code file or feature. dev-hub reads and writes those files and never keeps a parallel model of them.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P2</span><span class="pill decided">Agreed</span></div><h3>Layer by layer</h3><p>A layer starts only when the one below is in daily use. Layer 1 has to replace the terminal for you before layer 2 begins.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P3</span><span class="pill decided">Agreed</span></div><h3>Lead with what others lack</h3><p>dev-hub's reason to exist is what the Claude app and terminal don't do: many projects at once, the visible harness, the lead. It doesn't aim for parity with the Claude app, but a Claude app feature is welcome when it earns its place in daily use. A guide, not a hard rule.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P4</span><span class="pill decided">Agreed</span></div><h3>The lead can do what you can</h3><p>Every action in the app is a verb, written once and reached by the UI, the CLI and the lead's MCP tools alike. The UI has no action of its own that skips the verbs, so the lead can always do everything you can. The lead also knows how dev-hub works and is built: each feature's manifest describes its verbs, and the lead reads those plus a short guide to dev-hub's architecture. A new feature is done only when the lead can use it.</p><p><b>Amended 2026-11-25 (tool switches):</b> Every action in the app is a verb, and every verb is a tool an agent can be given. For each agent created in dev-hub, the lead and each role, you switch its tools on or off in Settings, per feature with read and write apart. Whatever the switches say, no agent gets approve verbs or your own (<code>agents: false</code>) verbs, and a verb's scope keeps it to the agent's projects. <b>Built 2026-11-25</b> (<code>5c08ff3</code>): an Agents tab in Settings with a Read and a Write switch per feature, core's own <code>hub.*</code> verbs as one more group ("dev-hub"), <code>hub.openView</code> always kept; a switched-off verb is left out of the agent's tools and refused by <code>ctx.call</code>, and a switch applies between turns without a restart. Switches govern an agent's own dev-hub tools, not work it delegates; a session's shell can still reach write verbs through the <code>devhub</code> CLI, where Claude Code's permission prompt is the limit (D17). Spec: <a href="specs/tickets.md">docs/specs/tickets.md</a>, section 10.</p><p><b>Note (2026-11-26, LOCAL-50):</b> each agent has a read-only page showing what the switches and its files add up to: its system prompt as named parts in order (the lead: brief and notes; a role: its library file, and whether it replaces or adds to Claude Code's), the first message dev-hub writes to it (a role: the room contract), the exact dev-hub tools it gets now with their descriptions and parameters, its built-in tools, its model and effort. It opens from Settings' Agents tab and the lead's sidebar section. A feature registers its agent's make-up with core, which serves it through <code>hub.agentMakeup</code> (yours alone, like the switches); it is built by the code that launches the agent's session, and tests compare it with a real launch. Spec: section 10.1.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P5</span><span class="pill out">Not adopted</span></div><h3>A hard size budget</h3><p>Replaced by D8: the feature architecture is the guard, and line budgets were not chosen. Bloat is contained per feature instead.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P6</span><span class="pill decided">Agreed</span></div><h3>Non-goals are first-class</h3><p>A feature gets in only after you've missed it three times in real use. A setting or platform for other users gets in only when a real user hits the wall without it.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P7</span><span class="pill decided">Agreed</span></div><h3>Lightweight process</h3><p>One plan, one short glossary, ADRs only for decisions that are hard to reverse.</p></div>
+        <div class="card"><div class="card-top"><span class="tag">P8</span><span class="pill decided">Agreed</span></div><h3>Liquid UI</h3><p>A feature's data and views can be shaped per project, by you or an agent, through one verb: which fields and states exist, which parts show, where, in what order, and when. A customisation is a validated document of names picked from what the feature offers. A condition compares one of the feature's declared subjects with a value, and all of a list must hold; there are no expressions, templates or computed values. A project that sets nothing gets the feature's default. Conditions are part of it. Agreed 2026-11-25. <b>Built 2026-11-25</b> (<code>92225d9</code>): a manifest registers customisations as data; core keeps them in SQLite and serves them through <code>hub.customisations</code> and <code>hub.customise</code>, with the event <code>hub.customised</code>; one generic form in Settings' Projects tab edits them all; conditions are evaluated in the browser (and, since D28, by triggers on the server: ADR 0014). <code>tickets</code> is the first feature to register any (its structure, card and page). Spec: <a href="specs/tickets.md">docs/specs/tickets.md</a>, section 9.</p></div>
+      </div>
+    </section>
+
+    <section id="scope">
+      <div class="sec-head">
+        <h2>Scope</h2>
+        <p>Re-sorted around the layers. guild's ticket loop is parked; per D9 it returns as later feature modules, of which dev-hub's own tickets (D18) are built.</p>
+      </div>
+      <div class="board">
+        <div class="col v0">
+          <div class="col-head"><h3>v0: layer 1</h3><span class="count">7 items</span></div>
+          <ul>
+            <li>Connect repo folders as projects</li>
+            <li>Start, stream, stop and resume a session in a project</li>
+            <li>Answer permission prompts and questions from the UI</li>
+            <li>Session list per project, with subsessions as a tree</li>
+            <li>Tool calls shown compactly, with full detail on demand</li>
+            <li>Sessions keep running when the UI closes</li>
+            <li>Stays smooth with about 50 sessions streaming at once (D13)</li>
+          </ul>
+        </div>
+        <div class="col v1">
+          <div class="col-head"><h3>Next: layers 2–4</h3><span class="count">31 items</span></div>
+          <ul>
+            <li>Read-only harness view: skills, agents, rules, merged settings and where each comes from <b>(built 2026-11-20, <code>b830642</code>; redesigned 2026-11-23, <code>f0a38b3</code>, <code>8265336</code>, <code>5f25509</code>)</b></li>
+            <li>Create and edit harness files <b>(built 2026-11-20, <code>a656b8d</code>)</b></li>
+            <li>The lead: a session with dev-hub's verbs as tools, and no edit tools <b>(built 2026-11-23, <code>27a564a</code>, off by default)</b></li>
+            <li>dev-hub's library as a plugin loaded into its sessions <b>(built 2026-11-23, <code>27a564a</code>)</b></li>
+            <li>Copy a library item into a project <b>(built 2026-11-23, <code>27a564a</code>)</b></li>
+            <li>A personal library per project: agents and skills kept in dev-hub, loaded only into that project's sessions, copied or moved between the library, the personal library and the project's <code>.claude</code> <b>(built 2026-11-25, LOCAL-37)</b></li>
+            <li>Feature switches: each user turns dev-hub's features on and off in Settings, saved in their own <code>DEV_HUB_HOME</code> over the repo's default <b>(built 2026-11-23, <code>0eb7481</code>, <code>1083255</code>)</b></li>
+            <li>Settings apply without a manual restart: a feature switched on or off registers or drops its verbs and UI live, pushed over the event socket; no setting ever asks you to restart dev-hub <b>(built 2026-11-23, <code>bd75a9a</code>)</b></li>
+            <li>D15 leftovers: stop one subagent, gone-session view state <b>(built 2026-11-23, <code>9a0a581</code>, <code>e6a9400</code>; stopping checked on a real session)</b></li>
+            <li>Plan agent teams (D10): a spec, before any build <b>(decided 2026-11-23)</b></li>
+            <li>Tickets (D18): pieces of work per project with their sessions, an optional feature off by default, with a sidebar section, a board per project, a ticket page, a badge on sessions, per-project structure and views (P8), comment threads, tool switches (P4) and rooms on tickets <b>(built 2026-11-25, <code>4e643e9</code>, <code>93ea2d8</code>, <code>747414b</code>, <code>e1d7fef</code>; core: <code>68375c2</code>, <code>92225d9</code>, <code>5c08ff3</code>, <code>1a23f0c</code>)</b></li>
+            <li>Scheduled prompts (D19): a prompt on a time rule starts a session in its project, browser open or not; an optional feature off by default (<b>built 2026-11-26</b>, LOCAL-49)</li>
+            <li>What is this agent (LOCAL-50): one read-only page per agent (the lead, each role) with its assembled prompt, exact tools, model and effort <b>(built 2026-11-26)</b></li>
+            <li>The decision queue: one view of every request waiting for you across sessions, subagents and room members, oldest first and answerable in place, with finished and failed sessions to review below; reached from the sidebar's count (the page title's number) and <code>g n</code> <b>(built 2026-11-26, LOCAL-52)</b> <b>Reworked 2026-12-01 (T-3):</b> a modal deck of cards over the panes, one card per request, oldest first, then the sessions to review; answered in place, stepped with Previous/Next and Alt+arrows, live as requests come and go. <b>Reworked 2026-12-03 (T-10):</b> a free-floating stack of cards with no frame, the controls floating below; drag the front card right or left to answer (a permission's answer held 5s with Undo, a release counting only when far, slow and not flung), up or down to step, with ←/→ and ↑/↓ doing the same; a card answered elsewhere stays, disabled, until you move on; Open goes to the right pane. Spec: <a href="specs/needs-you.md">docs/specs/needs-you.md</a>.</li>
+            <li>Claude Code's own summaries in the session UI (dev-hub asks no model, P1): the tool calls a <code>tool_use_summary</code> covers fold under its sentence in the transcript, and a running subagent's row (sidebar tree and its parent's transcript) says what it is doing <b>(built 2026-11-26, LOCAL-51)</b>. Spike (<code>spikes/sdk-summaries</code>, Claude Code 2.1.331): <code>tool_use_summary</code> is sent only when <code>claude</code>'s environment has <code>CLAUDE_CODE_EMIT_TOOL_USE_SUMMARIES=1</code> (not in the SDK's types), so dev-hub sets it per launch from a per-project setting, on by default; <code>task_progress</code> says what each subagent tool call does for free, and the written summary (<code>agentProgressSummaries</code>) forks the subagent's conversation about every 30 s on its model, so it is a second switch in the same setting, off by default (Settings, Projects, Summaries).</li>
+            <li>Settings as a floating page (LOCAL-54): one fixed size, pages in a grouped navigation, features adding their own pages; the project list, account, notifications, the lead's settings and schedules move there from the sidebar <b>(built 2026-11-27)</b></li>
+            <li>Sidebar pass 1 (LOCAL-55): a top area without headers (search, one New button for what the running features can make, Needs you, the lead's chat), the harness reached from Settings, and Tickets, Rooms and Sessions left as lists; one tree per project is a later pass <b>(built 2026-11-27)</b></li>
+            <li>Sidebar pass 2 (LOCAL-59): one tree per project, tickets with their rooms and sessions under them, groups per project, one project at a time or several at once, search results under the search field (asked for by the owner, 2026-11-30; spec: <code>docs/specs/sidebar-tree.md</code>)</li>
+            <li>Settings pass (LOCAL-60): the project list apart from each project's own settings page (General, then each feature's parts and customisations, with a project switcher that keeps the part), shadcn controls on every Settings page, and the card and page customisations edited on a layout board with drag and drop and a live preview the feature draws (asked for by the owner, 2026-11-30; spec: <code>docs/specs/settings-projects.md</code>)</li>
+            <li>Pages (T-6, D25): HTML pages agents write and keep current, shown live in a pane in dev-hub's look and on their ticket, in a sandboxed frame with no page scripts (ADR 0003) <b>(built 2026-12-03)</b></li>
+            <li>Claude accounts (D20, LOCAL-56): a token account or a second login folder beside Claude's own, one active account switched by hand, usage windows per account, and the waits looking again after a switch <b>(built 2026-11-30; revised into providers, D22)</b></li>
+            <li>Claude providers (D22, LOCAL-63): each a way to run <code>claude</code> (binary, config folder, flags, environment; no credential), a default provider for new sessions, a provider switch per session beside the model, kept to providers on the session's folder, and the waits holding for the waiting session's provider <b>(built 2026-11-30)</b></li>
+            <li>Linear tickets (D21, LOCAL-57): a project follows one Linear team and its issues are its tickets, kept in step by polling; an optional feature off by default <b>(slices 1a and 1b, read-only, built 2026-11-30; slice 2, write-back with unsent edits, built 2026-12-01 (LOCAL-62); slice 3, create in Linear, not built)</b></li>
+            <li>Linear field mapping (D21, LOCAL-61): a project's Linear connection in its own settings, and a mapping of which Linear value feeds the title, the state and each field (state map, value maps for choice fields), tested on a few real issues with a preview before saving; a save re-reads the synced tickets and can be undone <b>(built 2026-11-30)</b></li>
+            <li>Add a project with a folder browser (LOCAL-66): a dialog beside the typed path, fed by the read verb <code>projects.browse</code> (home first, up, enter, hidden folders when asked, Windows drives, git repos and projects marked, unreadable folders said plainly; Node's <code>fs</code> only, no native OS dialog). Agents may call it, but its scope <code>beyond</code> keeps it out of every dev-hub session's own tools, the lead's included; the user's own <code>devhub mcp</code> and a session's shell can reach it, and they list folders with their own tools anyway <b>(built 2026-12-01)</b></li>
+            <li>Auto-switch (D22, LOCAL-69): with it on, a session whose provider is closing on a usage limit (a window that counts at the threshold, 90% by default, or reached) moves at its next turn to the first provider in the person's fallback order that shares its folder, has room and offers its model family, and says so in the chat; new sessions, the lead, rooms and schedules start on the first provider with room. Un-parks "automatic fallback" (spec: <a href="specs/auto-switch.md">docs/specs/auto-switch.md</a>) <b>(slice 1, between turns, built 2026-12-01; slice 2, one retry on the fallback of a turn a usage limit stopped, built 2026-12-03 on the fake SDK; the owner checks it with real accounts)</b></li>
+            <li>PR and CI state (D23, LOCAL-72): a pull request's state, checks and review on the ticket whose key is in its branch or title and on the session whose branch it came from, read through the person's own <code>gh</code>; an optional feature, read-only. Un-parks "PR and CI state" (spec: <a href="specs/pr-state.md">docs/specs/pr-state.md</a>) <b>(built 2026-12-01, LOCAL-73; off by default; a day of daily use on a work project is the owner's)</b></li>
+            <li>Connectors (D24, LOCAL-70): <code>features/connectors</code> replaces <code>linear</code>; a connection of some kind (Linear, or the person's own command, Custom) is added in Settings, Data connectors, a project links to one as its ticket source, and one engine syncs every kind. Reverses D21's "no shared tracker layer" (spec: <a href="specs/connectors.md">docs/specs/connectors.md</a>) <b>(spec approved 2026-12-01; built 2026-12-03, LOCAL-71: the engine with Linear moved onto it, Custom with its sample command, Settings, Data connectors; the owner's live Linear checks, items 5 to 12, still to run on main)</b></li>
+            <li>Enrichment (T-14, D26): fields a Custom command the person set fills on each open ticket, on the connection's interval and at once when the ticket moves, one of its sessions ends or the person presses Refresh; read-only to everyone else; first case a work project's page links <b>(built 2026-12-03)</b></li>
+            <li>Board settings per project (T-51) <b>(built 2026-12-11)</b>: the board as the <code>tickets/board</code> customisation: first columns and rows (swimlanes) that take tickets by the sidebar filter's rules, since T-66 a tree of row and column containers (groups lay out, lists take tickets by their own rule, with splits by state or a choice; ADR 0017); sorting per board and per column; colours from the theme's tones as stripes; collapsible rows remembered per project; WIP limits that warn; density and card layout; drops only on a one-state column; presets from <code>tickets.boardPresets</code>. Unset, it is the board as before. Core's form gained rules in records, <code>tone</code>, <code>number</code>, <code>only</code>, <code>presets</code> and a live draft check (ADR: <a href="adr/0012-board-customisation-kinds.md">docs/adr/0012-board-customisation-kinds.md</a>)</li>
+            <li>Unread (T-56) <b>(built 2026-12-14)</b>: a top-level session whose turn ended while the person wasn't looking, kept per session on the server; a window's own <code>sessions.viewing</code> says what it shows while it has focus, subagents never make anything unread; a dot on the session, its ticket, its room and the Lead row, counts on groups and projects, Mark as read and unread in the menus, the page title's count, and a <code>unread</code> rule subject and sort for boards and the sidebar filter. Spec: <a href="specs/unread.md">docs/specs/unread.md</a></li>
+            <li>Appearance (T-33, D27) <b>(built 2026-12-11)</b>: the theme's colours and style tokens in Settings → Appearance, set by the person or an agent, applied live in every window and page; a wide typed token list, no free CSS. Spec: <a href="specs/appearance.md">docs/specs/appearance.md</a></li>
+            <li>Setting proposals (T-58, ADR 0016) <b>(asked 2026-12-14, built 2026-12-14)</b>: an agent proposes a change to a setting only the person may make (a workspace command, a schedule's looser mode, an agent's tool switch, the start mode, a Claude Code setting, the lead's projects) as calls of verbs that declare <code>proposable</code>; the person sees each value now and as proposed in a card (the agent's chat, Needs you, Project settings) and approves exactly that revision and hash, which dev-hub applies as them, or declines with a reason that goes back to the agent. The <code>settings</code> feature, on by default. Spec: <a href="specs/setting-proposals.md">docs/specs/setting-proposals.md</a></li>
+            <li>Triggers (T-55, D28) <b>(approved 2026-12-14)</b>: rules the person writes over tickets, sessions, pull requests and workspaces; when an item has matched for a set time, dev-hub stops its sessions, archives them, comments, tells the person or the lead, and later moves a ticket, starts a job, removes a workspace or runs the person's script. Off by default, paced, looping stopped, and pinned to what the person approved. Built in seven slices. Spec: <a href="specs/triggers.md">docs/specs/triggers.md</a></li>
+            <li>File view (T-78) <b>(asked 2026-12-15)</b>: a project's files open from its menu in the sidebar, in dev-hub (a tree beside the file, the same parts as a PR's Files changed, read-only) or in the person's own editor; Settings → Files says which, and the editor's command. Spec: <a href="specs/file-view.md">docs/specs/file-view.md</a></li>
+            <li>Rooms: one chat with the lead (T-81) <b>(asked 2026-12-15, built 2026-12-15)</b>: the room lead is the person's only contact; members answer only the person's own messages to them, and permission prompts come through the room. The room view becomes one chat with crew work folded into lines and a composer that defaults to the lead; a room is one line in the sidebar. Spec: <a href="specs/room-one-chat.md">docs/specs/room-one-chat.md</a></li>
+            <li>Scripts folder (T-85) <b>(asked 2026-12-15, built 2026-12-15)</b>: the commands dev-hub runs for the person (workspace adapters, trigger scripts, an editor wrapper) live in <code>$DEV_HUB_HOME/scripts</code> by default; Settings → Scripts lists each file, what uses it and its pin state, re-pins, opens, reveals, moves an outside script in and writes starting files. Agents may write drafts there, never pin or set them. Spec: <a href="specs/scripts.md">docs/specs/scripts.md</a></li>
+            <li>Provider limits and pace (T-89) <b>(asked 2026-12-15, built 2026-12-15)</b>: both plan windows show for every provider and login, setup-tokens too, read from each turn's events and merged with the usage request, the newer reading winning; the provider hover says where each window lands at its reset at this pace, and when it runs out. Spec: <a href="specs/providers.md">docs/specs/providers.md</a> (section 2)</li>
+          </ul>
+        </div>
+        <div class="col later">
+          <div class="col-head"><h3>Parked</h3><span class="count">4 items</span></div>
+          <ul>
+            <li>Writing to Linear from dev-hub (D21's slices 2 and 3): starts after slice 1 has been used for some days; reading Linear's issues as tickets is built <b>(decided 2026-11-25, narrowed 2026-11-30)</b></li>
+            <li>Worktrees per ticket, with setup scripts and ports</li>
+            <li>Unattended runs beyond scheduled prompts (D19 built those, with the usage-limit wait): catch-up of missed runs, budgets</li>
+            <li>Jobs and workflows: re-runnable flows of code plus agents. Wanted, for later <b>(the owner, 2026-11-26)</b>; the agent-teams spec lists guild's workflow engine as the cautionary tale, so it needs its own design first</li>
+          </ul>
+        </div>
+        <div class="col no">
+          <div class="col-head"><h3>Not planned</h3><span class="count">6 items</span></div>
+          <ul>
+            <li>Parity with the Claude app as a goal (single features can still come in, per P3)</li>
+            <li>A memory system like guild's (automatic notes, model-written handovers, lessons)</li>
+            <li>A design linter, a central features table (D8 uses self-registering modules instead); the theme editor moved to Next as a typed token list (D27)</li>
+            <li>Runners other than Claude Code</li>
+            <li>Self-update, release notes, settings migrations</li>
+            <li>Customisation expressions, templates, any-of or nested conditions, dry runs, per-section editors, or files in a project's folder (P8) <b>(decided 2026-11-25)</b>. This was about customisations: triggers' placeholders and <code>triggers.test</code> are exceptions approved in D28</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="arch">
+      <div class="sec-head">
+        <h2>Architecture sketch</h2>
+        <p>A first shape to argue about. D8 sets the rule for how features plug in.</p>
+      </div>
+      <h3>Core and feature modules (D8)</h3>
+      <div class="grid">
+        <div class="card"><h3>A small core</h3><p>The session host, the project registry, the verb registry (P4), an event bus and the app shell. The core never names a feature.</p></div>
+        <div class="card"><h3>One folder per feature</h3><p><code>features/&lt;name&gt;/</code> holds everything the feature has: its server code, its UI, its verbs (and so its CLI commands and MCP tools), its tests and a manifest. Deleting the folder removes the feature.</p></div>
+        <div class="card"><h3>Features plug in, not get listed</h3><p>A feature's manifest registers its verbs, migrations and start and stop hooks with the core, and its UI registers sidebar sections and views in the browser. Nothing outside the folder keeps a table of what it owns.</p></div>
+        <div class="card"><h3>Features don't import each other</h3><p>A feature imports only the core. Cross-feature work goes through verbs or core events. A small import check in CI enforces it.</p></div>
+        <div class="card"><h3>On and off: a default plus your choices</h3><p>Every feature is installed. The repo's <code>features.json</code> is the default set; each user's own choices (<code>{ "on": [], "off": [] }</code> in <code>DEV_HUB_HOME</code>'s <code>features.json</code>), switched in Settings, apply over it. A switch applies at once: core starts or stops the feature and the browser adds or drops its UI on <code>hub.features</code>. A feature that's off runs nothing: no verbs, no UI, no MCP tools. Its dependencies are named in its manifest.</p></div>
+        <div class="card"><h3>Not guild's version</h3><p>guild's ADR 0024 had a core plus nine switchable features, but one central table recorded every feature's routes, tools, slices, settings and pages, with a test checking coverage. Here the direction is reversed: features describe themselves.</p></div>
+      </div>
+      <p class="recline"><b>Example:</b> layer 1 is the core plus <code>sessions</code>. Layer 2 adds <code>harness</code>, layer 3 <code>lead</code> (off by default), layer 4 <code>library</code>. <code>tickets</code> (D18) is a feature too, off by default; so are <code>schedules</code> (D19) and <code>linear</code> (D21); <code>workspaces</code> (a ticket's own worktree, T-21) is one too.</p>
+      <div class="arch">
+        <div class="surfaces">
+          <div class="surface"><b>App UI</b><span>Sessions, harness, lead</span></div>
+          <div class="surface"><b>CLI</b><span>Every verb, scriptable</span></div>
+          <div class="surface"><b>MCP server</b><span>The verbs as the lead's tools</span></div>
+        </div>
+        <div class="down">↓ call the same verbs over local HTTP ↓</div>
+        <div class="core">
+          <span class="core-title">Features · each in its own folder, all installed, switched on per user in Settings (D8)</span>
+          <div class="mods">
+            <div class="mod"><b>sessions</b><span>layer 1: start, stream, resume, tree</span></div>
+            <div class="mod"><b>harness</b><span>layer 2: read and write Claude's files</span></div>
+            <div class="mod"><b>lead</b><span>layer 3: off by default</span></div>
+            <div class="mod"><b>library</b><span>layer 4: plugin folders, teams</span></div>
+            <div class="mod"><b>tickets</b><span>D18: off by default</span></div>
+            <div class="mod"><b>schedules</b><span>D19: off by default</span></div>
+            <div class="mod"><b>linear</b><span>D21: off by default</span></div>
+            <div class="mod"><b>workspaces</b><span>T-21 (D9)</span></div>
+          </div>
+        </div>
+        <div class="down">↓ register with ↓</div>
+        <div class="core">
+          <span class="core-title">dev-hub core · the session host, a long-lived local process</span>
+          <div class="mods">
+            <div class="mod"><b>Session host</b><span>owns SDK sessions (D3)</span></div>
+            <div class="mod"><b>Projects</b><span>a list of folders</span></div>
+            <div class="mod"><b>Verbs</b><span>one registry for UI, CLI, MCP</span></div>
+            <div class="mod"><b>Events</b><span>how features talk</span></div>
+          </div>
+        </div>
+        <div class="down">↓ runs and reads ↓</div>
+        <div class="ext"><span>Agent SDK (one claude process per session)</span><span>~/.claude transcripts</span><span>skills, agents, settings files</span><span>git</span></div>
+      </div>
+      <div class="card">
+        <h3>Worth keeping from guild</h3>
+        <ul class="keep">
+          <li>The goal of guild's ADR 0006: sessions outlive the UI, and stay resumable in a terminal on the same id. In dev-hub the session host provides this (D3).</li>
+          <li>Node 24 with type stripping, <code>node:sqlite</code>, no native dependencies (D12: plus SQLite, React and Vite+)</li>
+          <li>One place that runs commands, with timeouts, process groups and a concurrency cap</li>
+          <li>guild's settings-layer reader (layers, merge and masking, about 0.8k lines) as a starting point for layer 2</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="agentic">
+      <div class="sec-head">
+        <h2>Agentic development</h2>
+        <p>How agents build dev-hub well: premade skills, a validation gate, and project skills for architecture and UI. Researched and <b>built 2026-11-18</b>: the gate (edit check + Stop gate), dev-hub lint rules, architecture and contrast tests, shadcn in <code>core/ui</code>, five vendored and six dev-hub skills. D13's checks <b>built 2026-11-19</b>: a render-isolation test streams 50 sessions through the real host (fake SDK), events and stores into the sidebar and two session views, and fails if a delta or status change re-renders anything but that session's own row and transcript (<code>features/sessions/ui/chat/streaming.render.test.tsx</code>); <code>pnpm stress</code> runs 50 fake sessions streaming on a scratch home and port (5470) for a manual frame-time check (measured: 16.7 ms frames, p95 16.8 ms, with two transcripts open). Design-review tooling <b>built 2026-11-23</b>: <code>PRODUCT.md</code> and <code>DESIGN.md</code>, <code>pnpm demo</code> (a scratch home with fake sessions), <code>pnpm shots</code> (screenshots of its views) and the <code>design-review</code> skill.</p>
+      </div>
+
+      <h3>1. Premade skills for the stack</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Area</th><th>Use</th><th>Verdict</th></tr></thead>
+        <tbody>
+          <tr><td class="what">Vite+</td><td class="how">VoidZero's AGENTS.md block (points to the local docs in <code>node_modules/vite-plus/docs</code>). No official skill exists; the PR was closed.</td><td>Adopt, into CLAUDE.md, minus its enum advice</td></tr>
+          <tr><td class="what">Hono</td><td class="how"><code>honojs/skills</code> → <code>hono</code> (official, 2026-10). Skip its JSX and Void skills.</td><td>Adopt, npm → pnpm</td></tr>
+          <tr><td class="what">shadcn + Tailwind v4</td><td class="how"><code>shadcn-ui/ui/skills/shadcn</code> (official, 2026-10). Covers Tailwind v4, forms, chat components.</td><td>Adopt, pinned copy</td></tr>
+          <tr><td class="what">React</td><td class="how">Vercel <code>react-best-practices</code>: keep the re-render, rendering and bundle rules; drop the Next.js and server rules.</td><td>Adapt</td></tr>
+          <tr><td class="what">Vitest</td><td class="how"><code>antfu/skills</code> → <code>vitest</code> (Anthony Fu, generated from the docs)</td><td>Adapt, run with <code>vp test</code></td></tr>
+          <tr><td class="what">Agent SDK</td><td class="how">No good skill: <code>claude-api</code> doesn't cover the SDK. Use the built-in <code>claude-code-guide</code> agent and the installed SDK types.</td><td>CLAUDE.md line</td></tr>
+          <tr><td class="what">zod, node:sqlite, Node</td><td class="how">No official skills. <code>mcollina/skills</code> → <code>node</code> is credible but optional.</td><td>Skip for now</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3 style="margin-top:8px">2. A validation gate agents can't skip</h3>
+      <div class="grid">
+        <div class="card"><h3>On every edit</h3><p>A <code>PostToolBatch</code> hook runs <code>vp check --fix</code> on the changed files and feeds errors back. It never blocks. Target under 2 seconds.</p></div>
+        <div class="card"><h3>Before finishing</h3><p><code>Stop</code> and <code>SubagentStop</code> hooks run one gate script: type-check, unit tests, architecture tests. On failure the agent gets the errors and must keep working. It skips when nothing changed.</p></div>
+        <div class="card"><h3>Architecture as tests</h3><p>A lint rule: a feature imports only core, core never imports a feature (D8). A test: every verb in every manifest has a schema and a description, and the MCP and CLI lists equal the registry (P4).</p></div>
+        <div class="card"><h3>UI performance (D13)</h3><p>A Vitest browser test pushes 50 fake sessions. Hard rule: a token for session X re-renders only X's components. Frame-time budgets run in CI only, since they're noisy.</p></div>
+      </div>
+      <p class="recline"><b>First fix:</b> <code>vp check</code> doesn't type-check today. Enable <code>lint.options.typeAware</code> and <code>typeCheck</code> in <code>vite.config.ts</code>. Also protect <code>.claude/</code> hooks from agent edits.</p>
+
+      <h3 style="margin-top:8px">3. Architecture skills (project-level, in <code>.claude/skills</code>)</h3>
+      <div class="grid">
+        <div class="card"><h3>add-feature</h3><p>Steps: check the board lists it, create the feature folder from a working template, write verbs first with lead-ready descriptions, tests at the verb seam via <code>tdd</code>. Done when the lead can call it and deleting the folder removes it.</p></div>
+        <div class="card"><h3>backend-architecture</h3><p>Reference: the import rule, verb anatomy, events that carry the item, per-feature SQLite tables and forward-only migrations, SDK host gotchas, and guild's antipatterns (central feature table, separate adapters per verb).</p></div>
+        <div class="card"><h3>live-data-ui</h3><p>Reference: UI calls only verbs, a per-item store on <code>useSyncExternalStore</code>, one pure function applies events (the test seam), frame batching, virtualized lists, and why guild's <code>useSnapshot</code> was slow.</p></div>
+        <div class="card"><h3>Keep using</h3><p><code>codebase-design</code>, <code>tdd</code>, <code>diagnosing-bugs</code> and <code>domain-modeling</code>, the last with a guard: guild ended with about 50 ADRs, many on small UI choices.</p></div>
+      </div>
+
+      <h3 style="margin-top:8px">4. Design system and UI skills</h3>
+      <div class="grid">
+        <div class="card"><h3>The system</h3><p>Stock shadcn Tailwind v4 tokens plus about 6 status tones with contrast checked once by a test. One accent. Light and dark from variables only. shadcn's own chat and AI components for the session view.</p></div>
+        <div class="card"><h3>At most ~8 custom pieces</h3><p><code>StatusBadge</code>, <code>RowActions</code>, <code>PageHeader</code>, <code>ListRow</code>, <code>DiffView</code>, <code>PermissionPrompt</code>, <code>EmptyState</code>, <code>SessionTreeItem</code>. Features compose them and never fork them. guild's audit failures were custom pieces copied many ways.</p></div>
+        <div class="card"><h3>dev-hub-ui skill</h3><p>Under 120 lines: tokens, the custom pieces, ten rules backed by real defects, the states every screen shows. Adding a rule means removing one.</p></div>
+        <div class="card"><h3>ui-check skill</h3><p>Screenshots at desktop and phone width in light and dark, checked against the rules. At most 5 findings; fix only broken, misleading or failing WCAG AA. The rest goes on a list. No audit cycles.</p></div>
+      </div>
+      <div class="card" style="margin:8px 0"><h3>Quality and layout: Impeccable (proposed)</h3><p><code>pbakaus/impeccable</code>, Apache-2.0, about 112k stars, updated daily. Design commands (<code>layout</code>, <code>typeset</code>, <code>distill</code>, <code>harden</code>, <code>adapt</code>), reviews (<code>critique</code>, <code>audit</code> ranked P0–P3) and a 62-rule deterministic detector for generic AI-looking UI and quality problems, which can run as a hook in the gate. Use the calm commands for a dense tool; skip <code>bolder</code>, <code>delight</code>, <code>overdrive</code>. Keep its live mode off (<code>IMPECCABLE_LIVE_COPY_AGENT=off</code>): its Apply can run <code>claude</code> with permissions bypassed. Its <code>DESIGN.md</code> can be the one design-system doc that <code>dev-hub-ui</code> points to. <b>Keep it lean:</b> install only the Claude Code skill (not its 5 agents or other tools' folders), don't install its own hooks, and run its detector CLI from our gate on changed UI files only. LLM <code>critique</code> runs on new screens only, not on every change.</p></div>
+      <p class="recline"><b>Not to use:</b> <code>frontend-design</code> for screens (it pushes bold aesthetics; fine once to pick the accent), Vercel's standalone <code>ai-elements</code> (deprecated end of November 2026), and <code>assistant-ui</code> (its own state model clashes with D13). <b>To verify in a spike:</b> shadcn's chat components in a Vite SPA with virtualized lists.</p>
+
+      <h3 style="margin-top:8px">5. A faster feature flow</h3>
+      <p>guild's <code>feature</code> workflow ran 10 steps, each a fresh Claude session: spec, implement, check, review, fix, check, refresh, verify, serve, land. Median minutes per step over 75 runs:</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Step</th><th>Median min</th><th>In dev-hub</th></tr></thead>
+        <tbody>
+          <tr><td class="what">implement</td><td>21.1</td><td class="how">Kept: the real work. Plans first in the same session; a separate spec step only for large work.</td></tr>
+          <tr><td class="what">verify</td><td>5.0</td><td class="how">Dropped: the tests and the Stop gate are the verification; <code>ui-check</code> runs only when <code>web/</code> changed. No seed scripts per change.</td></tr>
+          <tr><td class="what">spec</td><td>4.9</td><td class="how">Folded into implement (plan in the same session, warm context).</td></tr>
+          <tr><td class="what">fix</td><td>3.4</td><td class="how">Done by the implementing session, resumed with its context, not a new one.</td></tr>
+          <tr><td class="what">review</td><td>3.1</td><td class="how">Only for diffs over about 300 lines or touching <code>core/</code>: one fresh-context reviewer subagent.</td></tr>
+          <tr><td class="what">land, refresh</td><td>2.1 + 1.7</td><td class="how">One step: rebase once, full suite once, merge.</td></tr>
+          <tr><td class="what">check ×2</td><td>0.9 each</td><td class="how">Replaced by the Stop gate, which runs only related tests while working.</td></tr>
+        </tbody>
+      </table></div>
+      <p class="recline"><b>Proposal:</b> one session plans, builds test-first and fixes until the gate is green; a reviewer joins only for large or core changes; landing runs the full suite once. That cuts about 10 sessions to 1–2 and roughly 22 minutes of overhead per feature to under 8. Tests are still written (one per verb behaviour, at the verb seam); what drops is how often the whole suite runs, the per-change verify step, and guild-style coverage-table tests.</p>
+
+      <h3 style="margin-top:8px">6. UI SDK (ui-sdk.dev): watch, don't adopt</h3>
+      <p>Vercel Labs' library of headless UI behaviours (popups, lists, typeahead, focus) that an agent assembles into components, plus a way for agents to read and operate components (WebMCP). Apache-2.0. Repo created 2026-10-26; npm <code>0.1.0-beta.10</code>, first published 2026-11-12, and its docs say the APIs may still change.</p>
+      <p class="recline"><b>Verdict:</b> not now. It would be a second behaviour layer next to shadcn's primitives, and it invites agents to build many custom components, the opposite of the ~8-piece cap. Its agents-operate-the-UI idea is already covered better by P4: the lead calls the same verbs over MCP without a browser. Revisit when it reaches 1.0, for a complex widget shadcn lacks.</p>
+    </section>
+
+    <section id="questions">
+      <div class="sec-head">
+        <h2>Open questions</h2>
+        <p>All ten are decided, in D3–D13; the log below holds all 24 decisions. New questions get added here as they come up.</p>
+      </div>
+      <div class="qs">
+        <div class="q"><span class="num">1</span><h3>CLI or Agent SDK?</h3><span class="pill decided">Decided</span><p>guild drove the <code>claude</code> CLI so runs outlive the server and use your claude.ai login. The SDK gives cleaner events and permission callbacks. Which sign-in each one allows for an app like this needs checking.</p><span class="ans got">Decided in D3: the Agent SDK in a separate session host. It replaces the protocol guild hand-rolled, and sign-in stays your own login, as in guild.</span></div>
+        <div class="q"><span class="num">2</span><h3>Show sessions started outside dev-hub?</h3><span class="pill decided">Decided</span><p>dev-hub could read <code>~/.claude</code> transcripts and list terminal and desktop-app sessions too, so nothing is hidden.</p><span class="ans got">Decided in D4: not in v0. Next, a read-only list with "continue here" as a fork.</span></div>
+        <div class="q"><span class="num">3</span><h3>Web app or desktop app?</h3><span class="pill decided">Decided</span><p>A local web app like guild, or a desktop shell. This decides whether a real terminal pane is ever possible.</p><span class="ans got">Decided in D5: a local web app first; a desktop shell can wrap it later.</span></div>
+        <div class="q"><span class="num">4</span><h3>Where does guild's ticket loop go?</h3><span class="pill decided">Decided</span><p>Tickets, worktrees and PRs could become a later layer, the lead's job through skills, or be dropped.</p><span class="ans got">Decided in D9: later feature modules (tickets, worktrees, PRs) built on sessions. guild keeps that job until then.</span></div>
+        <div class="q"><span class="num">5</span><h3>What is an agent team?</h3><span class="pill decided">Decided</span><p>Claude Code's agent teams are experimental, can't be written ahead of time, and don't run in Agent SDK sessions. Is a team a lead-style agent with a roster, a workflow, or something else?</p><span class="ans got">Decided in D10: dev-hub's own, built from agent definitions in a plugin folder.</span></div>
+        <div class="q"><span class="num">6</span><h3>Where does the lead run?</h3><span class="pill decided">Decided</span><p>In a folder of dev-hub's own, with its notes as plain files there? Can it see every project, or only the ones you allow?</p><span class="ans got">Decided in D11: its own folder, dev-hub's MCP verbs only, and only the projects you opt in. Its notes are a short text in dev-hub's SQLite, given to every chat in its system prompt (D11, amended 2026-11-24).</span></div>
+        <div class="q"><span class="num">7</span><h3>Who is dev-hub for?</h3><span class="pill decided">Decided</span><p>You, your team, or any developer.</p><span class="ans got">Decided in D6: any developer. It runs on each user's own installed, signed-in <code>claude</code> and never handles login itself.</span></div>
+        <div class="q"><span class="num">8</span><h3>Clean rewrite or extract?</h3><span class="pill decided">Decided</span><p>Start fresh, or lift guild's session, job and settings-layer code as a starting point.</p><span class="ans got">Decided in D7: a clean rewrite in a fresh repo, with guild as a read-only reference.</span></div>
+        <div class="q"><span class="num">9</span><h3>How do we keep agents from regrowing the bloat?</h3><span class="pill decided">Decided</span><p>Size budget, non-goals in CLAUDE.md, a review before each feature. Which ones get enforced?</p><span class="ans got">Decided in D8: the architecture is the guard. Features are self-contained modules that plug into a small core, so bloat stays inside one feature and any feature can be switched off.</span></div>
+        <div class="q"><span class="num">10</span><h3>What stack?</h3><span class="pill decided">Decided</span><p>Never decided. The Agent SDK exists for TypeScript and Python, and guild ran on Node 24 with type stripping, <code>node:sqlite</code>, Hono and React/Vite.</p><span class="ans got">Decided in D12 and D13: TypeScript on Node 24, SQLite, a React single-page app over one WebSocket, Vite+ as the toolchain, and live updates built for speed.</span></div>
+      </div>
+    </section>
+
+    <section id="decisions">
+      <div class="sec-head">
+        <h2>Decisions</h2>
+        <p>What we've agreed, with the date and the reason.</p>
+      </div>
+      <div class="log">
+        <div class="entry"><span class="id">D28</span><h3>Triggers: rules that act when an item has matched for a while</h3><span class="date">2026-12-14</span><p>The person asked for it (T-55) and approved the plan, all seven slices. It un-parks "triggers other than time". A trigger has an item kind (ticket, session, pull request or workspace), conditions in P8's rule language, a held-for time of up to 30 days and actions: tell the person or the lead, comment as "Trigger: &lt;name&gt;", stop sessions, archive them, and later move a ticket, start a job, remove a workspace or run the person's script. It fires once each time an item starts matching. <b>Safety:</b> off by default; a trigger acts with the person's rights, so its whole definition and what its conditions mean in each project are pinned at the person's approval and checked each time it fires (ADR 0014); agents edit only triggers that are off; all-projects scope and "yours" actions are the person's, with a pinned opt-in; a looser-mode job is the person's choice with an editor warning; workspace removal has options, checked under the workspaces lock (ADR 0015). Chain depth 3, 20 runs an hour per trigger and 100 actions in all (paced, not tripped), mid-turn retries every 5 minutes up to 12 times. Nothing is replayed after a restart. <b>Exceptions approved here:</b> placeholders in texts and <code>triggers.test</code> (the Not-planned "templates" and "dry runs" were about customisations); <code>ConditionRow</code> takes the last custom UI slot. Schedules stay separate. Spec: <a href="specs/triggers.md">docs/specs/triggers.md</a>. ADRs: <a href="adr/0014-triggers-server-conditions-and-pinned-approval.md">0014</a>, <a href="adr/0015-automatic-workspace-removal.md">0015</a>, amended by <a href="adr/0018-workspace-removal-merged-pr-and-ask.md">0018</a> (T-84: a merged PR counts; only uncommitted changes in the way asks the person in Needs you).</p></div>
+        <div class="entry"><span class="id">D27</span><h3>Appearance: a typed theme the person and agents set, applied live</h3><span class="date">2026-12-07</span><p>The person asked for it (T-33) and approved the plan. It reverses "Not planned: Theme editor" for a <b>wide typed token list with no free CSS</b>: every colour token (theme.css's, sidebar, status, and new chart, diff, code syntax, selection, scrollbar and shadow colours), each per mode, plus mode (system, light, dark), radius, UI, code and heading fonts, heading weight, text size, density, border width, shadow and scrollbar width. A few seeds (accent, background, text, sidebar, status tones, danger, radius) derive the rest the way shadcn's neutral theme relates them; a value set explicitly is pinned and wins, and clearing it makes it derived again. Every colour format is parsed and re-written as oklch; unknown names are refused, so no text an agent wrote reaches CSS. <b>Core, not a feature</b>: <code>hub.appearance</code>, <code>hub.setAppearance</code>, <code>hub.undoAppearance</code> and <code>hub.appearanceHistory</code>, all open to agents (write risk at most); <b>one appearance for the whole instance</b>; an agent's change applies at once with an Undo toast in every window and is refused when a text pair falls below WCAG AA. Each change emits <code>hub.appearance</code> (D13); <code>/api/appearance.css</code> in the page head keeps the first paint themed; pages follow. Fonts: installed by name plus a bundled set; the person's own font files wait for a later ticket. Settings edits a draft with a light and dark preview, applied on Save. ADR: <a href="adr/0010-appearance-tokens.md">docs/adr/0010-appearance-tokens.md</a>. Spec: <a href="specs/appearance.md">docs/specs/appearance.md</a>.</p><p><b>Built 2026-12-11</b> in eight slices, each reviewed (T-33): the catalogue (65 colour tokens per mode plus the scalars), the four <code>hub.*</code> verbs with the agent contrast guard, live apply with <code>/api/appearance.css</code>, pages following, Settings → Appearance (presets, seeds, picker, preview, All tokens, fonts, history, import and export) and the agent notice with Undo. Changed from the plan: no border-width token (it broke <code>border-0</code>), code tokens follow shiki's names. The spec's "As built" lists the rest.</p></div>
+        <div class="entry"><span class="id">D26</span><h3>Enrichment: fields the person's command fills on each ticket</h3><span class="date">2026-12-03</span><p>The owner asked for it for a work project (T-14) and said yes to it; it adds the enrichment role D24 left out, without a template language: the command prints final values, URLs included, so "Not planned: expressions, templates or computed values" (P8) stands. An enrichment is a Custom connection whose <code>describe</code> says <code>enriches</code>, asked with a new verb <code>enrich</code> about one open ticket at a time; the person maps its values to the project's fields (<code>connectors.enrich</code>, <code>agents: false</code>, so no agent can point a command's output at a field). Its values reach tickets through a new seam, <code>tickets.enrich</code>, which names the enrichment as those fields' filler: <code>tickets.setFields</code> refuses them to everyone. A closed ticket keeps its values; a ticket's sessions read them like any field. Custom's safety holds as built: the pin, the cut environment, 30 s a call, one call at a time. No enrichment rule yet: every open ticket is asked. Spec: <a href="specs/enrichment.md">docs/specs/enrichment.md</a>.</p></div>
+        <div class="entry"><span class="id">D25</span><h3>Pages: HTML pages agents write, shown live and kept with their ticket</h3><span class="date">2026-12-03</span><p>The person asked for it (T-6). An optional feature, <code>pages</code>, off by default: an agent (the lead; a role with pages' write switch on) writes an HTML page with <code>pages.create</code>, keeps it current with <code>pages.update</code> (whole HTML or find-and-replace edits, an optional expected revision for rooms), shows it with <code>hub.openView</code> and links it to a ticket with <code>pages.link</code>; only the person deletes one (approve). Pages are dev-hub's own data in SQLite (P1: Claude Code has no HTML-page piece). Each save emits <code>pages.saved</code> with the page (D13); the view redraws and keeps the reader's place. A ticket's page lists its pages through the <code>tickets.ticket</code> outlet, and the sidebar's tree has a "Pages (n)" folder per project. Pages are drawn on a shared base in dev-hub's own tokens (<code>pages.guide</code>). <b>Safety (ADR 0003):</b> a <code>srcdoc</code> frame with <code>sandbox="allow-scripts"</code> only (an opaque origin), a CSP written first that admits only dev-hub's nonced script and loads nothing, navigation tags stripped before drawing, every link turned into a message, and a guard that draws the page back the moment it is left; the server's refusal of Origin <code>null</code> is the backstop. Cost: pages run no scripts and take no answers. Ordinary sessions read pages but can't write them (core gives them read verbs only); changing that is a core change left to the lead. Spec: <a href="specs/pages.md">docs/specs/pages.md</a>. <b>Built 2026-12-03</b>; the live probe <code>scripts/pages-isolation.ts</code> passes 18 checks in Chrome.</p></div>
+        <div class="entry"><span class="id">D24</span><h3>Connectors: one engine for every ticket source</h3><span class="date">2026-12-01</span><p>The owner asked for it (LOCAL-70). It reverses D21's "no shared tracker module" and linear.md's "Not planned: other trackers and a shared tracker layer". A separate optional feature, <code>connectors</code>, replaces <code>linear</code>: a <b>connector</b> (a kind: code that talks to one system) is a module inside it, since features may not import each other (D8); a <b>connection</b> is the person's configured instance (a Linear workspace with its key, or their own command), its one secret in core's store (ADR 0001); a <b>project link</b> follows one target of one connection, with an entry rule, the agents switch and a mapping. v1 kinds: <b>Linear and Custom</b>, both as sources, <b>one source per project</b> (the owner's last word, 2026-12-01): no GitHub kind, no enrichment role, no merging of records; GitHub issues and Jira get paper pages only, so either can be added later without a redesign. PR state goes to a separate feature with its own ticket. Everything Linear does today (polling with backoff, the entry rule, "once in, it stays", detaching, the daily check, the mapping with its test and undo, unsent edits, the conflict rule, the agents switch) moves into the engine. Custom runs a command only the person sets (<code>agents: false</code>), pinned by its file's hash, with a cut environment and its secret on standard input. Two small seam changes, both generic: core's <code>pick</code> takes names a feature offers per project (each link's catalogue, stored and refreshed only on Test), and <code>tickets.adopt</code>'s <code>url</code> becomes optional. One build phase after the owner approves the spec, with Linear's real checks first. Risk, said plainly: with one real kind, the engine's generality is proven only by Custom, so Custom's conformance run uses a deliberately non-Linear sample command. About 11,400 to 13,700 lines with tests, against about 10,350 for Linear today. Spec: <a href="specs/connectors.md">docs/specs/connectors.md</a>.</p><p><b>Built 2026-12-03 (LOCAL-71)</b>, before the owner's live checks 5 to 12 (the owner's call): <code>features/linear</code> is gone; the 81 Linear app tests pass on the engine with renames only, and both kinds pass one conformance suite (Linear on the fake Linear, Custom on the sample command as a real process). Core's <code>pick</code> gained <code>offered</code> names with <code>ctx.reoffer</code>; <code>tickets.adopt</code>'s <code>url</code> is optional. The interface grew a little where Linear's behaviour needed it, each optional or kind-local: <code>samples</code>, <code>comments.of</code>, <code>fingerprint</code>, <code>noun</code>, a state's <code>id</code> on the link, the <code>value</code> failure kind, and <code>check</code> returning what it learned; the spec's "As built" lists them. Nothing of <code>linear</code>'s needed migrating (checked again 2026-12-03); its old tables stay, empty. The owner switches <code>connectors</code> on once in Settings.</p><p><b>Pre-build check, 2026-12-01:</b> linear.md's read-only checklist (items 1 to 4) passed on a real team (called ENG here): the key, the shapes, the seven state types, changed-since, by id, labels, comments; the Teams query is costly but under the 10,000 ceiling and the request limit is 5,000 an hour. No code fix was needed. Item 5 (a restricted key) and items 6 to 12 (they write) wait on the owner.</p></div>
+        <div class="entry"><span class="id">D23</span><h3>PR and CI state: through the person's gh, on tickets and sessions</h3><span class="date">2026-12-01</span><p>The owner asked for it (LOCAL-72); it un-parks "PR and CI state". A feature of its own, <code>pulls</code>, not a connector: a PR belongs to a branch, not to a ticket's fields, so it owns no ticket fields, calls neither <code>tickets.adopt</code> nor a mapping, imports no feature (D8) and doesn't depend on connectors (LOCAL-70, LOCAL-71). <b>The repo</b> comes from the project folder's own git remote (gh's <code>repo set-default</code> choice, else <code>upstream</code>, else <code>origin</code>), so there is nothing to connect; github.com only. <b>Sign-in mirrors D6:</b> the person's own installed, signed-in <code>gh</code>; dev-hub stores no GitHub credential, never signs anyone in and never reads <code>gh</code>'s token; it runs only read-only GraphQL queries through <code>gh api graphql</code>. No pasted token until missed. <b>Matching is fixed rules:</b> a ticket's key in a PR's head branch or title, any case, not touching a letter or digit; a session's branch (its latest <code>gitBranch</code> from Claude Code's transcript, P1) equal to the PR's head branch. Open PRs come first, then the newest merged one, the rest folded. <b>Shown</b> as a mark plus one line (state, checks, review, link) through the outlets tickets and sessions already offer; details open in GitHub. <b>Fresh</b> by polling one GraphQL query per watched repo (1 to 3 points, every 1 to 5 minutes, slower as GitHub's 5,000-point hourly budget runs low), with the changed PR pushed over the WebSocket (D13). Four read verbs for the lead. Checks on a large private repo (read-only): CI finishing doesn't move a PR's <code>updatedAt</code>, so open matched PRs are read by id each poll; a key sometimes has several PRs, but rarely two open at once. Spec, checks and the owner's decisions (all eight recommendations accepted on 2026-12-01; off by default): <a href="specs/pr-state.md">docs/specs/pr-state.md</a>. <b>Built 2026-12-01 (LOCAL-73)</b>: sessions carry their <code>gitBranch</code>, the <code>pulls</code> feature with its four read verbs, the marks on sessions and tickets and the project's GitHub part; the spec's "As built" lists the small differences.</p></div>
+        <div class="entry"><span class="id">D22</span><h3>Claude providers: a default for new sessions, and a switch per session</h3><span class="date">2026-11-30</span><p>The owner asked for it (LOCAL-63), revising D20. The person makes each Claude account, and how to run it, outside dev-hub (a signed-in config folder, a wrapper script that sets a token and <code>exec</code>s <code>claude</code>), then adds it as a <b>provider</b>: a name, a colour, a binary (passed as <code>pathToClaudeCodeExecutable</code>), a config folder (empty: Claude's own, never set explicitly), launch flags (<code>extraArgs</code>) and environment values that aren't secret. <b>dev-hub stores no Claude credential:</b> token accounts are gone (migrated to providers that need a wrapper script; their tokens deleted from the keychain), and environment entries that look like credentials are refused with the wrapper hint. Claude is the only provider type. <b>One default provider</b> replaces the active account: new sessions, scheduled runs, the lead's first start and room members start on it; the sidebar's foot and the palette set it, and changing it moves no session. <b>Each session keeps its provider</b> and switches like the model (a picker beside the model picker; <code>sessions.setProvider</code>, the user's alone): its next message resumes the transcript on the new one, a running turn finishes first, and the session notes once that the first turn reads its context uncached. <b>The folder rule:</b> a session switches only between providers on its home folder; others show off, with why and what would allow it. Status per provider from the init-only probe with its own binary: version (warned when out of step with the SDK), account, models, checked when. The lead's wakes, rooms and schedules hold for the usage limit of the provider of the session that waits. Settings → Providers has the list on the left and one provider's form on the right, saying as the folder is typed which providers it shares sessions with. The lead decided the open points for the owner to overturn (spec, "Decided by the lead"). Not built: other provider types, copying transcripts between folders, automatic fallback (parked), Bedrock or Vertex as switch targets. Spec: <a href="specs/providers.md">docs/specs/providers.md</a>.</p><p><b>Built 2026-11-30</b> on the fake SDK, with one fresh-context review. The checks with real accounts are the owner's (the spec's "For the owner to check").</p><p><b>Revised 2026-12-01 (LOCAL-69, the owner's answers to the auto-switch spec):</b> "automatic fallback (parked)" becomes <b>auto-switch</b>, on Next. Off by default; when on, a session moves by itself only at a turn boundary, through the same switch path as a hand switch, to a provider in the person's fallback order that shares its folder (the folder rule stands), and the chat says why. The threshold is 90% by default; a session never switches back after a reset (new sessions go back to the default once it has room); a model the target lacks becomes the same family's equivalent, else that provider is skipped; scheduled and room sessions follow the same rule; a hand switch to a nearly full provider stays until that window resets; the setting is the user's alone and agents read it. Retrying a turn stopped mid-way by a limit waits for a spike with a real account (slice 2). <b>Slice 2 built 2026-12-03</b> without the spike, at the owner's word: the owner checks it on <code>main</code> with real accounts. Spec: <a href="specs/auto-switch.md">docs/specs/auto-switch.md</a>.</p></div>
+        <div class="entry"><span class="id">D21</span><h3>Linear tickets: a project's tickets kept in step with Linear</h3><span class="date">2026-11-30</span><p>The owner asked for it on 2026-11-27; it un-parks "Tickets synced from Linear" in part. The lead decided the spec's open points on 2026-11-30, each the spec's recommendation and the owner's to overturn: confirm-first writes (no outbox); one key per Linear workspace; synced tickets share the project's counter; an issue stays once it entered; dev-hub never deletes a detached ticket; states by name, with "Use the team's states"; creating in Linear from linear's own dialog; comments in slice 2. A separate optional feature, <code>linear</code>, off by default, requiring <code>projects</code> and <code>tickets</code>. It reaches tickets only through <code>tickets.adopt</code> (the way in) and later <code>linear.push</code> (the way out); tickets stores a <code>source</code> on a ticket and never names Linear. The key is a personal API key in core's secret store (ADR 0001): the user's alone to give, in no output, event, error or log. Linear's webhooks need a public HTTPS address, so dev-hub polls each connection every minute for what changed, with backoff on rate limits, network errors and a refused key, and checks the issues it follows by id once a day. Spec: <a href="specs/linear.md">docs/specs/linear.md</a>.</p><p><b>Slices 1a and 1b built 2026-11-30</b> (read-only): the seam in tickets (<code>9781781</code>), nine <code>linear.*</code> verbs, the poller, detaching as the spec's leaving table says, a fake Linear for tests and <code>pnpm demo</code>, and a read-only check script for the owner's key; the Settings page with the stepped connect form, the project's Linear mark on the board and sidebar headers, and a synced or detached ticket's look on card and page. A synced ticket's title, state and description are read-only in dev-hub until slice 2. Not yet run against a real workspace: the owner's checklist in the spec, section "As built".</p><p><b>Field mapping built 2026-11-30</b> (LOCAL-61, the owner's ask; spec: <a href="specs/ticket-integrations.md">docs/specs/ticket-integrations.md</a>). It reverses linear.md's "Not planned" line on a mapping written as configuration: the mapping is the customisation <code>linear.mapping</code> (P8), edited in core's generic form, which gains a <code>pick</code> kind, names read from a required feature's customisation, <code>needs</code> on records, and a registration's <code>try</code> verb, <code>group</code> and <code>order</code>. <code>linear.test</code> reads up to five real issues (in memory only, scrubbed of the key) and answers with hints, a suggested first mapping, a preview, problems and a save warning. A save re-reads every synced ticket at once; <code>linear.undoMapping</code> puts the earlier mapping and the dev-hub values it replaced back (the owner: overwriting with only a warning is not OK; undo chosen over a per-ticket confirm because agents may save too). The connection moved into each project's settings (Tickets group); Settings, Linear keeps the keys and the list. Only open issues enter ("any state" closed by the owner).</p><p><b>Slice 2 built 2026-12-01</b> (LOCAL-62, on <code>local-62</code>): an edit of a synced ticket's title, state, description, comments, or a field whose mapping link is set to <code>both</code>, goes to Linear first through <code>linear.push</code> and the ticket shows Linear's answer. <b>Decided by the lead, the owner's to overturn:</b> the brief asks that failed or offline writes stay queued and visible, which reverses "confirm first, no outbox": an edit that didn't go out is kept as an unsent edit (waiting, refused, conflict, or edited while detached) on the ticket page, the card and the project's Linear mark, until a sync sends it or the person sends or drops it (<code>linear.unsent</code>, <code>linear.send</code>, <code>linear.drop</code>). The conflict rule stays: Linear's last write stands. Agents write to Linear only with the connection's switch on (off by default). A re-attached ticket's local edits are kept as unsent edits instead of being overwritten. Not run against a real workspace; the spec's "As built" lists the limits left.</p></div>
+        <div class="entry"><span class="id">D20</span><h3>Claude accounts: a second account, and a switch between them</h3><span class="date">2026-11-30</span><p>The owner asked for it (2026-11-27, LOCAL-56): carry on when one subscription's usage limit is reached. The owner was away, so the lead decided the spec's open points on 2026-11-30 (for the owner to overturn): the secret store of ADR 0001; token accounts first, then the waits, then login accounts; one active account for all of dev-hub; agents read which is active and never switch. <b>Two kinds:</b> a <b>token account</b> is a <code>claude setup-token</code> token the person made, kept in core's secret store (the keychain on macOS) and given only to that account's <code>claude</code> in its environment; it runs on Claude's own folder, so a switch moves every session. A <b>login account</b> is another Claude config folder the person signs in to in a terminal (<code>CLAUDE_CONFIG_DIR=&lt;folder&gt; claude auth login</code>; dev-hub shows the command and never runs it); its sessions keep their history there and stay on it, and the composer says so. <b>The rule:</b> a turn runs on the active account when the session's history is in the active account's folder, else on its folder's account; a running turn never changes account, an idle process picks up a switch at its next message. Usage windows are kept per account; <code>sessions.account</code> answers for the active one, and the lead's wakes, rooms and schedules look again at once after a switch to an account with room. Five new verbs in <code>sessions</code>; adding, changing and switching are yours alone (<code>agents: false</code>), removing is an approve verb. Settings, Account lists the accounts; the sidebar's foot names the one in use once there are two (core's new <code>sidebarFoot</code> slot); the palette has "Account: use …". Not built: automatic fallback (parked), an account per session, moving a session between folders. Spec: <a href="specs/accounts.md">docs/specs/accounts.md</a>; ADR: <a href="adr/0001-secrets.md">docs/adr/0001-secrets.md</a>.</p><p><b>Built 2026-11-30</b> in three slices with two fresh-context reviews. Checked on the fake SDK only: the real-token and real-login checks are the owner's (the spec's "For the owner to check").</p><p><b>Revised 2026-11-30 (D22, LOCAL-63):</b> accounts became providers. Token accounts, the one active account and a switch moving sessions are gone; a default provider starts new sessions and each session switches its own. "An account per session" (the spec's later list) is built; "secret references" (its not-planned list) is answered by wrapper scripts the person names as a provider's binary.</p><p><b>Revised 2026-12-01 (LOCAL-69):</b> "automatic fallback (parked)" is un-parked as auto-switch (D22's note of that date).</p></div>
+        <div class="entry"><span class="id">D19</span><h3>Scheduled prompts: sessions that start on a time rule</h3><span class="date">2026-11-26</span><p>The owner asked for it (2026-11-26, LOCAL-49): work starts before you look, so you review instead of prompt. An optional feature (D8), <code>schedules</code>, off by default and not in the repo's <code>features.json</code>; you turn it on in Settings. A schedule is a name, one project, a prompt and a time rule; when it is due, dev-hub starts an ordinary session in that project with that prompt, whether or not a browser is open. <b>Time rules are data, not a cron language</b>: every N minutes (5 to a week), or a time of day on every day or chosen weekdays, in the machine's local time; no dependency. A due time is <b>skipped</b> while the previous run still works or waits for you, <b>held</b> until Claude's usage limit resets (the check rooms and the lead's wakes use), and <b>never replayed</b> after dev-hub was stopped or the machine slept (one missed run is recorded). Each schedule keeps its last 100 runs, linked to their sessions. <b>Unattended permissions</b>: a schedule carries the permission mode its sessions start in; a mode looser than default or plan is yours alone to set, and a schedule in one takes changes, switching and Run now from you only, as with <code>sessions.send</code> (D17). Seven verbs; deleting is an approve verb. A schedule made from a session's own tools starts sessions that record it as <code>startedBy</code>, so the lead's wakes (D11) cover a schedule the lead made. Notifications are the sessions feature's own. A Schedules sidebar section and a schedule view (the form and the past runs). Not built: catch-up of missed runs, budgets, one schedule over several projects, triggers other than time. Spec: <code>docs/specs/schedules.md</code>.</p><p><b>Built 2026-11-26</b> (b6db39b, 115b8f3, 89c5bc7), with one fresh-context review.</p></div>
+        <div class="entry"><span class="id">D18</span><h3>Tickets: pieces of work per project, with their sessions</h3><span class="date">2026-11-25</span><p>D9's <code>tickets</code> feature in its smallest form, dev-hub's own data in SQLite: an optional feature (D8) on top of layer 1's sessions, after D2's four layers, so P2 holds. It is off by default and not in the repo's <code>features.json</code>; you turn it on in Settings. <b>guild's ideas, not its code</b> (the owner, 2026-11-25): guild's ideas and domain concepts may be reused, but no guild code is copied or ported; tickets, the board, conditions and customisations are designed for dev-hub's architecture and decisions (see D7). A ticket is a piece of work in one project: first it shows you what is going on across sessions, second it carries the information the next agent picks up. It has a key (<code>T-12</code>), a title, a state from the project's ordered list (each open or done) and the fields the project's structure names; by default todo, doing, done and two fields, a markdown <code>description</code> and a <code>plan</code> link (a URL, a file in the project, or a plan in Claude Code's plans folder). A project may add a comment thread, to which you and agents post on purpose; dev-hub posts nothing itself. A ticket has sessions (a session belongs to at most one, and shows the ticket's key as a badge) and rooms. Starting work on a ticket puts the ticket at the start of the session's first message; each of its sessions can rewrite its own ticket's fields and post to its thread, and nothing else. dev-hub never writes a ticket on its own: no log, nothing at session end. Ten verbs; deleting is an approve verb. A Tickets sidebar section, a board per project and a ticket page: the starting point, adjusted in use. Rests on P8 (Liquid UI, with conditions) and the P4 amendment (tool switches). Linear stays parked. Spec: <a href="specs/tickets.md">docs/specs/tickets.md</a>.</p><p><b>Built 2026-11-25</b>, in eight reviewed merges: core's badge registry (<code>68375c2</code>); Liquid UI in core with the generic form (<code>92225d9</code>); slice 1a, the server, the handoff, the sidebar section and the ticket page (<code>4e643e9</code>); tool switches with an Agents tab in Settings (<code>5c08ff3</code>); slice 1b, the board, the ticket badge and sidebar sections that split the panel's height by weight (<code>93ea2d8</code>); sessions refusing <code>devhub</code> tool calls another MCP server answers (<code>1a23f0c</code>); slice 2, per-project structure, conditions on card and page, and comment threads (<code>747414b</code>); rooms on tickets (<code>e1d7fef</code>). About 9,200 lines of code and 5,300 of tests, two to three times the estimates. Not built until missed: a document view, lead wakes on ticket events, and the rule for a room member linked directly to another ticket while rooms was off.</p><p><b>Amends D17 (2026-11-25):</b> a session that is one of a ticket's sessions also gets its ticket's bound verbs (rewrite its fields and post to its thread, and nothing else), beside the read verbs of its project and opening a view. The person grants them by starting or linking a session on a ticket. An agent grants them only through the same verbs, so its tickets write switch is your OK (the owner, 2026-11-25): with the switch off, the lead can't start or link a session on a ticket at all. A linked room's members, but the lead, get the bound verbs too, from their second turn.</p></div>
+        <div class="entry"><span class="id">D17</span><h3>Daily-use readiness: stable instance, CLI and MCP, agents never approve</h3><span class="date">2026-11-19</span><p><b>Daily instance:</b> <code>pnpm start</code> runs one stable dev-hub (UI served by the server, no file watching, real data in <code>~/.dev-hub</code>); shutting it down waits for running turns. <code>pnpm dev</code> uses separate data, so building dev-hub never touches daily sessions. <b>CLI and MCP (P4):</b> every verb is reachable from the CLI and an MCP server; dev-hub sessions get dev-hub tools so Claude can open views in the right pane. <b>Safety:</b> each verb declares its risk — read, write or approve. Agents (sessions, the lead, external MCP clients) never get approve verbs such as answering a permission prompt; approving stays with the user in the UI or CLI. Deleting sessions or projects counts as approve too. Agent calls are marked (in-session tools, <code>devhub mcp</code>, and <code>devhub</code> run inside a session, which carries <code>DEV_HUB_SESSION_ID</code>), and the server refuses approve verbs from them; an agent can't send to a session the user put in a looser mode than default or plan, and its views open in the right pane. Sessions get read verbs of their own project plus opening a view. <b>The limit, honestly:</b> this is dev-hub's guarantee about its own tool surfaces, not a sandbox. A session that already runs commands without asking has the user's own power (it could edit Claude's settings or call the API unmarked); dev-hub's tools just never approve. <b>Also:</b> notifications when a session needs you, sessions started outside dev-hub listed read-only with "continue here" as a fork (D4), and exact stream positions.</p><p><b>Note (2026-11-25):</b> D18 amends "Sessions get read verbs of their own project plus opening a view": one of a ticket's sessions also gets that ticket's bound verbs. A dev-hub agent's tools follow its tool switches (P4 amendment). Every session refuses a <code>devhub</code> tool call that dev-hub's own in-process server doesn't answer, in every permission mode (<code>1a23f0c</code>). The limit stands as written: a session's shell can still call write verbs through the <code>devhub</code> CLI with no scope or switches. On 2026-11-25 the lead recommended leaving that path as it is and documenting it (no code), and the owner accepted the recommendation the same day ("Works for me"), so Claude Code's permission prompt stays the limit there. Real caller authentication for the local server was offered as separate work and not asked for.</p><p><b>Note (2026-12-01, T-2):</b> new sessions start in the person's <b>start mode</b> (Settings → Permissions: default, plan or auto; <code>sessions.setStartMode</code>, approve), agents' and rooms' included; Claude Code's own <code>permissions.defaultMode</code> is shown, never applied. An agent may message and stop a session in auto when it is the session's own: its <code>startedBy</code>, a later chat that succeeds it (<code>sessions.setPredecessor</code>, the lead's new chats), or its room (a steer key the server keeps). acceptEdits, dontAsk and bypassPermissions stay the person's alone. Spec: <code>docs/specs/start-mode.md</code>; ADR: <code>docs/adr/0002-agents-steer-auto-sessions.md</code>.</p></div>
+        <div class="entry"><span class="id">D16</span><h3>Daily-use basics: composer, housekeeping, visibility</h3><span class="date">2026-11-19</span><p>Built and checked end to end. <b>Composer:</b> model and effort per session (incl. extra high), <code>/</code> commands and skills as Claude Code reports them, <code>@</code> file mentions (gitignore-aware), pasted or dropped images, interrupt a turn without ending the session, send while Claude works. <b>Housekeeping:</b> rename, delete, search over titles and transcripts, groups across projects with drag and drop, right-click and "…" menus from one action list, remembered expansion. Delete removes a session from dev-hub only; Claude Code's transcript stays and the dialog shows the <code>claude --resume</code> command. <b>Visibility:</b> the signed-in account in the sidebar footer (warning when an API key is billed instead of the subscription), a context meter per session, usage-limit windows. UI rule: what you act on or scan for is shown directly; detail goes in tooltips, never decisions. <b>Deferred:</b> search indexing (a full scan per query is fine at today's size) <b>(done 2026-11-24: an FTS5 trigram index of the user's and Claude's messages in dev-hub's SQLite, kept current by triggers on the stored items as sessions stream and as sessions are deleted, built from the stored transcripts on upgrade and rebuilt by <code>sessions.rebuildSearch</code>; on 150k seeded messages a query went from 170&ndash;300&nbsp;ms to 0&ndash;50&nbsp;ms)</b>.</p></div>
+        <div class="entry"><span class="id">D15</span><h3>Three resizable panes: sessions on the left, chat in the center, subsessions on the right</h3><span class="date">2026-11-18</span><p>The left panel lists projects and their sessions as a tree (sessions, their subagents and the sessions they start). Clicking one opens it as a chat view in the center. The right pane shows a subsession or anything else the main session opens. Both side panels resize. Any view can move between center and right. A subsession is viewable live, and the user can jump in and write to it (a subagent is taken over as its own session). The chat renders rich, interactive elements: tool calls, diffs, todo lists, permission prompts and questions with clickable answers. Features add sidebar sections and views through <code>defineFeatureUi</code>; the shared session and chat-item shapes live in <code>features/sessions/chat.ts</code>. <b>Built 2026-11-18</b> and checked end to end on a real session (permission prompts, a subagent auto-opening on the right, move, jump in, resize, reload, phone width, dark). <b>Deferred:</b> letting Claude itself open views on the right (needs dev-hub's MCP tools) <b>(done, D17: <code>hub.openView</code>, <code>2138078</code>)</b>; stream deltas without offsets (a reload mid-stream can rarely double or drop text) <b>(done, D17: exact stream positions, <code>7684086</code>)</b>; remembering the sidebar tree's expanded state <b>(done, D16: <code>65f7170</code>)</b>; a clearer state for a saved view whose session no longer exists <b>(done 2026-11-23, <code>9a0a581</code>: a deleted session, and an outside session whose Claude Code transcript is gone, say so with Close and Show sessions; a closed view stays closed on reload)</b>; stopping a single subagent <b>(done: <code>sessions.stop</code> on a subagent stops only it through the SDK's <code>stopTask</code>, <code>9ceddd4</code>; 2026-11-23, <code>9a0a581</code>: Stop on the subagent's row in its parent's transcript, a stopped foreground subagent stays Stopped rather than failed, agents can't stop sessions the user put in a looser mode; confirmed on a real session)</b>; showing the signed-in account <b>(done, D16: <code>fb990aa</code>)</b>.</p><p><b>Note (2026-11-27, LOCAL-54):</b> the sidebar holds what you work in: the lead's chat (with its wake status line), Needs you, Tickets, Rooms, Sessions and Harness. What you manage moved into Settings, now one floating page of a fixed size with a grouped navigation: the project list, the account and notifications, the lead's notes, projects and wakes, and schedules. Features register settings pages through <code>defineFeatureUi</code> (<code>settings</code>, and <code>settingsParts</code> for a part of the shell's own Projects page), shown while the feature runs; <code>openSettings(page, item)</code> opens one from code, and the palette has a command per page. The account warning (an API key billed, D16) stays in the sidebar, above the sessions.</p><p><b>Note (2026-11-27, LOCAL-55, sidebar pass 1):</b> the sidebar starts with a top area without headers, in a fixed order: the search field (smaller, with its <code>/</code> key and New group beside it), one New button, Needs you, the lead's chat (its wake status line only when there is something to say), and an account warning last, only when there is one. Below it Tickets, Rooms and Sessions stay as sections that list their items; their "New …" rows are gone, and merging them into one tree per project is a later pass. The New button offers what the running features can make (a session, a ticket, a room) from the commands they mark with <code>create</code>: a menu, or with one such command that command directly, with its shortcut; the palette and the shortcuts are unchanged. Features register top rows through <code>defineFeatureUi</code>'s <code>sidebarTop</code> (the shell's New button sits at order 0), and a feature switched off drops its row and its entry at once. The harness left the sidebar for Settings: an entry in the navigation that closes Settings and opens the harness view in the center (a settings entry with <code>view</code> in place of <code>Page</code>), since the view has its own navigation and opens files and editors in the panes; <code>g h</code>, the palette, <code>hub.openView</code> and links from other features open it as before.</p></div>
+        <div class="entry"><span class="id">D14</span><h3>UI is built from shadcn and the design system; custom components only when needed</h3><span class="date">2026-11-18</span><p>Enforced in four layers, so it doesn't rely on agents remembering. <b>1. Skill:</b> <code>dev-hub-ui</code> loads for any UI work and starts with a lookup: the custom-piece inventory, then the shadcn registry (its skill or MCP search). Only when neither has it may a new component be proposed. <b>2. Lint</b> (a small dev-hub plugin under <code>lint.jsPlugins</code>, run by <code>vp check</code> and the Stop gate): feature UI imports components only from core's UI package, never Radix, Base UI or another UI library directly; no raw interactive elements (<code>button</code>, <code>input</code>, <code>select</code>, <code>dialog</code> and the like) in feature UI; class names use the semantic tokens only, with no raw colours, arbitrary values or <code>dark:</code>. <b>3. A capped inventory:</b> custom components live only in <code>core/ui/custom/</code>, listed with a one-line reason in an inventory file; a test fails when a file there is missing from the list, so adding one is a visible, reviewed change. <b>4. Check:</b> <code>ui-check</code> asks of each new element whether shadcn or the inventory already had it. UI SDK is not used (see Agentic development, item 6).</p></div>
+        <div class="entry"><span class="id">D13</span><h3>Live updates are designed for speed, and UI performance is measured</h3><span class="date">2026-11-18</span><p>guild's UI was slow because one big snapshot sat at the app root and was refetched and re-rendered on every change. dev-hub does the opposite: the host pushes the change itself over the WebSocket; the browser keeps data per item and each component subscribes only to its own item; token and log streams are applied at most once per frame; long transcripts and lists render only what is on screen. A stress scenario (about 50 sessions streaming at once) is kept in the repo, and the UI must stay smooth under it before a feature lands.</p></div>
+        <div class="entry"><span class="id">D12</span><h3>The stack: TypeScript, SQLite, React, Vite+</h3><span class="date">2026-11-18</span><p>TypeScript on Node 24 with the TypeScript Agent SDK and Hono. dev-hub's own data in SQLite through <code>node:sqlite</code> (no native dependency), each feature owning its tables; Claude's transcripts stay in <code>~/.claude</code>. No Redis: one local process needs no separate server, and an in-process event bus does its job. The UI is a React single-page app, not a meta-framework, since SSR and server functions don't help a local app and would bypass the shared verbs (P4). One WebSocket between UI and host. Vite+ (<code>vp</code>, MIT, 1.0 since 2026-09-28) for dev, build, tests, lint, format and the monorepo tasks. The principles P1–P4, P6 and P7 were agreed the same day.</p></div>
+        <div class="entry"><span class="id">D11</span><h3>The lead runs in its own folder, on opt-in projects, and lasts</h3><span class="date">2026-11-18, amended 2026-11-24</span><p>The lead is a session in a dev-hub folder (<code>$DEV_HUB_HOME/lead</code>). It has no built-in tools except <code>AskUserQuestion</code>, only dev-hub's MCP verbs, so it can delegate, manage and ask the person, but never edit a project's code itself. Per P4 it has every verb the app has (never an approve verb), including harness edits in layer 2, and knows how dev-hub is built from the feature manifests and a short brief. It sees only projects you mark as visible to it. It is the <code>lead</code> feature, off by default; the user turns it on in Settings, where it applies at once (2026-11-23).</p><p><b>It lasts (decided 2026-11-24).</b> It remembers across chats through short notes it writes as things happen, kept in dev-hub's SQLite and given to every chat in its system prompt; the person sees and edits them. A new chat knows the one before it, unless told to forget it. Claude Code's compaction is the only rollover. It <b>wakes</b> when a session it started finishes, asks the person or fails: one batched turn once it is idle, after Claude's usage limit resets, paused after 20 wakes without the person, and switched off with one switch (on by default). Not guild's memory system: no automatic notes, no handover written by a model, no lessons. Spec and spike results: <a href="specs/durable-lead.md">docs/specs/durable-lead.md</a>. Slice 1 (memory) and slice 2 (wakes) are built (2026-11-24).</p><p><b>Note (2026-11-25):</b> with tool switches (P4 amendment, built 2026-11-25) the lead has every non-approve verb only while its switches are all on, which is their default; you switch them in Settings' Agents tab. A session the lead starts on a ticket (<code>tickets.start</code>) is the lead's, so the wakes above cover it; the lead doesn't wake on ticket changes.</p></div>
+        <div class="entry"><span class="id">D10</span><h3>An agent team is roles working together in rooms</h3><span class="date">2026-11-24</span><p>A team is roles (agent files in the library, each choosing whether its prompt replaces or adds to Claude Code's) working together in rooms, one project each. The lead proposes a room and the person's OK starts it. dev-hub starts each member as a session, the lead joins as a member, and dev-hub delivers addressed messages between them. No budgets: Claude's own usage limit and a loop guard are the only limits. <strong>Decided 2026-11-24</strong>, replacing the 2026-11-18 wording (a lead-style agent plus a roster). Claude Code's own agent teams were checked: experimental, no file to define a team ahead of time, and not spawned in Agent SDK sessions; revisit if that changes. Spec and spike results: <a href="specs/agent-teams.md">docs/specs/agent-teams.md</a>. <strong>Slice 1 built 2026-11-24</strong> (<code>features/rooms</code>).</p></div>
+        <div class="entry"><span class="id">D9</span><h3>guild's ticket loop returns as later feature modules</h3><span class="date">2026-11-18</span><p>Tickets, worktrees and PR state become optional features (D8) built on sessions, after layer 1 works. guild keeps doing that job until then.</p></div>
+        <div class="entry"><span class="id">D8</span><h3>The architecture is the guard: a small core plus feature modules</h3><span class="date">2026-11-18</span><p>Each feature lives in its own folder with its server code, UI, verbs, tests and a manifest. It plugs into a small core that never names a feature, and features don't import each other. Bloat then stays inside one feature, and any feature can be switched off. Every feature ships with dev-hub; the repo's <code>features.json</code> is the <b>default</b> set, and each user's own choices in <code>DEV_HUB_HOME</code>, the features they switched on or off in Settings, apply over it, so a feature later added to the default reaches existing homes (amended 2026-11-23). A switch applies at once, without a restart: core starts or stops the feature and the browser adds or drops its UI (amended 2026-11-23). This reverses guild's ADR 0024, where a central table tracked every feature's parts. Line budgets, a board gate and a scope-cut review were not chosen as guards for now.</p></div>
+        <div class="entry"><span class="id">D7</span><h3>A clean rewrite, with guild as a read-only reference</h3><span class="date">2026-11-18</span><p>dev-hub starts in a fresh repo with fresh code. Only about 3k of guild's 45k server lines fit its layers (skills and Claude settings for layer 2, project registry and process control for layer 1); the rest is the parked ticket loop or the chat protocol D3 replaces. When a piece is needed, read guild's version and write dev-hub's to fit; never paste whole modules. <b>Clarified 2026-11-25:</b> guild's ideas and domain concepts may be reused, but no guild code is copied or ported; each implementation is designed for dev-hub's architecture and decisions, to be as performant and modular as possible. guild keeps running until dev-hub replaces it in daily use.</p></div>
+        <div class="entry"><span class="id">D6</span><h3>dev-hub is for any developer</h3><span class="date">2026-11-18</span><p>Other developers install and run it. It runs on each user's own installed, signed-in <code>claude</code>; dev-hub has no login screen and stores no credentials, so it never offers claude.ai login itself. Guard against guild's generality trap: build for one real setup first (macOS, your stack) and widen only when a real user hits the wall. Install, onboarding and multi-platform support are designed in, but built after layer 1 works for you.</p><p><b>Note (2026-11-30, ADR 0001, accepted by the lead for the owner to review):</b> "stores no credentials" becomes: dev-hub has no login screen and never signs anyone in; a login is always the person's own <code>claude auth login</code> in a terminal. dev-hub creates no credentials. It keeps only secrets the person made themselves and gave it (a <code>claude setup-token</code> token, an integration's API key), in the operating system's keychain where there is one, hands each only to the process or request that needs it, and never shows it again. Built 2026-11-30 as core's secret store (<code>core/secrets.ts</code>, <code>ctx.secrets</code>): the macOS Keychain through the <code>security</code> command, a <code>0600</code> file in the data folder elsewhere and for scratch homes (any folder but <code>~/.dev-hub</code> and <code>~/.dev-hub-dev</code>), memory for tests and the demo. A verb that takes a secret marks the input field; agents can't call it and the value is in no output, event, error or log. Token accounts (LOCAL-56, D20, built 2026-11-30) used it until D22 removed them (2026-11-30): dev-hub keeps no Claude credential again, and a token goes in a wrapper script the person names as a provider's binary. The Linear key (LOCAL-57) uses it. The limit of D17 stands: this guards dev-hub's own surfaces, not a session that runs commands.</p></div>
+        <div class="entry"><span class="id">D5</span><h3>A local web app first</h3><span class="date">2026-11-18</span><p>The UI is a local web app on top of the session host. A desktop shell can wrap it later without a rewrite. An embedded terminal is not part of v0, since chat is the main UI.</p></div>
+        <div class="entry"><span class="id">D4</span><h3>v0 shows only sessions dev-hub started</h3><span class="date">2026-11-18</span><p>Sessions from the terminal or the Claude app are left out for now. Next, a read-only "elsewhere" list per project reads only the stable parts of transcripts and offers "continue here" as a fork, so the internal transcript format touches one small, replaceable reader.</p></div>
+        <div class="entry"><span class="id">D3</span><h3>Drive Claude through the Agent SDK, in a separate session host</h3><span class="date">2026-11-18</span><p>The SDK is the documented version of the control protocol guild hand-rolled, so that code is dropped rather than rewritten. A long-lived local session host owns the sessions, so restarting the UI doesn't stop them; if the host restarts, sessions resume from their transcripts. Sign-in stays your own claude login, as in guild. <b>Confirmed by the first spike, 2026-11-18</b> (<code>spikes/sdk-account</code>): SDK 0.3.325 ran the installed <code>claude</code> 2.1.325 and reported the signed-in subscription with a first-party login and no API key. A one-word Haiku turn returned subscription rate-limit events (five-hour and seven-day windows).</p></div>
+        <div class="entry"><span class="id">D2</span><h3>dev-hub is built in four layers on Claude Code</h3><span class="date">2026-11-18</span><p>Layer 1 is sessions, layer 2 the visible harness, layer 3 the lead and layer 4 dev-hub's own library. The Claude session is the center; guild's ticket loop is parked. This replaces the ticket-first scope and the "hub, not host" proposal from the first draft.</p></div>
+        <div class="entry"><span class="id">D1</span><h3>dev-hub is the one app a developer opens to do everything</h3><span class="date">2026-11-18</span><p>The product vision. D2 says how it gets there.</p></div>
+      </div>
+    </section>
+  </main>
+</div>

@@ -1,0 +1,52 @@
+{
+  "permissions": {
+    "deny": [
+      "Edit(.claude/hooks/**)",
+      "Write(.claude/hooks/**)",
+      "Edit(.claude/settings.json)",
+      "Write(.claude/settings.json)"
+    ]
+  },
+  "env": {
+    "IMPECCABLE_LIVE_COPY_AGENT": "off",
+    "IMPECCABLE_HOOK_DISABLED": "1"
+  },
+  "hooks": {
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/edit-check.ts\"",
+            "timeout": 60,
+            "statusMessage": "Checking edited files"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate.ts\"",
+            "timeout": 300,
+            "statusMessage": "Running the dev-hub gate"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/gate.ts\"",
+            "timeout": 300,
+            "statusMessage": "Running the dev-hub gate"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,398 @@
+/* dev-hub's design tokens (D14). Stock shadcn neutral tokens plus six status
+   tones. Light and dark come from these variables only: screens never use
+   `dark:` classes. Status text contrast is checked by core/ui/tokens.test.ts. */
+
+@import "tw-animate-css";
+@import "./shadcn.css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* Status tones: text on background or card, and a soft fill. */
+  --status-success: oklch(0.5 0.13 150);
+  --status-success-soft: oklch(0.96 0.03 150);
+  --status-warning: oklch(0.52 0.12 70);
+  --status-warning-soft: oklch(0.96 0.04 85);
+  --status-danger: oklch(0.52 0.19 27);
+  --status-danger-soft: oklch(0.96 0.03 27);
+  --status-info: oklch(0.5 0.14 250);
+  --status-info-soft: oklch(0.96 0.03 250);
+  --status-waiting: oklch(0.5 0.16 300);
+  --status-waiting-soft: oklch(0.96 0.03 300);
+  --status-neutral: oklch(0.5 0 0);
+  --status-neutral-soft: oklch(0.96 0 0);
+
+  /* Charts, diffs, code syntax (shiki's css-variables theme) and the shadow
+     colour (docs/specs/appearance.md 2). */
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --diff-added: oklch(0.96 0.03 150);
+  --diff-added-foreground: oklch(0.5 0.13 150);
+  --diff-removed: oklch(0.96 0.03 27);
+  --diff-removed-foreground: oklch(0.52 0.19 27);
+  --code-foreground: oklch(0.2781 0.0117 248.247);
+  --code-keyword: oklch(0.5879 0.1927 20.469);
+  --code-string: oklch(0.3108 0.1012 255.87);
+  --code-string-expression: oklch(0.3108 0.1012 255.87);
+  --code-comment: oklch(0.5514 0.019 250.976);
+  --code-function: oklch(0.5015 0.1883 294.988);
+  --code-constant: oklch(0.4949 0.1801 257.601);
+  --code-parameter: oklch(0.6482 0.18 45.869);
+  --code-punctuation: oklch(0.2781 0.0117 248.247);
+  --code-link: oklch(0.3108 0.1012 255.87);
+  --code-inserted: oklch(0.5464 0.1442 147.32);
+  --code-deleted: oklch(0.4959 0.1832 24.187);
+  --code-changed: oklch(0.6482 0.18 45.869);
+  --shadow-color: oklch(0 0 0 / 25%);
+  /* How strong shadows are: 1 is Tailwind's own (the appearance's "shadow"). */
+  --shadow-strength: 1;
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+
+  --status-success: oklch(0.78 0.14 150);
+  --status-success-soft: oklch(0.28 0.05 150);
+  --status-warning: oklch(0.82 0.13 80);
+  --status-warning-soft: oklch(0.29 0.05 80);
+  --status-danger: oklch(0.75 0.15 25);
+  --status-danger-soft: oklch(0.28 0.06 25);
+  --status-info: oklch(0.77 0.12 250);
+  --status-info-soft: oklch(0.28 0.05 250);
+  --status-waiting: oklch(0.78 0.12 300);
+  --status-waiting-soft: oklch(0.28 0.05 300);
+  --status-neutral: oklch(0.75 0 0);
+  --status-neutral-soft: oklch(0.28 0 0);
+
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --diff-added: oklch(0.28 0.05 150);
+  --diff-added-foreground: oklch(0.78 0.14 150);
+  --diff-removed: oklch(0.28 0.06 25);
+  --diff-removed-foreground: oklch(0.75 0.15 25);
+  --code-foreground: oklch(0.9177 0.0063 255.477);
+  --code-keyword: oklch(0.7214 0.1616 15.494);
+  --code-string: oklch(0.8289 0.0877 252.458);
+  --code-string-expression: oklch(0.8289 0.0877 252.458);
+  --code-comment: oklch(0.5514 0.019 250.976);
+  --code-function: oklch(0.7267 0.1367 299.149);
+  --code-constant: oklch(0.7685 0.1214 252.339);
+  --code-parameter: oklch(0.8111 0.1242 55.085);
+  --code-punctuation: oklch(0.9177 0.0063 255.477);
+  --code-link: oklch(0.9382 0.0311 248.159);
+  --code-inserted: oklch(0.8512 0.1406 150.336);
+  --code-deleted: oklch(0.8287 0.0932 11.792);
+  --code-changed: oklch(0.8111 0.1242 55.085);
+  --shadow-color: oklch(0 0 0 / 25%);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-waiting: var(--status-waiting);
+  --color-status-waiting-soft: var(--status-waiting-soft);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-neutral-soft: var(--status-neutral-soft);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-diff-added: var(--diff-added);
+  --color-diff-added-foreground: var(--diff-added-foreground);
+  --color-diff-removed: var(--diff-removed);
+  --color-diff-removed-foreground: var(--diff-removed-foreground);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-keyword: var(--code-keyword);
+  --color-code-string: var(--code-string);
+  --color-code-string-expression: var(--code-string-expression);
+  --color-code-comment: var(--code-comment);
+  --color-code-function: var(--code-function);
+  --color-code-constant: var(--code-constant);
+  --color-code-parameter: var(--code-parameter);
+  --color-code-punctuation: var(--code-punctuation);
+  --color-code-link: var(--code-link);
+  --color-code-inserted: var(--code-inserted);
+  --color-code-deleted: var(--code-deleted);
+  --color-code-changed: var(--code-changed);
+  /* Tailwind's shadows on --shadow-color (black at 25%): each size keeps its
+     own alpha (0.05, 0.1, 0.25) as a share of it, scaled by --shadow-strength. */
+  --shadow-2xs: 0 1px
+    color-mix(
+      in oklab,
+      var(--shadow-color) min(100%, calc(20% * var(--shadow-strength))),
+      transparent
+    );
+  --shadow-xs: 0 1px 2px 0
+    color-mix(
+      in oklab,
+      var(--shadow-color) min(100%, calc(20% * var(--shadow-strength))),
+      transparent
+    );
+  --shadow-sm:
+    0 1px 3px 0
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      ),
+    0 1px 2px -1px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      );
+  --shadow-md:
+    0 4px 6px -1px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      ),
+    0 2px 4px -2px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      );
+  --shadow-lg:
+    0 10px 15px -3px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      ),
+    0 4px 6px -4px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      );
+  --shadow-xl:
+    0 20px 25px -5px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      ),
+    0 8px 10px -6px
+      color-mix(
+        in oklab,
+        var(--shadow-color) min(100%, calc(40% * var(--shadow-strength))),
+        transparent
+      );
+  --shadow-2xl: 0 25px 50px -12px
+    color-mix(
+      in oklab,
+      var(--shadow-color) min(100%, calc(100% * var(--shadow-strength))),
+      transparent
+    );
+}
+
+/* The width of a centred column (T-80), as `max-w-content`: the chat, every page and tab
+   content. One token, so they all line up when a view moves between panes. 60rem (960px) puts
+   about 115 characters on a chat line at 14px: wider than the 48rem it replaced, still one
+   eye-sweep a line; the reading text (Markdown's `reading`), code and tables use it all. A
+   narrow pane is narrower and the column fills it.
+   `max-w-content-wide` is for code side by side (a PR's Files changed: about 100 characters a
+   side when split). */
+@theme {
+  --container-content: 60rem;
+  --container-content-wide: 115rem;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  /* Cursors, set once here (T-31): Tailwind 4's preflight leaves buttons on
+     the arrow. What reacts to a click (by element or role) takes the pointer;
+     a disabled control not-allowed (shadcn's own disabled controls drop
+     pointer events, so they show the arrow beneath); text fields keep the
+     browser's text cursor and plain text the arrow. `scripts/cursors.ts`
+     checks every view against this in `pnpm shots`. :where keeps both
+     rules light, so the disabled one wins and a utility class still can. */
+  :where(
+    button,
+    a[href],
+    summary,
+    select,
+    label[for],
+    input:is(
+      [type="checkbox"],
+      [type="radio"],
+      [type="range"],
+      [type="color"],
+      [type="file"],
+      [type="submit"],
+      [type="button"],
+      [type="reset"]
+    ),
+    [role="button"],
+    [role="link"],
+    [role="tab"],
+    [role^="menuitem"],
+    [role="option"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [role="slider"],
+    [role="treeitem"],
+    :not(input, textarea)[role="combobox"]
+  ) {
+    cursor: pointer;
+  }
+  :where(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
+}
+
+/* Pick mode (docs/specs/context-picker.md 1, core/client/context.ts): what can
+   go along as context takes the crosshair, the item under the pointer or focus
+   is outlined inside its own edge (a list or a column may clip what is drawn
+   outside it), a picked one keeps a quiet tint, and the tip naming it sits on
+   its corner where the browser places anchors. As guild's picker. Everything
+   else picking swallows clicks on shows the arrow (T-31); what keeps working
+   (the composer, menus and lists opened from it) keeps its own cursor; the
+   list is KEEP in core/client/context.ts, so change both together. */
+[data-picking]
+  :not(
+    [data-pick-keep],
+    [data-pick-keep] *,
+    [role="menu"],
+    [role="menu"] *,
+    [role="listbox"],
+    [role="listbox"] *,
+    [data-radix-popper-content-wrapper],
+    [data-radix-popper-content-wrapper] *
+  ) {
+  cursor: default;
+}
+[data-picking] [data-context-pickable],
+[data-picking] [data-context-pickable] * {
+  cursor: crosshair;
+}
+/* A page's frame would take clicks the picker can't see. */
+[data-picking] iframe {
+  pointer-events: none;
+}
+[data-picking] [data-context-picked] {
+  outline: 1px dashed var(--primary);
+  outline-offset: -1px;
+  background-color: color-mix(in oklch, var(--primary) 8%, transparent);
+}
+[data-picking] [data-context-hover] {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  background-color: color-mix(in oklch, var(--primary) 6%, transparent);
+  anchor-name: --dev-hub-picked;
+}
+[data-pick-tip] {
+  @apply pointer-events-none fixed z-50 max-w-80 truncate rounded-sm bg-primary px-1.5 py-0.5 text-xs font-medium text-primary-foreground shadow-md;
+  position-anchor: --dev-hub-picked;
+  position-area: top span-right;
+  position-try-fallbacks: flip-block;
+}
+@supports not (anchor-name: --a) {
+  [data-pick-tip] {
+    display: none;
+  }
+}

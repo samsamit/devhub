@@ -1,0 +1,8 @@
+packages:
+  - app
+  - cli
+  - core
+  - features/*
+  - web
+  - spikes/*
+  - tests

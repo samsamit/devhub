@@ -144,7 +144,9 @@ describe("the text rewrite (pr-media.md 1)", () => {
     ]) {
       withMedia(text);
     }
-    expect(performance.now() - t).toBeLessThan(500);
+    // Quadratic work on 65k characters takes many seconds; linear work stays
+    // well under this even on a busy 2-core CI runner (~550 ms seen there).
+    expect(performance.now() - t).toBeLessThan(2000);
   });
 });
 

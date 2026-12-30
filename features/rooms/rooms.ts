@@ -23,6 +23,8 @@ import {
   type Room,
   type RosterCandidate,
 } from "./contract.ts";
+import type { NewFile, NewImage } from "@dev-hub/core/pure";
+import { outgoing } from "./attachments.ts";
 import { briefSource } from "./session-brief.ts";
 import { createRoomsStore, type RoomsStore } from "./store.ts";
 import type { RoomsEvent } from "./contract.ts";
@@ -845,12 +847,19 @@ async function flushNow(ctx: VerbContext, roomId: string): Promise<void> {
       return;
     }
     const recipients = { ...message.recipients };
+    // The person's images and files, read once for every recipient; gone, nobody gets it.
+    const extra = await outgoing(ctx, message).catch((error: unknown) => {
+      console.error(`dev-hub: room ${roomId}'s #${message.seq} lost its files`, error);
+      return null;
+    });
     for (const [name, state] of Object.entries(recipients)) {
       if (state !== "waiting") continue;
       // Closed (or paused by the user's settings) meanwhile: the rest waits; a closed room's
       // members stay stopped (sessions.send would resume them).
       if (store.get(roomId)?.status !== "open") break;
-      recipients[name] = await deliverTo(ctx, room, message, name, afterStop);
+      recipients[name] = extra
+        ? await deliverTo(ctx, room, message, name, afterStop, extra)
+        : "not delivered";
       if (recipients[name] === "not delivered")
         tellLeadUndelivered(ctx, store, room, message, name);
     }
@@ -940,6 +949,7 @@ async function deliverTo(
   message: Message,
   name: string,
   afterStop = false,
+  extra: { attachments?: NewImage[]; files?: NewFile[] } = {},
 ): Promise<Delivery> {
   const poster = ctx.as?.(message.from === USER ? "user" : "agent") ?? ctx;
   try {
@@ -953,6 +963,7 @@ async function deliverTo(
     await call(poster, "sessions.send", {
       id: sessionId,
       text: deliveredText(room, message, name, afterStop),
+      ...extra,
       ...steerKeyOf(ctx, room),
     });
     return "delivered";

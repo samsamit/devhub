@@ -36,6 +36,8 @@ export type RoomPost = {
   text: string;
   /** The entry (its index in this list, as seq − 1) it answers, when the sender named it. */
   replyTo?: number;
+  /** The person's post carries a mock-up image and a notes file (T-123). */
+  attach?: true;
 };
 
 const findings = `## Findings: how approvals work today
@@ -193,6 +195,7 @@ export const PLANNING_LOG: RoomPost[] = [
     from: "user",
     to: "all",
     text: "Plan approval delegation for invoices; the goal has the order. Ask me if anything is unclear.",
+    attach: true,
   },
   {
     from: "lead",

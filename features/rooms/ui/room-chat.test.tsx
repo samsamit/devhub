@@ -242,3 +242,9 @@ it("says a member added or removed in the crew's line, with who and why under it
     "The plan needs a review.",
   );
 });
+
+it("shows the images the person attached on their own message (T-123)", () => {
+  const image = { id: "f1", kind: "image", name: "shot.png", type: "image/png", size: 70 };
+  chat([msg(1, "user", "lead", "", { attachments: [image] })]);
+  expect(screen.getByRole("img", { name: "shot.png" }).getAttribute("src")).toBe("/api/files/f1");
+});

@@ -392,3 +392,50 @@ it("opens the room's project's MCP servers for /mcp, keeping what followed and t
     expect(posts).toEqual([expect.objectContaining({ text: expect.stringMatching(/^\/mcpx/) })]),
   );
 });
+
+it("takes dropped images and files, posts them with the message, and keeps them when it fails (T-123)", async () => {
+  const { box, type, key } = setup();
+  const md = new File(["# acme"], "notes.md", { type: "text/markdown" });
+  const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "shot.png", {
+    type: "image/png",
+  });
+  fireEvent.drop(box.closest("[data-slot=input-group]")!.parentElement!, {
+    dataTransfer: { files: [md, png], types: ["Files"] },
+  });
+  await screen.findByRole("img", { name: "shot.png" });
+  expect(screen.getByLabelText(/^notes\.md, 6 B, copy\. Each member/)).toBeTruthy();
+  type("fail now");
+  key("Enter");
+  await waitFor(() =>
+    expect(posts).toEqual([
+      expect.objectContaining({
+        to: "lead",
+        text: "fail now",
+        attachments: [{ name: "shot.png", mediaType: "image/png", data: "iVBORw==" }],
+        files: [{ name: "notes.md", data: "IyBhY21l" }],
+      }),
+    ]),
+  );
+  // The failed post gives the text, the image and the file back.
+  await screen.findByRole("button", { name: "Remove notes.md" });
+  expect(screen.getByRole("img", { name: "shot.png" })).toBeTruthy();
+  expect(box.value).toBe("fail now");
+});
+
+it("posts a pasted image alone, with no text (T-123)", async () => {
+  const { box, key } = setup();
+  const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "shot.png", {
+    type: "image/png",
+  });
+  fireEvent.paste(box, { clipboardData: { files: [png] } });
+  await screen.findByRole("img", { name: "shot.png" });
+  key("Enter");
+  await waitFor(() =>
+    expect(posts).toEqual([
+      expect.objectContaining({
+        text: "",
+        attachments: [{ name: "shot.png", mediaType: "image/png", data: "iVBORw==" }],
+      }),
+    ]),
+  );
+});

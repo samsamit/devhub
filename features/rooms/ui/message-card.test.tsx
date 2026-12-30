@@ -90,3 +90,26 @@ it("folds a long message behind its summary line and opens it on demand", () => 
   button.click();
   return screen.findByRole("button", { name: "Show less" });
 });
+
+it("shows the person's images from the file route and their files by name and size (T-123)", () => {
+  render(
+    <Card
+      m={message({
+        from: "user",
+        text: "",
+        attachments: [
+          { id: "f1", kind: "image", name: "shot.png", type: "image/png", size: 70 },
+          {
+            id: "f2",
+            kind: "file",
+            name: "notes.md",
+            type: "application/octet-stream",
+            size: 2048,
+          },
+        ],
+      })}
+    />,
+  );
+  expect(screen.getByRole("img", { name: "shot.png" }).getAttribute("src")).toBe("/api/files/f1");
+  expect(screen.getByRole("group", { name: "Attached files" }).textContent).toBe("notes.md2.0 KB");
+});

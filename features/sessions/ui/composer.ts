@@ -4,16 +4,7 @@
 // covers it.
 
 import type { KeyHint } from "@dev-hub/core/client";
-import {
-  FILE_MAX_BYTES,
-  FILES_MAX_BYTES,
-  FILES_PER_MESSAGE,
-  IMAGE_MAX_BYTES,
-  IMAGE_TYPES,
-  IMAGES_PER_MESSAGE,
-  INTERRUPTED_PREFIX,
-  type ChatItem,
-} from "../chat.ts";
+import { INTERRUPTED_PREFIX, type ChatItem } from "../chat.ts";
 
 /** A / command or skill, as sessions.commands lists it. */
 export type CommandOption = {
@@ -113,94 +104,6 @@ export function applyCompletion(
   if (insert.endsWith(" ") && after.startsWith(" ")) after = after.slice(1);
   return { text: before + insert + after, caret: before.length + insert.length };
 }
-
-/**
- * Which of the files can go along, given `already` images in the message:
- * PNG, JPEG, GIF or WebP, 5 MB each, 10 per message. Says why for the rest.
- */
-export function checkImages<F extends { name: string; type: string; size: number }>(
-  already: number,
-  files: readonly F[],
-): { accepted: F[]; problems: string[] } {
-  const accepted: F[] = [];
-  const problems: string[] = [];
-  for (const file of files) {
-    if (!(IMAGE_TYPES as readonly string[]).includes(file.type)) {
-      problems.push(`${file.name || "That file"} isn't a PNG, JPEG, GIF or WebP image.`);
-    } else if (file.size > IMAGE_MAX_BYTES) {
-      problems.push(`${file.name || "That image"} is larger than 5 MB.`);
-    } else if (already + accepted.length >= IMAGES_PER_MESSAGE) {
-      problems.push(`At most ${IMAGES_PER_MESSAGE} images go with one message.`);
-      break;
-    } else {
-      accepted.push(file);
-    }
-  }
-  return { accepted, problems };
-}
-
-const MB = 1024 * 1024;
-
-/**
- * Sorts what the person attached into images (inline, as `checkImages`) and
- * other files (copies sent as paths: 10 MB each, 25 MB and 10 per message,
- * none empty). With files on, an image that can't go inline (too large, or
- * past the 10th) goes as a copy too; with files off, anything but an image
- * is refused as before. `already` counts what the message holds now. Says
- * why for the rest, and what to do instead.
- */
-export function sortAttachments<F extends { name: string; type: string; size: number }>(
-  already: { images: number; files: number; fileBytes: number },
-  list: readonly F[],
-  allow: { images: boolean; files: boolean },
-): { images: F[]; files: F[]; problems: string[] } {
-  const isImage = (f: F) => allow.images && (IMAGE_TYPES as readonly string[]).includes(f.type);
-  const inline: F[] = [];
-  const rest: F[] = [];
-  for (const f of list) {
-    const fits = f.size <= IMAGE_MAX_BYTES && already.images + inline.length < IMAGES_PER_MESSAGE;
-    if (isImage(f) && (fits || !allow.files)) inline.push(f);
-    else rest.push(f);
-  }
-  const images = checkImages(already.images, allow.files ? inline : [...inline, ...rest]);
-  const files: F[] = [];
-  const problems = [...images.problems];
-  let bytes = already.fileBytes;
-  const others = allow.files ? rest : [];
-  for (const [index, file] of others.entries()) {
-    const name = file.name || "That file";
-    if (file.size === 0) problems.push(`${name} is empty or a folder.`);
-    else if (file.size > FILE_MAX_BYTES) {
-      problems.push(
-        `${name} is larger than ${FILE_MAX_BYTES / MB} MB: put it in the project and mention it with @.`,
-      );
-    } else if (already.files + files.length >= FILES_PER_MESSAGE) {
-      const left = others.length - index - 1;
-      problems.push(
-        `${name}${left > 0 ? ` and ${left} more` : ""} weren't added: at most ${FILES_PER_MESSAGE} files go with one message.`,
-      );
-      break;
-    } else if (bytes + file.size > FILES_MAX_BYTES) {
-      problems.push(
-        `${name} would take this message's files over ${FILES_MAX_BYTES / MB} MB: send it with the next message.`,
-      );
-    } else {
-      bytes += file.size;
-      files.push(file);
-    }
-  }
-  return { images: images.accepted, files, problems };
-}
-
-/** A size as the composer's chips show it: 812 B, 2.1 KB, 3.4 MB. */
-export function fileSizeText(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < MB) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / MB).toFixed(1)} MB`;
-}
-
-/** A data URL's base64 part. */
-export const base64Of = (dataUrl: string) => dataUrl.slice(dataUrl.indexOf(",") + 1);
 
 const FROM_CLAUDE: ReadonlySet<ChatItem["kind"]> = new Set([
   "assistant",

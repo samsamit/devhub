@@ -9,6 +9,7 @@ import {
   Delivery,
   LEAD,
   MemberChange,
+  MessageAttachment,
   type Member,
   type Message,
   type Room,
@@ -105,6 +106,12 @@ export const migrations = [
     sql: `ALTER TABLE rooms_rooms ADD COLUMN stopped_at TEXT;
     ALTER TABLE rooms_rooms ADD COLUMN first_out TEXT;`,
   },
+  {
+    // The images and files the person attached to a message (T-123): what they are, as
+    // JSON; their bytes are in the file store, owned by the message's id.
+    id: "008-message-attachments",
+    sql: `ALTER TABLE rooms_messages ADD COLUMN attachments TEXT;`,
+  },
 ];
 
 export const DEFAULT_PAUSE_AFTER = 40;
@@ -142,6 +149,7 @@ type MessageRow = {
   recipients: string;
   reply_to: number | null;
   change: string | null;
+  attachments: string | null;
   created_at: string;
 };
 
@@ -149,6 +157,7 @@ type MessageRow = {
 const WAITING = "EXISTS (SELECT 1 FROM json_each(recipients) WHERE json_each.value = 'waiting')";
 
 const Recipients = z.record(z.string(), Delivery);
+const Attachments = z.array(MessageAttachment);
 
 const toMessage = (row: MessageRow): Message => ({
   id: row.id,
@@ -160,6 +169,9 @@ const toMessage = (row: MessageRow): Message => ({
   recipients: Recipients.parse(JSON.parse(row.recipients)),
   replyTo: row.reply_to ?? null,
   change: row.change === null ? null : MemberChange.parse(JSON.parse(row.change)),
+  ...(row.attachments === null
+    ? {}
+    : { attachments: Attachments.parse(JSON.parse(row.attachments)) }),
   createdAt: row.created_at,
 });
 
@@ -419,15 +431,17 @@ export function createRoomsStore(db: DatabaseSync) {
       recipients: string[],
       replyTo: number | null = null,
       change: MemberChange | null = null,
+      /** The message's id when its files were kept under it first, and what they are. */
+      kept: { id: string; attachments: MessageAttachment[] } | null = null,
     ) {
-      const id = randomUUID();
+      const id = kept?.id ?? randomUUID();
       const next = db
         .prepare("SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM rooms_messages WHERE room_id = ?")
         .get(roomId) as { seq: number };
       const waiting = Object.fromEntries(recipients.map((r) => [r, "waiting"]));
       db.prepare(
-        `INSERT INTO rooms_messages (id, room_id, seq, from_name, to_name, text, recipients, reply_to, change, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO rooms_messages (id, room_id, seq, from_name, to_name, text, recipients, reply_to, change, attachments, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         id,
         roomId,
@@ -438,6 +452,7 @@ export function createRoomsStore(db: DatabaseSync) {
         JSON.stringify(waiting),
         replyTo,
         change === null ? null : JSON.stringify(change),
+        kept && kept.attachments.length > 0 ? JSON.stringify(kept.attachments) : null,
         now(),
       );
       return this.message(id)!;

@@ -106,16 +106,15 @@ import {
   toolsMakeup,
 } from "./hub-tools.ts";
 import {
-  checkFiles,
   copyFiles,
   createAttachments,
   defaultAttachmentsDir,
   withFiles,
   type Attachments,
-  type NewAttachment,
-  type NewFile,
   type SavedImage,
 } from "./attachments.ts";
+import { checkFiles } from "@dev-hub/core";
+import type { NewFile, NewImage } from "@dev-hub/core/pure";
 import { createMapper, type Effect, type Mapper } from "./mapping.ts";
 import { createViewers, endsTurn } from "./unread.ts";
 import { createStore, type RestartMark } from "./store.ts";
@@ -2305,7 +2304,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         model?: string | null;
         effort?: Effort | null;
         permissionMode?: PermissionMode;
-        attachments?: NewAttachment[];
+        attachments?: NewImage[];
         /** Other files, copied into the session's own folder; Claude gets their paths. */
         files?: NewFile[];
         /** How it runs, when it works only through dev-hub (sessions.startWithProfile). */
@@ -2585,7 +2584,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     async send(
       id: string,
       text: string,
-      images: NewAttachment[] = [],
+      images: NewImage[] = [],
       from?: string,
       files: NewFile[] = [],
     ): Promise<SessionSummary> {

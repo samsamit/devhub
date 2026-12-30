@@ -368,6 +368,12 @@ export {
 } from "./chat-drafts.ts";
 export { addToTarget, backToChat, useAddTarget } from "./add-to-chat.ts";
 export {
+  useAttachments,
+  type Attachments,
+  type DraftFile,
+  type DraftImage,
+} from "./attachments.ts";
+export {
   forgetChatTargets,
   forgetOpenedFrom,
   setCoveredPane,

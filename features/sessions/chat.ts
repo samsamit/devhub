@@ -6,6 +6,7 @@
 // of chat items, each with a stable id; an event with the same id replaces the
 // item (D13: events carry the changed item, never a bare "changed").
 
+import { IMAGE_TYPES } from "@dev-hub/core/pure";
 import { z } from "zod";
 
 /** Reasoning effort levels, as the Agent SDK's EffortLevel lists them. */
@@ -53,19 +54,6 @@ export const StartMode = z
       "tool call, asking only when it can't decide).",
   );
 export type StartMode = z.infer<typeof StartMode>;
-
-/** The image types a message can carry (what the Messages API accepts). */
-export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"] as const;
-export type ImageType = (typeof IMAGE_TYPES)[number];
-/** Per image: the Messages API refuses base64 images over 5 MB. */
-export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
-/** Per message: enough for screenshots, few enough to keep a turn small. */
-export const IMAGES_PER_MESSAGE = 10;
-/** Per file the user attaches (any type, sent to Claude as a copy's path, not its content). */
-export const FILE_MAX_BYTES = 10 * 1024 * 1024;
-/** Every file of one message together. */
-export const FILES_MAX_BYTES = 25 * 1024 * 1024;
-export const FILES_PER_MESSAGE = 10;
 
 /** The id prefix of the notice that ends an interrupted turn (in place of its result). */
 export const INTERRUPTED_PREFIX = "interrupted:";

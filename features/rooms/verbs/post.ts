@@ -1,5 +1,7 @@
 import { defineVerb, VerbFailure } from "@dev-hub/core";
+import { FILES_PER_MESSAGE, IMAGES_PER_MESSAGE, NewFile, NewImage } from "@dev-hub/core/pure";
 import { z } from "zod";
+import { keepAttachments } from "../attachments.ts";
 import { ALL, LEAD, MAIN_LEAD, Message, USER } from "../contract.ts";
 import { emit, flush, leadSession, personSpoke, recipientsOf, roomIn } from "../rooms.ts";
 import { createRoomsStore } from "../store.ts";
@@ -19,35 +21,61 @@ export const post = defineVerb({
     "every member a turn: use it only for what everyone needs. While the room is paused (the " +
     "loop guard) or Claude's usage limit holds, messages wait and go out in order later. A " +
     "post from the user resets the loop guard and resumes a paused room; after rooms.stop it goes out first, " +
-    "with a notice that the user stopped the room. Agents get back " +
+    "with a notice that the user stopped the room. The user's message may carry images and " +
+    "files, which wait with it and reach each recipient as in a session's chat. Agents get back " +
     "{ seq, recipients }: the message's number and each recipient's delivery, not the text; " +
     "the UI and the CLI get the whole message.",
-  input: z.object({
-    projectId: z.string().min(1).describe("The room's project."),
-    roomId: z.string().min(1).describe("The room."),
-    to: z.string().min(1).describe("A member's name, `all` or `user`."),
-    text: z.string().min(1).describe("The message."),
-    replyTo: z
-      .number()
-      .int()
-      .min(1)
-      .optional()
-      .describe(
-        "The #number of the message this one answers (its turn's header names it), so the " +
-          "room shows the answer under it.",
-      ),
-    from: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(
-        "The sender's member key; dev-hub fills it in. Omitted: the user, or the main lead " +
-          "from its own chat, posts.",
-      ),
-  }),
+  input: z
+    .object({
+      projectId: z.string().min(1).describe("The room's project."),
+      roomId: z.string().min(1).describe("The room."),
+      to: z.string().min(1).describe("A member's name, `all` or `user`."),
+      text: z
+        .string()
+        .describe("The message; may be empty when the user attaches images or files."),
+      attachments: z
+        .array(NewImage)
+        .max(IMAGES_PER_MESSAGE)
+        .optional()
+        .describe(
+          `The user's images (PNG, JPEG, GIF, WebP; at most ${IMAGES_PER_MESSAGE}, 5 MB each): ` +
+            "each recipient gets them inline.",
+        )
+        .meta({ internal: true }),
+      files: z
+        .array(NewFile)
+        .max(FILES_PER_MESSAGE)
+        .optional()
+        .describe(
+          `The user's other files (at most ${FILES_PER_MESSAGE}, 10 MB each, 25 MB together): ` +
+            "each recipient's session gets its own copy, and Claude its path.",
+        )
+        .meta({ internal: true }),
+      replyTo: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          "The #number of the message this one answers (its turn's header names it), so the " +
+            "room shows the answer under it.",
+        ),
+      from: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          "The sender's member key; dev-hub fills it in. Omitted: the user, or the main lead " +
+            "from its own chat, posts.",
+        ),
+    })
+    .refine(
+      (m) => m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0 || (m.files?.length ?? 0) > 0,
+      { message: "write a message or attach an image or a file" },
+    ),
   output: z.object({ message: Message.describe("The message, with its deliveries.") }),
   agentReply: ({ message }) => ({ seq: message.seq, recipients: message.recipients }),
-  run: async ({ projectId, roomId, to, text, replyTo, from }, ctx) => {
+  run: async ({ projectId, roomId, to, text, replyTo, from, attachments, files }, ctx) => {
     const store = createRoomsStore(ctx.db);
     const room = roomIn(store, projectId, roomId);
     let sender: string;
@@ -95,8 +123,21 @@ export const post = defineVerb({
         );
       }
     }
+    const attached = (attachments?.length ?? 0) + (files?.length ?? 0) > 0;
+    // An agent names a path in its text: what dev-hub copies is what the person attached.
+    if (attached && sender !== USER) {
+      throw new VerbFailure("only the user's messages carry images and files; name a path instead");
+    }
+    const kept = await keepAttachments(ctx, attachments ?? [], files ?? []);
     const recipients = recipientsOf(room, sender, to);
-    const message = store.addMessage(roomId, sender, to, text, recipients, replyTo ?? null);
+    let message: Message;
+    try {
+      message = store.addMessage(roomId, sender, to, text, recipients, replyTo ?? null, null, kept);
+    } catch (error) {
+      // No message points to the files kept for it.
+      if (kept) await ctx.files?.removeOwner(kept.id).catch(() => {});
+      throw error;
+    }
     emit(ctx, { type: "rooms.message", roomId, projectId, message });
     if (sender === USER) {
       // The user's first word after a stop goes out ahead of what agents posted meanwhile.

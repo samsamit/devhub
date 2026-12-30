@@ -23,7 +23,8 @@ holds to. T-50 (chat attachments) builds on it through named copies (1).
   own verbs get none.
   - `put(owner, name, { path } | { bytes }, { maxBytes, mediaOnly })`
     replaces a file that has the same name.
-  - `list(owner)`, `remove(owner, name)`, `removeOwner(owner)`.
+  - `list(owner)`, `read(owner, name)` (the bytes; refused when gone),
+    `remove(owner, name)`, `removeOwner(owner)`.
 - **Writing**: the bytes go to a temp file in the owner's folder (`wx`,
   0600), are renamed to the new id's path, and then the row is committed.
   Only after that commit does a replaced id's file go; a failed commit

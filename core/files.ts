@@ -23,6 +23,7 @@ import {
   mkdir,
   open,
   readdir,
+  readFile,
   rename,
   rm,
   rmdir,
@@ -30,6 +31,7 @@ import {
   type FileHandle,
 } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { FILE_MAX_BYTES, FILES_MAX_BYTES, FILES_PER_MESSAGE, type NewFile } from "./attachments.ts";
 import { coreTables } from "./tables.ts";
 import type { DatabaseSync } from "./storage.ts";
 import { VerbFailure } from "./verbs.ts";
@@ -120,6 +122,36 @@ export function safeFileName(name: string): string {
   return out + ext;
 }
 
+/** A file a message carries, checked and ready to keep (`checkFiles`). */
+export type CheckedFile = { name: string; bytes: Buffer };
+
+/**
+ * Checks a message's files (docs/specs/chat-attachments.md) before anything
+ * changes: at most 10, none empty, 10 MB each and 25 MB together. Throws a
+ * VerbFailure that names the file.
+ */
+export function checkFiles(files: readonly NewFile[]): CheckedFile[] {
+  if (files.length > FILES_PER_MESSAGE) {
+    throw new VerbFailure(`send at most ${FILES_PER_MESSAGE} files with one message`);
+  }
+  let total = 0;
+  return files.map((file) => {
+    const bytes = Buffer.from(file.data, "base64");
+    const name = safeFileName(file.name);
+    if (bytes.length === 0) throw new VerbFailure(`"${name}" is empty`);
+    if (bytes.length > FILE_MAX_BYTES) {
+      throw new VerbFailure(`"${name}" is larger than ${FILE_MAX_BYTES / MIB} MB`);
+    }
+    total += bytes.length;
+    if (total > FILES_MAX_BYTES) {
+      throw new VerbFailure(`a message's files may be ${FILES_MAX_BYTES / MIB} MB together`);
+    }
+    return { name, bytes };
+  });
+}
+
+const MIB = 1024 * 1024;
+
 /** A file in the store. */
 export type StoredFile = {
   /** Random; the file's address (`/api/files/<id>`). A replaced name gets a new one. */
@@ -156,6 +188,8 @@ export type Files = {
   ) => Promise<StoredFile>;
   /** The owner's files, the oldest first. */
   list: (owner: string) => StoredFile[];
+  /** A file's bytes, by its name under `owner`. Refused (VerbFailure) when it isn't there. */
+  read: (owner: string, name: string) => Promise<Buffer>;
   /** Removes one file; nothing when it isn't there. */
   remove: (owner: string, name: string) => Promise<void>;
   /** Removes all the owner's files. */
@@ -459,6 +493,16 @@ export function createFileStore(deps: {
             )
             .all(feature, owner) as Row[]
         ).map(fileOf);
+      },
+      async read(owner, given) {
+        ownerDir(feature, owner);
+        const name = safeFileName(given);
+        const r = db
+          .prepare("SELECT * FROM hub_files WHERE feature = ? AND owner = ? AND name = ?")
+          .get(feature, owner, name) as Row | undefined;
+        const bytes = r && (await readFile(pathOf(r)).catch(() => undefined));
+        if (!bytes) throw new VerbFailure(`"${name}" is gone`);
+        return bytes;
       },
       async remove(owner, given) {
         ownerDir(feature, owner);

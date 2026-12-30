@@ -1,14 +1,7 @@
 import { defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
-import { NewAttachment, NewFile } from "../attachments.ts";
-import {
-  BoundVerb,
-  Contact,
-  FILES_PER_MESSAGE,
-  IMAGES_PER_MESSAGE,
-  SessionRole,
-  SessionSummary,
-} from "../chat.ts";
+import { FILES_PER_MESSAGE, IMAGES_PER_MESSAGE, NewFile, NewImage } from "@dev-hub/core/pure";
+import { BoundVerb, Contact, SessionRole, SessionSummary } from "../chat.ts";
 import type { HostOf } from "../host.ts";
 
 /**
@@ -55,7 +48,7 @@ export const start = (hostOf: HostOf) =>
           "the user's start mode. Looser modes are the user's to choose.",
       ),
       attachments: z
-        .array(NewAttachment)
+        .array(NewImage)
         .max(IMAGES_PER_MESSAGE)
         .optional()
         .describe("Images to send with the prompt (PNG, JPEG, GIF, WebP; 5 MB each)."),

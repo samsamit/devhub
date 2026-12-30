@@ -1,12 +1,21 @@
 // One message of a room's whole log (docs/specs/room-view.md 1–3): the
 // sender's avatar, name and role, its recipients as chips with their delivery,
 // the time, and the text in Markdown, folded when long. The pieces the room's
-// chat draws with too: avatars, the fold, a crew change's line.
+// chat draws with too: avatars, the fold, a crew change's line, the images
+// and files the person attached.
 
 import { splitContext } from "@dev-hub/core/client";
 import { Avatar, AvatarFallback, Badge, Button, Markdown, SentContext, cn } from "@dev-hub/core/ui";
-import { CompassIcon, UserIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
-import { useMemo, type ReactNode } from "react";
+import { fileSizeText } from "@dev-hub/core/pure";
+import {
+  CompassIcon,
+  FileIcon,
+  ImageIcon,
+  UserIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+} from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ALL, MAIN_LEAD, USER, type Delivery, type Message } from "../contract.ts";
 import { foldOf } from "./fold.ts";
 import { TONE_EDGE, TONE_FILL, TONE_RING, type Person } from "./people.ts";
@@ -185,9 +194,60 @@ export function MessageCard(props: {
         <Folded text={sent.text} expanded={props.expanded} onToggle={props.onToggle}>
           <Markdown text={sent.text} />
         </Folded>
+        <Attached message={message} />
         <SentContext items={sent.items} block={sent.block} />
       </div>
     </article>
+  );
+}
+
+/**
+ * The images and files the person attached (T-123): each image from core's
+ * file route, opening whole in a new tab, and each file by name and size, as
+ * every recipient got its own copy. `align` "end" for the person's bubble.
+ */
+export function Attached({
+  message,
+  align = "start",
+}: {
+  message: Message;
+  align?: "start" | "end";
+}) {
+  const list = message.attachments ?? [];
+  if (list.length === 0) return null;
+  const images = list.filter((a) => a.kind === "image");
+  const files = list.filter((a) => a.kind === "file");
+  const side = align === "end" ? "justify-end" : "justify-start";
+  return (
+    <>
+      {images.length > 0 && (
+        <div className={cn("flex flex-wrap gap-2", side)}>
+          {images.map((a) => (
+            <AttachedImage key={a.id} id={a.id} name={a.name} />
+          ))}
+        </div>
+      )}
+      {files.length > 0 && (
+        <div className={cn("flex flex-col gap-1", align === "end" ? "items-end" : "items-start")}>
+          <div
+            role="group"
+            aria-label="Attached files"
+            className={cn("flex flex-wrap gap-1.5", side)}
+          >
+            {files.map((a) => (
+              <Badge key={a.id} variant="outline" className="max-w-full min-w-0" title={a.name}>
+                <FileIcon aria-hidden />
+                <span className="min-w-0 truncate">{a.name}</span>
+                <span className="text-muted-foreground">{fileSizeText(a.size)}</span>
+              </Badge>
+            ))}
+          </div>
+          <span className="text-xs text-muted-foreground">
+            Each recipient gets its own {files.length === 1 ? "copy" : "copies"}, read by path
+          </span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -238,5 +298,39 @@ export function ChangeLine(props: {
         {time(message.createdAt)}
       </span>
     </div>
+  );
+}
+
+/** One attached image, opening whole in a new tab; a tile with its name when it can't load. */
+function AttachedImage({ id, name }: { id: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span
+        title={name}
+        className="flex h-20 w-28 items-center justify-center gap-1 rounded-lg border border-border px-2 text-xs text-muted-foreground"
+      >
+        <ImageIcon aria-hidden className="size-4 shrink-0" />
+        <span className="truncate">{name}</span>
+      </span>
+    );
+  }
+  return (
+    <a
+      href={`/api/files/${id}`}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Open ${name} in a new tab`}
+      className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <img
+        src={`/api/files/${id}`}
+        alt={name}
+        title={name}
+        loading="lazy"
+        onError={() => setFailed(true)}
+        className="max-h-48 max-w-64 rounded-lg border border-border object-contain"
+      />
+    </a>
   );
 }

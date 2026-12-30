@@ -1,7 +1,9 @@
 // The room's composer (docs/specs/room-one-chat.md 5.3): a session's look and
 // keys. A message goes to the lead unless the person picks one member (after @
 // or on the recipient button) or everyone, for that one message. Context
-// attaches as in a session (docs/specs/context-picker.md). Above it, one line
+// attaches as in a session (docs/specs/context-picker.md), and so do images
+// and files (pasted, dropped or picked; T-123): each recipient gets the images
+// inline and its own copy of each file. Above it, one line
 // says why messages wait: the loop guard's pause, with Resume, or the usage
 // limit.
 
@@ -16,6 +18,7 @@ import {
   PICK_KEEP,
   projectSettingsItem,
   SETTINGS_PROJECT_SETTINGS,
+  useAttachments,
   useContextDraft,
   useContextSearch,
   useItem,
@@ -26,6 +29,8 @@ import {
   type PickItem,
 } from "@dev-hub/core/client";
 import {
+  AttachButton,
+  AttachedDrafts,
   Button,
   Command,
   CommandEmpty,
@@ -35,6 +40,7 @@ import {
   ContextBudgetAsk,
   ContextChips,
   ContextResults,
+  cn,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuRadioGroup,
@@ -144,6 +150,11 @@ export function RoomComposer({ room }: { room: Room }) {
   const [active, setActive] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
   const draft = useContextDraft({ chat, label: room.title, project: room.projectId });
+  const attachments = useAttachments({
+    keep: chatKey(chat),
+    images: true,
+    files: true,
+  });
   const scope = useMemo(() => ({ project: room.projectId }), [room.projectId]);
   const files = useCallback(
     (query: string) => searchProjectFiles(room.projectId, query),
@@ -221,7 +232,8 @@ export function RoomComposer({ room }: { room: Room }) {
   // The Context button's pick mode: click items anywhere to attach them (context-picker.md 1).
   const picker = useContextPick({ draft, scope, onInsert: insertText });
 
-  const canSend = !busy && (text.trim() !== "" || draft.chips.some((c) => !c.pinned));
+  const canSend =
+    !busy && (text.trim() !== "" || attachments.count > 0 || draft.chips.some((c) => !c.pinned));
   // A room has no one context window: a send over 20k tokens of context asks first.
   const [asking, setAsking] = useState(false);
   const send = (confirmed = false) => {
@@ -246,6 +258,7 @@ export function RoomComposer({ room }: { room: Room }) {
     setError(undefined);
     const written = text;
     const sentTo = picked;
+    const out = attachments.take();
     // The box is free for the next message at once; what wasn't sent comes back.
     setText("");
     setCaret(0);
@@ -254,6 +267,7 @@ export function RoomComposer({ room }: { room: Room }) {
     const giveBack = () => {
       setText((now) => (now.trim() === "" ? written : `${written}\n\n${now}`));
       setPicked(sentTo);
+      out.restore();
     };
     const fits = confirmed ? undefined : (tokens: number) => !contextBudget(tokens, null).large;
     draft
@@ -266,7 +280,7 @@ export function RoomComposer({ room }: { room: Room }) {
           setAsking(true);
           return;
         }
-        return postToRoom(room, to, taken.text).then(
+        return postToRoom(room, to, taken.text, out).then(
           () => setBusy(false),
           (err: unknown) => {
             taken.restore();
@@ -341,111 +355,125 @@ export function RoomComposer({ room }: { room: Room }) {
       {picker.status}
       <Popover open={menu !== null}>
         <PopoverAnchor asChild>
-          <InputGroup>
-            {draft.chips.length > 0 && (
-              <InputGroupAddon align="block-start">
-                <ContextChips draft={draft} disabled={busy} />
-              </InputGroupAddon>
-            )}
-            <InputGroupTextarea
-              ref={box}
-              data-pane-focus
-              aria-label={`Message ${to === LEAD ? "the lead" : toLabel}`}
-              role="combobox"
-              aria-expanded={menu !== null}
-              aria-controls={menu ? listId : undefined}
-              aria-activedescendant={menu ? activeDomId : undefined}
-              aria-autocomplete="list"
-              placeholder={
-                to === LEAD ? "Message the lead… (@name asks one member)" : `Message ${toLabel}…`
-              }
-              className="max-h-60 min-h-16"
-              value={text}
-              onChange={(e) =>
-                write(e.target.value, e.target.selectionStart ?? e.target.value.length)
-              }
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
-              onKeyDown={onKeyDown}
-            />
-            <InputGroupAddon align="block-end" className="flex-wrap gap-1">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <InputGroupButton variant="outline" className="max-w-48" disabled={busy}>
-                    <PersonAvatar person={who(to)} size="sm" />
-                    <span className="truncate">To {toLabel}</span>
-                    <ChevronDownIcon />
-                  </InputGroupButton>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                  align="start"
-                  className="w-64"
-                  onCloseAutoFocus={(e) => {
-                    e.preventDefault();
-                    box.current?.focus();
-                  }}
-                >
-                  <DropdownMenuRadioGroup value={to} onValueChange={setTo}>
-                    {people.map((name) => (
-                      <DropdownMenuRadioItem key={name} value={name}>
-                        <PersonAvatar person={who(name)} size="sm" />
-                        <span className="truncate">{who(name).label}</span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                    {people.length > 1 && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuRadioItem value={ALL}>
-                          <span className="flex flex-col">
-                            <span>Everyone</span>
-                            <span className="text-xs text-muted-foreground">{everyoneCosts}</span>
-                          </span>
-                        </DropdownMenuRadioItem>
-                      </>
-                    )}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <InputGroupButton
-                    variant={picker.picking ? "secondary" : "ghost"}
-                    aria-label={picker.picking ? "Picking context, Esc to finish" : "Pick context"}
-                    aria-pressed={picker.picking}
-                    disabled={busy}
-                    onClick={picker.toggle}
-                  >
-                    <SquareDashedMousePointerIcon />
-                    <span className="hidden @md/composer:inline">
-                      {picker.picking ? "Picking context… Esc to finish" : "Context"}
-                    </span>
-                  </InputGroupButton>
-                </TooltipTrigger>
-                <TooltipContent>
-                  {picker.picking
-                    ? "Click items anywhere to attach or remove them; Esc to finish"
-                    : "Pick context: click tickets, sessions, rooms, pages or files to attach them (or type @)"}
-                </TooltipContent>
-              </Tooltip>
-              {ModelControl && leadSession && (
-                <ModelControl
-                  key={leadSession}
-                  id={leadSession}
-                  whose="The lead"
-                  onError={setModelError}
-                />
+          <div
+            {...attachments.dropTarget}
+            className={cn("rounded-lg", attachments.dragging && "ring-3 ring-ring/50")}
+          >
+            <InputGroup>
+              {(draft.chips.length > 0 || attachments.count > 0) && (
+                <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2">
+                  <ContextChips draft={draft} disabled={busy} />
+                  <AttachedDrafts
+                    attachments={attachments}
+                    fileNote="Each member you write to gets its own copy of this file and its path, not the content. Changing the original later changes nothing."
+                    onRemoved={() => box.current?.focus()}
+                  />
+                </InputGroupAddon>
               )}
-              <InputGroupButton
-                variant="default"
-                size="icon-xs"
-                className="ms-auto"
-                aria-label="Send"
-                disabled={!canSend}
-                onClick={() => send()}
-              >
-                {busy ? <Spinner /> : <ArrowUpIcon />}
-              </InputGroupButton>
-            </InputGroupAddon>
-          </InputGroup>
+              <InputGroupTextarea
+                ref={box}
+                data-pane-focus
+                aria-label={`Message ${to === LEAD ? "the lead" : toLabel}`}
+                role="combobox"
+                aria-expanded={menu !== null}
+                aria-controls={menu ? listId : undefined}
+                aria-activedescendant={menu ? activeDomId : undefined}
+                aria-autocomplete="list"
+                placeholder={
+                  to === LEAD ? "Message the lead… (@name asks one member)" : `Message ${toLabel}…`
+                }
+                className="max-h-60 min-h-16"
+                value={text}
+                onChange={(e) =>
+                  write(e.target.value, e.target.selectionStart ?? e.target.value.length)
+                }
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+                onKeyDown={onKeyDown}
+                onPaste={attachments.onPaste}
+              />
+              <InputGroupAddon align="block-end" className="flex-wrap gap-1">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <InputGroupButton variant="outline" className="max-w-48" disabled={busy}>
+                      <PersonAvatar person={who(to)} size="sm" />
+                      <span className="truncate">To {toLabel}</span>
+                      <ChevronDownIcon />
+                    </InputGroupButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    className="w-64"
+                    onCloseAutoFocus={(e) => {
+                      e.preventDefault();
+                      box.current?.focus();
+                    }}
+                  >
+                    <DropdownMenuRadioGroup value={to} onValueChange={setTo}>
+                      {people.map((name) => (
+                        <DropdownMenuRadioItem key={name} value={name}>
+                          <PersonAvatar person={who(name)} size="sm" />
+                          <span className="truncate">{who(name).label}</span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                      {people.length > 1 && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuRadioItem value={ALL}>
+                            <span className="flex flex-col">
+                              <span>Everyone</span>
+                              <span className="text-xs text-muted-foreground">{everyoneCosts}</span>
+                            </span>
+                          </DropdownMenuRadioItem>
+                        </>
+                      )}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <AttachButton attachments={attachments} />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <InputGroupButton
+                      variant={picker.picking ? "secondary" : "ghost"}
+                      aria-label={
+                        picker.picking ? "Picking context, Esc to finish" : "Pick context"
+                      }
+                      aria-pressed={picker.picking}
+                      disabled={busy}
+                      onClick={picker.toggle}
+                    >
+                      <SquareDashedMousePointerIcon />
+                      <span className="hidden @md/composer:inline">
+                        {picker.picking ? "Picking context… Esc to finish" : "Context"}
+                      </span>
+                    </InputGroupButton>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {picker.picking
+                      ? "Click items anywhere to attach or remove them; Esc to finish"
+                      : "Pick context: click tickets, sessions, rooms, pages or files to attach them (or type @)"}
+                  </TooltipContent>
+                </Tooltip>
+                {ModelControl && leadSession && (
+                  <ModelControl
+                    key={leadSession}
+                    id={leadSession}
+                    whose="The lead"
+                    onError={setModelError}
+                  />
+                )}
+                <InputGroupButton
+                  variant="default"
+                  size="icon-xs"
+                  className="ms-auto"
+                  aria-label="Send"
+                  disabled={!canSend}
+                  onClick={() => send()}
+                >
+                  {busy ? <Spinner /> : <ArrowUpIcon />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </div>
         </PopoverAnchor>
         <PopoverContent
           side="top"
@@ -511,6 +539,11 @@ export function RoomComposer({ room }: { room: Room }) {
       {modelError && leadSession && (
         <p role="alert" className="text-sm text-status-danger">
           The lead's model and effort didn't change: {modelError}
+        </p>
+      )}
+      {attachments.problems.length > 0 && (
+        <p role="alert" className="text-sm text-status-danger">
+          {attachments.problems.join(" ")}
         </p>
       )}
       {error && (

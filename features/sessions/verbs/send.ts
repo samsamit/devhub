@@ -1,7 +1,7 @@
 import { defineVerb } from "@dev-hub/core";
 import { z } from "zod";
-import { NewAttachment, NewFile } from "../attachments.ts";
-import { FILES_PER_MESSAGE, IMAGES_PER_MESSAGE, SessionSummary } from "../chat.ts";
+import { FILES_PER_MESSAGE, IMAGES_PER_MESSAGE, NewFile, NewImage } from "@dev-hub/core/pure";
+import { SessionSummary } from "../chat.ts";
 import type { HostOf } from "../host.ts";
 
 /** The label of an agent's message when no calling session is known (CLI, devhub mcp, rooms). */
@@ -33,7 +33,7 @@ export const send = (hostOf: HostOf) =>
         id: z.string().min(1).describe("The session's or subagent's id (from sessions.list)."),
         text: z.string().describe("The message to Claude; may be empty when images go along."),
         attachments: z
-          .array(NewAttachment)
+          .array(NewImage)
           .max(IMAGES_PER_MESSAGE)
           .optional()
           .describe(`Images (PNG, JPEG, GIF, WebP; at most ${IMAGES_PER_MESSAGE}, 5 MB each).`),

@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   createEventBus,
+  createFileStore,
   createRegistry,
   createVerbContext,
   migrate,
@@ -116,8 +117,10 @@ async function roomsHub() {
     all,
     all.map((f) => f.name),
   ).features;
-  const registry = createRegistry(features);
   const db = openDatabase(":memory:");
+  // The file store, as app/server.ts opens it: a room keeps a post's images and files there.
+  const files = createFileStore({ root: join(home, "files"), db });
+  const registry = createRegistry(features, { files });
   migrate(db, features);
   const bus = createEventBus();
   const events: HubEvent[] = [];
@@ -214,6 +217,7 @@ async function roomsHub() {
 
   return {
     home,
+    files,
     claude,
     features,
     sessions,
@@ -1195,6 +1199,139 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       expect.stringMatching(/second/),
     ]);
     await client.close();
+  });
+
+  describe("a post's images and files (T-123)", () => {
+    // A 1×1 PNG.
+    const PNG =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const shot = { name: "shot.png", mediaType: "image/png", data: PNG };
+    const notes = { name: "notes.md", data: Buffer.from("# Notes").toString("base64") };
+
+    /** Claude's usage limit holds for an hour, on fake timers: posts wait. */
+    async function holdLimit(h: Awaited<ReturnType<typeof roomsHub>>, room: Room) {
+      const resetsAt = Math.floor(Date.now() / 1000) + 3600;
+      h.runOf(h.session(room, "builder")).push(
+        sdk.rateLimit({ status: "rejected", rateLimitType: "five_hour", resetsAt }),
+      );
+      await vi.waitFor(async () => {
+        const { limits } = await h.call<{ limits: { fiveHour: { status: string } | null } }>(
+          "sessions.account",
+          {},
+        );
+        expect(limits.fiveHour?.status).toBe("rejected");
+      });
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    }
+    /** The hour passes and the limit lifts. */
+    async function lift() {
+      await vi.advanceTimersByTimeAsync(3600 * 1000 + 2000);
+      vi.useRealTimers();
+    }
+
+    it("waits out the usage limit with them, then gives every recipient the image and its own copy", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      await holdLimit(h, room);
+      const { message } = await h.call<{
+        message: Message & { attachments: { id: string; kind: string; name: string }[] };
+      }>("rooms.post", {
+        projectId: h.projectId,
+        roomId: room.id,
+        to: "all",
+        text: "",
+        attachments: [shot],
+        files: [notes],
+      });
+      expect(message.recipients).toEqual({
+        lead: "waiting",
+        builder: "waiting",
+        reviewer: "waiting",
+      });
+      expect(message.attachments).toEqual([
+        { id: expect.any(String), kind: "image", name: "shot.png", type: "image/png", size: 70 },
+        {
+          id: expect.any(String),
+          kind: "file",
+          name: "notes.md",
+          type: "application/octet-stream",
+          size: 7,
+        },
+      ]);
+      // The log shows the image from core's file route; the other file is never served.
+      expect(h.files.served(message.attachments[0]!.id)).not.toBeNull();
+      expect(h.files.served(message.attachments[1]!.id)).toBeNull();
+
+      await lift();
+      await vi.waitFor(async () =>
+        expect((await h.log(room.id)).at(-1)!.recipients).toEqual({
+          lead: "delivered",
+          builder: "delivered",
+          reviewer: "delivered",
+        }),
+      );
+      for (const name of ["lead", "builder", "reviewer"]) {
+        const id = h.session(room, name);
+        const sent = h.sentTo(id).at(-1)!;
+        expect(sent).toContain(`"type":"image"`);
+        expect(sent).toContain(PNG);
+        // Each member reads its own copy, in its session's folder.
+        expect(sent).toContain(join(h.home, "files", "_copies", "sessions", id, "notes.md"));
+      }
+    });
+
+    it("numbers a name taken in the message; a file gone before delivery leaves it undelivered", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      await holdLimit(h, room);
+      const other = { name: "notes.md", data: Buffer.from("other").toString("base64") };
+      const { message } = await h.call<{
+        message: Message & { id: string; attachments: { name: string }[] };
+      }>("rooms.post", {
+        projectId: h.projectId,
+        roomId: room.id,
+        to: "builder",
+        text: "Two notes",
+        files: [notes, other],
+      });
+      expect(message.attachments.map((a) => a.name)).toEqual(["notes.md", "notes-2.md"]);
+      await h.files.of("rooms").remove(message.id, "notes-2.md");
+      const before = h.sentTo(h.session(room, "builder")).length;
+      await lift();
+      await vi.waitFor(async () =>
+        expect((await h.log(room.id)).at(-1)!.recipients).toEqual({ builder: "not delivered" }),
+      );
+      expect(h.sentTo(h.session(room, "builder")).length).toBe(before);
+    });
+
+    it("are the person's alone, checked before anything is kept", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const post = (input: Record<string, unknown>) =>
+        h.call("rooms.post", { projectId: h.projectId, roomId: room.id, to: "builder", ...input });
+      await expect(post({ text: "" })).rejects.toThrow(/write a message or attach/);
+      await expect(
+        post({ text: "See", attachments: [{ ...shot, data: notes.data }] }),
+      ).rejects.toThrow(/"shot.png" is not a PNG, JPEG, GIF or WebP image/);
+      await expect(
+        post({ text: "See", files: [notes, { name: "empty.txt", data: "" }] }),
+      ).rejects.toThrow(/"empty.txt" is empty/);
+      const { key } = h.db
+        .prepare("SELECT key FROM rooms_members WHERE room_id = ? AND name = 'reviewer'")
+        .get(room.id) as { key: string };
+      await expect(
+        h.agent("rooms.post", {
+          projectId: h.projectId,
+          roomId: room.id,
+          to: "builder",
+          text: "See",
+          files: [notes],
+          from: key,
+        }),
+      ).rejects.toThrow(/only the user's messages carry images and files/);
+      expect(await h.log(room.id)).toEqual([]);
+      expect(existsSync(join(h.home, "files", "rooms"))).toBe(false);
+    });
   });
 
   it("delivers to a member named `waiting` once", async () => {

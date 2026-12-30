@@ -153,6 +153,9 @@ describe("the file store", () => {
     // Named as it was put, the name cleaned the same way.
     await pages.remove("p", "dir/a.png");
     expect(pages.list("p")).toEqual([b]);
+    // What is kept reads back by its name; what is gone is refused.
+    expect(await pages.read("p", "b.png")).toEqual(Buffer.from(PNG));
+    await expect(pages.read("p", "dir/a.png")).rejects.toThrow(/"a.png" is gone/);
     expect(existsSync(join(root, "pages/p", a.id))).toBe(false);
     await pages.removeOwner("p");
     expect(pages.list("p")).toEqual([]);

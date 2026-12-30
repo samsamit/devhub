@@ -750,9 +750,34 @@ async function seed() {
       }
     }
     const clients = new Map<string, Client>();
-    const post = async (from: string, to: string, text: string, replyTo?: number) => {
+    const post = async (
+      from: string,
+      to: string,
+      text: string,
+      replyTo?: number,
+      attach = false,
+    ) => {
       if (from === "user") {
-        await call("rooms.post", { projectId, roomId: room.id, to, text });
+        const carried = attach
+          ? {
+              attachments: [
+                {
+                  name: "approvals-mockup.png",
+                  mediaType: "image/png",
+                  data: Buffer.from(demoPng(320, 200)).toString("base64"),
+                },
+              ],
+              files: [
+                {
+                  name: "acme-approval-rules.md",
+                  data: Buffer.from("# Approval rules\n\n- Over 10 000: two approvers\n").toString(
+                    "base64",
+                  ),
+                },
+              ],
+            }
+          : {};
+        await call("rooms.post", { projectId, roomId: room.id, to, text, ...carried });
         return;
       }
       let client = clients.get(from);
@@ -793,6 +818,7 @@ async function seed() {
         entry.to,
         entry.text + link,
         entry.replyTo === undefined ? undefined : entry.replyTo + 1,
+        entry.attach,
       );
     }
     // The person put edge-cases in acceptEdits: an agent's message to it isn't delivered.

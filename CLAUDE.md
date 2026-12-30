@@ -42,7 +42,7 @@ Vendored: `hono`, `shadcn`, `vitest`, `react-best-practices`, and
   input field in `secret`, which makes the verb the user's alone and keeps the
   value out of outputs, events, errors and logs.
 - Files (`core/files.ts`, `docs/specs/files.md`): server code keeps files for
-  its own items (a page's video) through `ctx.files` (`put`, `list`,
+  its own items (a page's video) through `ctx.files` (`put`, `list`, `read`,
   `remove`, `removeOwner`), kept to the feature like `ctx.secrets`, at
   `$DEV_HUB_HOME/files/<feature>/<owner>/<id>` (the name kept in `hub_files`); core's `GET /api/files/:id`
   serves the images and videos among them by their random id, with ranges. A

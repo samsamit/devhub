@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   migrate,
   openDatabase,
+  checkFiles,
   createFileStore,
   VerbFailure,
   type Files,
@@ -18,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { ChatItem, SessionSummary } from "./chat.ts";
 import { createFakeQuery, sdk, type FakeRun } from "./fake-sdk.ts";
 import type { HostOptions } from "./host.ts";
-import { checkFiles, copyFiles } from "./attachments.ts";
+import { copyFiles } from "./attachments.ts";
 import { createSessionsFeature } from "./manifest.ts";
 
 const PROJECT = { id: "p1", name: "repo", path: "/work/repo", addedAt: "2026-01-01T00:00:00Z" };

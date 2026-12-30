@@ -40,8 +40,11 @@ export { memorySecrets, REDACTED, Secret, type Secrets } from "./secrets.ts";
 export {
   createFileStore,
   MEDIA_TYPES,
+  NAME_MAX,
   safeFileName,
+  checkFiles,
   sniffMedia,
+  type CheckedFile,
   type CopiedFile,
   type Files,
   type FileStore,

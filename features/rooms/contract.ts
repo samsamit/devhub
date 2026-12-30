@@ -162,6 +162,23 @@ export const MemberChange = z.object({
 });
 export type MemberChange = z.infer<typeof MemberChange>;
 
+/** An image or file the person attached to a message (T-123), kept with the room. */
+export const MessageAttachment = z.object({
+  id: z.string().describe("Its id in dev-hub's file store; an image shows at /api/files/<id>."),
+  kind: z
+    .enum(["image", "file"])
+    .describe(
+      "image: each recipient gets it inline; file: each recipient's session gets its own " +
+        "copy, and Claude its path.",
+    ),
+  name: z.string().describe("Its name, unique within the message."),
+  type: z
+    .string()
+    .describe("Its type, read from the bytes (application/octet-stream if not media)."),
+  size: z.number().describe("Bytes."),
+});
+export type MessageAttachment = z.infer<typeof MessageAttachment>;
+
 export const Message = z.object({
   id: z.string().describe("The message's id."),
   roomId: z.string().describe("Its room."),
@@ -188,6 +205,10 @@ export const Message = z.object({
   change: MemberChange.nullable()
     .optional()
     .describe("Set when this entry records a member added or removed, not a message."),
+  attachments: z
+    .array(MessageAttachment)
+    .optional()
+    .describe("The images and files the person attached, when there are any."),
   truncated: z
     .boolean()
     .optional()

@@ -15,6 +15,7 @@ import {
   type HubEvent,
   type ItemStore,
 } from "@dev-hub/core/client";
+import type { NewFile, NewImage } from "@dev-hub/core/pure";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Message, Role, Room, RosterCandidate } from "../contract.ts";
 import { applyActivity, type Activity } from "./members.ts";
@@ -331,6 +332,18 @@ export const addMember = (room: Room, member: { name: string; role: string; part
   callVerb("rooms.addMember", { ...ids(room), ...member });
 export const removeMember = (room: Room, name: string, reason?: string) =>
   callVerb("rooms.removeMember", { ...ids(room), name, ...(reason ? { reason } : {}) });
-export const postToRoom = (room: Room, to: string, text: string) =>
-  callVerb("rooms.post", { ...ids(room), to, text });
+/** The person's post; images and files go only when there are some. */
+export const postToRoom = (
+  room: Room,
+  to: string,
+  text: string,
+  carried: { images: NewImage[]; files: NewFile[] } = { images: [], files: [] },
+) =>
+  callVerb("rooms.post", {
+    ...ids(room),
+    to,
+    text,
+    ...(carried.images.length > 0 ? { attachments: carried.images } : {}),
+    ...(carried.files.length > 0 ? { files: carried.files } : {}),
+  });
 export const setPauseAfter = (n: number) => callVerb("rooms.setPauseAfter", { pauseAfter: n });

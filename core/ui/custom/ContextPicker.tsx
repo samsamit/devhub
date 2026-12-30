@@ -8,11 +8,15 @@
 // - `ContextChips`: the picked items above the text, each with its mode and
 //   size, and the budget.
 // - `SentContext`: the chips on a sent message.
+// - `AttachedDrafts` and `AttachButton`: the images and files a message
+//   carries besides context (`useAttachments`, docs/specs/chat-attachments.md).
 
 import {
   CheckIcon,
   FileIcon,
+  FileTextIcon,
   FolderIcon,
+  ImagePlusIcon,
   PaperclipIcon,
   PinIcon,
   PinOffIcon,
@@ -20,6 +24,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { fileSizeText, IMAGE_TYPES } from "../../attachments.ts";
+import type { Attachments } from "../../client/attachments.ts";
 import { createPortal } from "react-dom";
 import {
   contextBudget,
@@ -41,6 +47,8 @@ import { Mention, useMentionKinds } from "../../client/mentions.ts";
 import { CONTEXT_ITEMS_MAX, type ContextMode, type SentContextItem } from "../../context-block.ts";
 import type { MentionScope } from "../../mentions.ts";
 import { Button } from "../components/button.tsx";
+import { Input } from "../components/input.tsx";
+import { InputGroupButton } from "../components/input-group.tsx";
 import { CommandGroup, CommandItem } from "../components/command.tsx";
 import {
   DropdownMenu,
@@ -162,6 +170,120 @@ export function AttachmentChip({
         <XIcon />
       </Button>
     </span>
+  );
+}
+
+/** Types a file chip shows a text icon for. */
+const TEXTUAL = /^(text\/|application\/(json|xml|yaml|x-yaml|toml|javascript|typescript|x-sh))/;
+
+/**
+ * The images and files a composer's message carries (`useAttachments`): each
+ * image as a thumbnail, each file as an `AttachmentChip` tagged "copy" whose
+ * tooltip is `fileNote`, all with Remove. `onRemoved` puts focus back in the
+ * text. Nothing when there are none.
+ */
+export function AttachedDrafts({
+  attachments,
+  fileNote,
+  disabled = false,
+  onRemoved,
+}: {
+  attachments: Attachments;
+  fileNote: string;
+  disabled?: boolean;
+  onRemoved?: () => void;
+}) {
+  return (
+    <>
+      {attachments.images.map((d) => (
+        <div key={d.key} className="relative">
+          <img
+            src={d.dataUrl}
+            alt={d.name}
+            title={d.name}
+            className="size-14 rounded-md border border-border object-cover"
+          />
+          <InputGroupButton
+            variant="secondary"
+            size="icon-xs"
+            aria-label={`Remove ${d.name}`}
+            className="absolute -top-2 -right-2 rounded-full border border-border"
+            disabled={disabled}
+            onClick={() => {
+              attachments.removeImage(d.key);
+              onRemoved?.();
+            }}
+          >
+            <XIcon />
+          </InputGroupButton>
+        </div>
+      ))}
+      {attachments.files.map((f) => (
+        <AttachmentChip
+          key={f.key}
+          icon={TEXTUAL.test(f.type) ? FileTextIcon : FileIcon}
+          name={f.name}
+          detail={fileSizeText(f.size)}
+          tag="copy"
+          description={fileNote}
+          disabled={disabled}
+          onRemove={() => {
+            attachments.removeFile(f.key);
+            onRemoved?.();
+          }}
+        />
+      ))}
+    </>
+  );
+}
+
+/**
+ * The composer's paperclip (an image button where only images go): opens the
+ * file picker and adds what is picked. Nothing where the chat takes neither.
+ */
+export function AttachButton({
+  attachments,
+  disabled = false,
+}: {
+  attachments: Attachments;
+  disabled?: boolean;
+}) {
+  const picker = useRef<HTMLInputElement>(null);
+  if (!attachments.attachable) return null;
+  const files = attachments.allow.files;
+  return (
+    <>
+      <Input
+        ref={picker}
+        type="file"
+        accept={files ? undefined : IMAGE_TYPES.join(",")}
+        multiple
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          void attachments.add([...(e.target.files ?? [])]);
+          e.target.value = "";
+        }}
+      />
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <InputGroupButton
+            size="icon-xs"
+            aria-label={files ? "Attach files" : "Add images"}
+            disabled={disabled}
+            onClick={() => picker.current?.click()}
+          >
+            {files ? <PaperclipIcon /> : <ImagePlusIcon />}
+          </InputGroupButton>
+        </TooltipTrigger>
+        <TooltipContent>
+          {files
+            ? "Attach images or files (or paste or drop them)"
+            : "Add images (or paste or drop them)"}
+        </TooltipContent>
+      </Tooltip>
+    </>
   );
 }
 

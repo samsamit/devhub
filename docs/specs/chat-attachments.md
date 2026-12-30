@@ -41,9 +41,31 @@ Store: core's file store (`docs/specs/files.md`, T-98), its named copies.
   sessions feature sweeps when it starts and once a day while it runs (slice
   2). A chip in an older message then shows the copy as gone.
 
-## 3. Later slices
+## 3. Rooms (slice 3, T-123)
 
-3. Rooms: files in the room composer, copied per member session.
+- The room composer takes images and files as a session's does: paste, drop,
+  the paperclip, with the same limits. Core holds what both share: the limits
+  and checks (`core/attachments.ts`, `checkFiles` in `core/files.ts`), the
+  composer's drafts (`useAttachments`) and their chips and button
+  (`AttachedDrafts`, `AttachButton`).
+- Only the person's posts carry them (`rooms.post`'s `attachments` and
+  `files`, hidden from agents' tools); an agent names a path in its text. A
+  post may be images or files alone.
+- `rooms.post` checks everything first, then keeps the bytes in the rooms
+  feature's file store, owned by the message's id; the message lists them
+  (`attachments`: id, kind, name, type, size). So a message that waits (the
+  usage limit) keeps them until it goes out.
+- Each delivery reads them once and hands them to every recipient's
+  `sessions.send`: images inline, files for that member's session to copy
+  into its own folder, whose paths Claude gets. `to: all` is one such send
+  per member, so each has its own copies. A file gone from the store marks
+  the message not delivered.
+- The log shows the images from core's file route (a click opens one whole)
+  and the files by name and size. Kept for the room's life: an open room is
+  never deleted.
+
+## 4. Later slices
+
 4. A text preview from the history chip, if the reveal in the file browser
    turns out not to be enough (a read verb, as `sessions.attachment` is for
    images; no route).

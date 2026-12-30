@@ -25,7 +25,15 @@ import { ALL, LEAD, USER, type Message, type Room } from "../contract.ts";
 import { summaryLine } from "../summary.ts";
 import { chatRows, crewTitle, shownRows, type ShownRow } from "./chat-rows.ts";
 import { LogJumps, useLogScroll, type ScrollRow } from "./log-scroll.tsx";
-import { ChangeLine, dateTime, Folded, PersonAvatar, time, Verdict } from "./MessageCard.tsx";
+import {
+  Attached,
+  ChangeLine,
+  dateTime,
+  Folded,
+  PersonAvatar,
+  time,
+  Verdict,
+} from "./MessageCard.tsx";
 import { peopleOf, type Person } from "./people.ts";
 import { RoomRequests, useRoomRequests } from "./requests.tsx";
 import { marksOf } from "./thread.ts";
@@ -375,6 +383,7 @@ function Yours(props: {
         ) : (
           to && <span className="text-sm">{to}</span>
         )}
+        <Attached message={message} align="end" />
         <SentContext items={sent.items} block={sent.block} className="items-end justify-end" />
         <span className="text-xs text-muted-foreground" title={dateTime(message.createdAt)}>
           {time(message.createdAt)} · #{message.seq}

@@ -148,7 +148,7 @@ describe("the row preview", () => {
     );
     expect(await screen.findByText(/latest ticket, as the sidebar shows it/)).toBeTruthy();
     const row = screen.getByRole("list").querySelector("li")!;
-    const end = row.querySelector<HTMLElement>("[data-slot=item-actions]")!;
+    const end = row.querySelector<HTMLElement>("[data-trail]")!;
     expect(within(end).getByText("blocked")).toBeTruthy();
     const meta = row.querySelector<HTMLElement>("[data-slot=item-description]")!;
     expect(within(meta).getByText("Ann")).toBeTruthy();

@@ -228,7 +228,8 @@ a new custom piece is a proposal naming the shadcn components checked.
   full text on hover, a status icon plus label, actions in a `ContextMenu`
   and the same list behind a "…" `DropdownMenu`.
 - **Status**: a label in its tone ("Needs you", "Running", "Error"), never
-  colour alone.
+  colour alone. The one wordless mark is unread: a filled `status-info` dot on
+  session and ticket rows, named on hover and in the row's screen-reader text.
 - **States**: every view shows a `Skeleton` while loading, an `Empty` naming
   the next action, and an `Alert` with the message and a retry on error.
 - **Destructive actions**: an `AlertDialog` to confirm, or undo; a Needs you card

@@ -130,6 +130,21 @@ describe("an item's element and options", () => {
     );
   });
 
+  it("draws unread sessions as an icon by the dot alone, named for screen readers (T-113)", () => {
+    act(() =>
+      summariesStore.reset(
+        fromItems([{ id: "a", total: 1, urgent: null, count: 0, unread: 2 }], (s) => s.id),
+      ),
+    );
+    const icon = draw({ part: "sessions", element: "icon", weight: "medium" });
+    expect(icon.textContent).toBe("");
+    expect(icon.getAttribute("title")).toBe("2 unread");
+    expect(icon.querySelector(".rounded-full")!.className).toContain("text-status-info");
+    cleanup();
+    // Asked for in words, it keeps them.
+    expect(draw({ part: "sessions", element: "text" }).textContent).toBe("2 unread");
+  });
+
   it("draws a web link by its field's name, and by its value with label", () => {
     const link = draw({ part: "field.pr", element: "link" });
     expect(link.textContent).toBe("PR");
@@ -210,7 +225,7 @@ describe("an item's element and options", () => {
     );
     const icon = screen
       .getByTestId("t")
-      .querySelector<HTMLElement>("[data-slot=item-actions] [aria-label=PR]")!;
+      .querySelector<HTMLElement>("[data-slot=item-title] [aria-label=PR]")!;
     act(() => icon.click());
     expect(open).toHaveBeenCalledWith("https://example.test/pr/1", "_blank", "noopener,noreferrer");
     expect(onClick).not.toHaveBeenCalled();
@@ -242,7 +257,7 @@ describe("a layout's rows", () => {
     render(<TicketLayout ticket={t} doc={{ rows }} place={place} data-testid="t" />);
   const lines = () => [...screen.getByTestId("t").querySelectorAll<HTMLElement>("[data-fit=meta]")];
 
-  it("puts the title anywhere: a row above it sits above, its right items trail", () => {
+  it("puts the title anywhere: a row above it sits above, its right items end its line", () => {
     layout([
       { left: [{ part: "state", element: "text" }], center: [], right: [] },
       { left: [], center: [], right: [title, { part: "key", element: "text" }] },
@@ -251,9 +266,28 @@ describe("a layout's rows", () => {
     const content = root.querySelector("[data-slot=item-content]")!;
     expect(content.firstElementChild!.getAttribute("data-slot")).toBe("item-description");
     expect(within(lines()[0]!).getByText("Todo")).toBeTruthy();
-    expect(
-      within(root.querySelector<HTMLElement>("[data-slot=item-actions]")!).getByText("T-3"),
-    ).toBeTruthy();
+    const trail = root.querySelector<HTMLElement>("[data-slot=item-title] > [data-trail]")!;
+    expect(trail.textContent).toBe("T-3");
+    expect(trail.className).toContain("ms-auto");
+  });
+
+  it("keeps the title's right items on its line, not a column beside every row (T-113)", () => {
+    layout([
+      { left: [{ part: "key", element: "text" }], center: [], right: [] },
+      { left: [title], center: [], right: [{ part: "sessions", element: "icon" }] },
+      {
+        left: [{ part: "state", element: "text" }],
+        center: [],
+        right: [{ part: "field.size", element: "text" }],
+      },
+    ]);
+    const root = screen.getByTestId("t");
+    // No trail column: the rows above and below the title take the layout's whole width.
+    expect(root.querySelector("[data-slot=item-actions]")).toBeNull();
+    const trail = root.querySelector<HTMLElement>("[data-slot=item-title] > [data-trail]")!;
+    expect(trail.textContent).toBe("Needs you");
+    expect(trail.className).toContain("ms-auto");
+    expect(within(lines()[1]!).getByText("large").closest(".ms-auto")).toBeTruthy();
   });
 
   it("aligns a line's slots: center in the middle, right at its end", () => {

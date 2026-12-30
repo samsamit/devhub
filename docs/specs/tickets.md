@@ -732,7 +732,8 @@ board · stacked
 ### 8.3 The card
 
 A card is drawn with `core/ui`'s `Item`. Its slots are `start`
-(`ItemMedia`), `end` (`ItemActions`) and `below` (`ItemDescription`); the
+(`ItemMedia`), `end` (since T-113 the end of the title's line, not
+`ItemActions`; `ticket-layouts.md` 3) and `below` (`ItemDescription`); the
 title between them is fixed. Every part is display-only, so nothing
 interactive nests inside the clickable card; the card's actions are its
 menu.

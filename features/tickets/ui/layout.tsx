@@ -1,8 +1,9 @@
 // A ticket's layout drawn (T-19, docs/specs/ticket-layouts.md 3): the one
 // renderer of the board's card and the sidebar's row. `core/ui`'s Item on
 // the clickable element: the title's row sets its places (lead: ItemMedia,
-// main: ItemContent, trail: ItemActions, `frame.ts`); every other row is a
-// line in the main column that never wraps. Each item is a part drawn by its
+// main: ItemContent, `frame.ts`), its trail ending the title's own line so
+// every other row takes the whole width (T-113); every other row is a line in
+// the main column that never wraps. Each item is a part drawn by its
 // element (`Part`), shown when its conditions hold. As the layout narrows
 // (its own width, never the window's), `fit` shrinks items to their compact
 // form and then hides them, lowest priority first. Widths come from a
@@ -28,7 +29,6 @@ import {
   Button,
   cn,
   Item,
-  ItemActions,
   ItemContent,
   ItemDescription,
   ItemMedia,
@@ -403,6 +403,15 @@ function SessionsItem(props: { item: LayoutItem; ticketId: string; compact: bool
   const status = SIGNAL_TONE[signal];
   const colour = tone === "auto" ? status : TONE_TEXT[tone];
   const words = item.label ? `Sessions: ${label}` : label;
+  // Unread as an icon is the dot alone, as a session's row marks it (T-113): small beside the
+  // title. Its words reach screen readers through the layout's own text; the eye gets them on hover.
+  if (item.element === "icon" && signal === "unread" && !compact) {
+    return (
+      <span title={words} className="flex size-3.5 shrink-0 items-center justify-center">
+        <span className={cn("size-2 rounded-full bg-current", colour)} />
+      </span>
+    );
+  }
   if (compact || item.element === "dot") {
     // A tone's fill and padding give way: the dot is its text colour.
     return (
@@ -446,7 +455,8 @@ function Title({ item, ticket, grow }: { item: LayoutItem; ticket: Ticket; grow:
         item.weight && WEIGHT[item.weight],
         item.mono && "font-mono",
         TONE_TEXT[item.tone ?? "auto"],
-        grow && "min-w-24 flex-1",
+        // Items fit shrinks leave it about TITLE_MIN; it gives way to items kept whole.
+        grow && "min-w-0 flex-1",
       )}
     >
       {ticket.title}
@@ -641,8 +651,9 @@ export function TicketLayout({
   const empty = (p: ShownItem) => laidOut && measured.get(p.key)?.full === 0;
   const formOf = (p: ShownItem): Form => (empty(p) ? "hidden" : (forms.get(p.key) ?? "full"));
   const visible = (list: ShownItem[]) => list.filter((p) => formOf(p) !== "hidden");
-  const draw = (list: ShownItem[], extra?: string) => (
+  const draw = (list: ShownItem[], extra?: string, trail?: boolean) => (
     <Items
+      trail={trail}
       list={visible(list)}
       formOf={formOf}
       ticket={ticket}
@@ -672,8 +683,7 @@ export function TicketLayout({
     </ItemDescription>
   );
   const lead = visible(frame.lead);
-  const trail = visible(frame.trail);
-  const main = [...visible(frame.before), ...visible(frame.after)];
+  const main = [...visible(frame.before), ...visible(frame.after), ...visible(frame.trail)];
 
   return (
     <Item asChild size="xs" className="border-0">
@@ -700,6 +710,8 @@ export function TicketLayout({
             {draw(frame.before)}
             <Title item={titleItem} ticket={ticket} grow={main.length > 0} />
             {draw(frame.after)}
+            {/* The trail ends the title's first line: no column beside every row (T-113). */}
+            {draw(frame.trail, "ms-auto h-lh shrink-0 self-start", true)}
           </ItemTitle>
           {frame.below.map(line)}
           {/* Never seen: Item's lead column sits 2px lower, level with the title, beside a description. */}
@@ -707,7 +719,6 @@ export function TicketLayout({
           {/* Other features' marks (an unsent edit, a pull request); each draws nothing when it has none. */}
           <CardMarks ticketId={ticket.id} />
         </ItemContent>
-        {trail.length > 0 && <ItemActions className="pt-0.5">{draw(frame.trail)}</ItemActions>}
         {/* The whole ticket for screen readers: the items above are drawn for the eye. */}
         {words.length > 0 && <span className="sr-only">{`, ${words.join(", ")}`}</span>}
         {/* Every item in both forms, unseen, to measure. */}
@@ -753,10 +764,16 @@ function Items(props: {
   ticket: Ticket;
   structure: Structure;
   className?: string;
+  /** The title's row's right items, at the end of its line (`data-trail`). */
+  trail?: boolean;
 }) {
   if (props.list.length === 0) return null;
   return (
-    <span aria-hidden className={cn("flex min-w-0 items-center gap-2", props.className)}>
+    <span
+      aria-hidden
+      data-trail={props.trail ? "" : undefined}
+      className={cn("flex min-w-0 items-center gap-2", props.className)}
+    >
       {props.list.map((p) => (
         <Part
           key={p.key}

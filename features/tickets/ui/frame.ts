@@ -1,9 +1,10 @@
 // Where a ticket layout's shown rows go (T-19, docs/specs/ticket-layouts.md 3,
-// pure): the title's row sets three columns as Item's places do. The lead is
+// pure): the title's row sets three places as Item's do. The lead is
 // that row's left items before the title (all of them when the title isn't on
 // the left), the trail its right items after the title (all of them when it
-// isn't on the right), and the main column holds the title with the row's
-// other items; every other row sits in the main column, above or below.
+// isn't on the right), drawn at the end of the title's line (T-113), and the
+// main column holds the title with the row's other items; every other row
+// sits in the main column, above or below.
 
 import type { ShownItem, ShownRow } from "@dev-hub/core/client";
 import { TITLE } from "../layouts.ts";

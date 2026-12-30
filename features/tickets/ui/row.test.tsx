@@ -95,7 +95,7 @@ function setUp(t: Ticket) {
 
 const row = () => screen.getByTestId("row");
 const meta = () => row().querySelector<HTMLElement>("[data-slot=item-description]")!;
-const besideEnd = () => row().querySelector<HTMLElement>("[data-slot=item-actions]");
+const besideEnd = () => row().querySelector<HTMLElement>("[data-trail]");
 
 // Layout, as happy-dom has none: a measured part is 7px a character, its
 // compact form at most 42px (a dot 8px), and the row and its meta line are as

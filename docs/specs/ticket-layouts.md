@@ -86,13 +86,15 @@ when there is none).
 `TicketLayout` (`features/tickets/ui/layout.tsx`) draws both, with `Part` for
 each item's content and `fit` for narrow widths.
 
-- **Frame.** The title's row sets three columns, as Item's places do: the
+- **Frame.** The title's row sets three places, as Item's do: the
   lead (that row's left items before the title; all of them when the title
   isn't on the left), the main column (the title and the row's other items),
   and the trail (that row's right items after the title; all of them when the
-  title isn't on the right). Every other row sits in the main column, under
-  or above the title, as the old meta line did. The lead column
-  is there only while it holds something.
+  title isn't on the right). The trail ends the title's first line rather
+  than standing as a column beside every row (T-113), so the rows above and
+  below keep the whole width for their own right items. Every other row sits
+  in the main column, under or above the title, as the old meta line did. The
+  lead column is there only while it holds something.
 - **The card's box (T-73).** A solid `bg-card` in a border with a small shadow,
   on a column of the page's `bg-background` in a border: a dark theme derives
   `card` and `sidebar` alike, so cards never sit on `bg-sidebar`. Its padding
@@ -106,6 +108,9 @@ each item's content and `fit` for narrow widths.
   core's status tokens (the text's colour for text and icon; the dot's for
   chip and dot, a chip's words keeping the row's colour; text on the soft
   fill, or an outline, for a badge). Never a free colour.
+- **Unread (T-113).** Sessions as `icon` draw an unread ticket by the dot
+  alone, as a session's row marks it, named "Unread" (or "2 unread") on
+  hover and in the row's text for screen readers; `text`, `chip` and `badge` keep the words.
 - **Links (T-23).** A link field with an http(s) value opens it in a new tab
   as `link` (its name and ↗), `badge`, or `icon`: the external-link icon
   alone, named by the field for screen readers and the URL on hover (`label`

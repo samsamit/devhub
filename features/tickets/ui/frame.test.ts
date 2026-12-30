@@ -1,5 +1,5 @@
 // Where a layout's shown rows go (T-19): the title's row sets the lead, main
-// and trail columns; every other row sits in the main column.
+// and trail (the end of the title's line, T-113); every other row sits in the main column.
 
 import type { ShownItem, ShownRow } from "@dev-hub/core/client";
 import { describe, expect, it } from "vite-plus/test";

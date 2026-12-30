@@ -222,7 +222,7 @@ describe("a card following the card document", () => {
     expect(within(screen.getByTestId("b")).queryByText("ok")).toBeNull();
     const b = screen.getByTestId("b");
     expect(b.querySelector("[data-slot=item-description]")!.textContent).toBe("Todo");
-    expect(b.querySelector("[data-slot=item-actions]")).toBeNull();
+    expect(b.querySelector("[data-trail]")).toBeNull();
   });
 
   it("shows a web link by its field's name, opened by a click without opening the ticket", () => {
@@ -262,7 +262,7 @@ describe("a card following the card document", () => {
     const t = ticketsStore.getState().items.get("a")!;
     render(<TicketCard ticket={t} data-testid="a" />);
     const card = screen.getByTestId("a");
-    const end = card.querySelector<HTMLElement>("[data-slot=item-actions]")!;
+    const end = card.querySelector<HTMLElement>("[data-trail]")!;
     expect(within(end).getByText("blocked")).toBeTruthy();
     const meta = card.querySelector<HTMLElement>("[data-slot=item-description]")!;
     expect(within(meta).queryByText("blocked")).toBeNull();

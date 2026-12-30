@@ -17,10 +17,11 @@ import {
   customisationStore,
   observable,
   useCustomisation,
+  type Facts,
   type ItemState,
   type ToneChoice,
 } from "@dev-hub/core/client";
-import { useMemo, useRef, useSyncExternalStore } from "react";
+import { useDeferredValue, useMemo, useRef, useSyncExternalStore } from "react";
 import { DEFAULT_BOARD, type BoardDoc } from "../board.ts";
 import { isGroup, type BoardNode, type BoardTreeDoc } from "../board-tree.ts";
 import {
@@ -33,6 +34,7 @@ import type { Ticket } from "../contract.ts";
 import type { Structure } from "../structure.ts";
 import type { Summary } from "./apply.ts";
 import { summariesStore, ticketsStore } from "./data.ts";
+import { keepOf, livePicks, type Filters } from "./filters.ts";
 import { SUMMARY_SUBJECTS, sidebarFacts } from "./views.ts";
 
 const FEATURE = "tickets";
@@ -81,7 +83,11 @@ const noSummaries: ItemState<Summary> = { items: new Map(), ids: [] };
 const nothing = () => () => {};
 const none = () => noSummaries;
 
-/** A project's tickets as `doc` lays them out, lists keeping their arrays while unchanged. */
+/**
+ * A project's tickets as `doc` lays them out, lists keeping their arrays while
+ * unchanged; with `keep` (the person's filters, T-109), only the tickets it
+ * keeps, each ticket's facts worked out once for both.
+ */
 export function layoutOf(
   projectId: string,
   doc: BoardTreeDoc,
@@ -89,16 +95,27 @@ export function layoutOf(
   tickets: ItemState<Ticket>,
   summaries: ItemState<Summary>,
   prev?: TreeLayout,
+  keep?: ((t: Ticket, facts: Facts) => boolean) | null,
 ): TreeLayout {
+  const memo = new Map<Ticket, Facts>();
+  const facts = (t: Ticket) => {
+    let f = memo.get(t);
+    if (!f) memo.set(t, (f = sidebarFacts(t, structure, summaries.items.get(t.id))));
+    return f;
+  };
   const mine: Ticket[] = [];
-  for (const t of tickets.items.values()) if (t.projectId === projectId) mine.push(t);
-  const next = placeTree({
-    doc,
-    structure,
-    tickets: mine,
-    facts: (t) => sidebarFacts(t, structure, summaries.items.get(t.id)),
-  });
+  for (const t of tickets.items.values()) {
+    if (t.projectId === projectId && (!keep || keep(t, facts(t)))) mine.push(t);
+  }
+  const next = placeTree({ doc, structure, tickets: mine, facts });
   return stableTree(prev, next);
+}
+
+/** How many of a project's tickets there are, for "n of m" while filtering. */
+export function countOf(projectId: string, tickets: ItemState<Ticket>): number {
+  let n = 0;
+  for (const t of tickets.items.values()) if (t.projectId === projectId) n += 1;
+  return n;
 }
 
 /** The sessions' summaries, followed only while `listen`: no redraw per session change otherwise. */
@@ -109,17 +126,41 @@ export function useSummariesIf(listen: boolean): ItemState<Summary> {
   );
 }
 
-/** The live layout of a project's board. */
-export function useBoardLayout(projectId: string, doc: BoardTreeDoc, structure: Structure) {
+/**
+ * The live layout of a project's board, narrowed by the person's filters. The
+ * words are deferred: typing stays quick on a large project while the board
+ * catches up.
+ */
+export function useBoardLayout(
+  projectId: string,
+  doc: BoardTreeDoc,
+  structure: Structure,
+  filters: Filters,
+) {
   const tickets = useSyncExternalStore(ticketsStore.subscribe, ticketsStore.getState);
-  const summaries = useSummariesIf(readsSessions(doc));
+  const deferred = useDeferredValue(filters);
+  const keep = useMemo(() => keepOf(deferred, structure), [deferred, structure]);
+  const picksSessions = useMemo(
+    () => livePicks(deferred, structure).some(([f]) => f.on === "sessions"),
+    [deferred, structure],
+  );
+  const summaries = useSummariesIf(readsSessions(doc) || picksSessions);
   const prev = useRef<TreeLayout | undefined>(undefined);
   const layout = useMemo(
-    () => layoutOf(projectId, doc, structure, tickets, summaries, prev.current),
-    [projectId, doc, structure, tickets, summaries],
+    () => layoutOf(projectId, doc, structure, tickets, summaries, prev.current, keep),
+    [projectId, doc, structure, tickets, summaries, keep],
   );
   prev.current = layout;
-  return layout;
+  const total = useMemo(() => (keep ? countOf(projectId, tickets) : 0), [keep, projectId, tickets]);
+  const shown = useMemo(() => (keep ? countShown(layout) : null), [keep, layout]);
+  return { layout, total, shown, keep };
+}
+
+/** How many tickets a layout's lists show, each once (copy lists repeat some). */
+export function countShown(layout: Pick<TreeLayout, "lists">): number {
+  const ids = new Set<string>();
+  for (const list of Object.values(layout.lists)) for (const id of list) ids.add(id);
+  return ids.size;
 }
 
 // ---- The tree's shape -----------------------------------------------------------------

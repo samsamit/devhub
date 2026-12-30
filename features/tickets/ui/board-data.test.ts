@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { BoardTreeDoc } from "../board-tree.ts";
 import { DEFAULT_BOARD_TREE } from "../board-tree.ts";
-import { kidsOf, readsSessions, setOpen, shownAt } from "./board-data.ts";
+import { countShown, kidsOf, readsSessions, setOpen, shownAt } from "./board-data.ts";
 import { placeTree } from "./board-tree-layout.ts";
 import { structureFrom } from "../structure.ts";
 import { sidebarFacts } from "./views.ts";
@@ -135,5 +135,11 @@ describe("setOpen", () => {
     ]);
     setOpen("pp", ["A"], true, ["A", "Old"]);
     expect(JSON.parse(localStorage.getItem("dev-hub.tickets.board.v2")!).pp).toEqual(["!Old", "A"]);
+  });
+});
+
+describe("countShown (T-109)", () => {
+  it("counts a ticket its copies show in several lists once", () => {
+    expect(countShown({ lists: { a: ["t1", "t2"], b: ["t1"], c: [] } })).toBe(2);
   });
 });

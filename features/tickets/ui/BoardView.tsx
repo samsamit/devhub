@@ -115,7 +115,11 @@ import {
   type Project,
 } from "./data.ts";
 import { boardView, openDialog, ticketView } from "./dialogs.tsx";
-import { structureNow, useRowDoc, useStructure } from "./views.ts";
+import { FilterBar } from "./filter-bar.tsx";
+import { NO_FILTERS, filtersOf, keepOf, setFilters, useFilters } from "./filters.ts";
+import { sidebarFacts, structureNow, useRowDoc, useStructure } from "./views.ts";
+
+const clearFilters = (projectId: string) => setFilters(projectId, NO_FILTERS);
 
 // ---- Moves: focus and what a screen reader hears ------------------------------------
 
@@ -201,9 +205,15 @@ export function BoardView({ params }: { params: Record<string, string>; pane: Pa
 
 const DRAG = { activationConstraint: { distance: 6 } };
 
-/** Where a ticket shows on this board: its list and the containers around it; false when no list takes it. */
-function whereNow(projectId: string, ticket: Ticket): Shown | false {
+/**
+ * Where a ticket shows on this board: its list and the containers around it;
+ * false when no list takes it, "filtered" when the person's filters hide it.
+ */
+function whereNow(projectId: string, ticket: Ticket): Shown | false | "filtered" {
   const structure = structureNow(projectId);
+  const keep = keepOf(filtersOf(projectId), structure);
+  const summary = summariesStore.getState().items.get(ticket.id);
+  if (keep && !keep(ticket, sidebarFacts(ticket, structure, summary))) return "filtered";
   const tree = boardDocNow(projectId);
   const tickets = { items: new Map([[ticket.id, ticket]]), ids: [ticket.id] };
   return shownAt(
@@ -221,7 +231,10 @@ function movedTo(projectId: string, ticket: Ticket, state: string): Ticket {
 function Board({ project }: { project: Project }) {
   const structure = useStructure(project.id);
   const doc = useBoardDoc(project.id);
-  const layout = useBoardLayout(project.id, doc, structure);
+  const filters = useFilters(project.id);
+  const { layout, total, shown } = useBoardLayout(project.id, doc, structure, filters);
+  // A move the filters hide, said where it shows, not only to a screen reader.
+  const [hidden, setHidden] = useState("");
   const rowDoc = useRowDoc(project.id);
   const kidsRef = useRef<Kids | undefined>(undefined);
   const kids = useMemo(() => kidsOf(layout.containers, kidsRef.current), [layout.containers]);
@@ -237,6 +250,7 @@ function Board({ project }: { project: Project }) {
   const run = useCallback<Run>(
     (action) => {
       setError(undefined);
+      setHidden("");
       const key = droppedOn.current;
       droppedOn.current = null;
       action.then(
@@ -244,8 +258,11 @@ function Board({ project }: { project: Project }) {
           const t = (out as { ticket?: Ticket } | undefined)?.ticket;
           if (!t) return;
           const target = nameLabel(t.state);
-          const words = showsWords(whereNow(project.id, t), { key, label: target });
-          setMoved(`${t.key} moved to ${target}${words ? `; ${words}` : ""}.`);
+          const where = whereNow(project.id, t);
+          const words = showsWords(where, { key, label: target });
+          const line = `${t.key} moved to ${target}${words ? `; ${words}` : ""}.`;
+          setMoved(line);
+          if (where === "filtered") setHidden(line);
         },
         (e: unknown) => setError(errorText(e)),
       );
@@ -348,12 +365,26 @@ function Board({ project }: { project: Project }) {
           </Button>
           <ActionsMenu label="Board actions" actions={boardActions} />
         </div>
+        <FilterBar
+          projectId={project.id}
+          structure={structure}
+          filters={filters}
+          count={shown === null ? null : { shown, total }}
+        />
+        {hidden && shown !== null && (
+          <p className="flex items-center gap-2 border-b px-4 py-2 text-sm text-muted-foreground">
+            <span className="min-w-0 flex-1">{hidden}</span>
+            <Button variant="outline" size="xs" onClick={() => clearFilters(project.id)}>
+              Clear filters
+            </Button>
+          </p>
+        )}
         {error && (
           <p role="alert" className="border-b px-4 py-2 text-sm text-status-danger">
             {error}
           </p>
         )}
-        <p aria-live="polite" className="sr-only">
+        <p aria-live="polite" className="sr-only" data-moves>
           {moved}
         </p>
         <DndContext
@@ -368,7 +399,9 @@ function Board({ project }: { project: Project }) {
             setOver(null);
           }}
         >
-          {layout.containers.length === 0 ? (
+          {shown === 0 ? (
+            <NoneMatch projectId={project.id} />
+          ) : layout.containers.length === 0 ? (
             <NothingToShow project={project} />
           ) : doc.direction === "row" ? (
             <SideBySide tree={tree} />
@@ -422,6 +455,25 @@ const openBoardSettings = (project: Project) =>
     feature: "tickets",
     name: "board",
   });
+
+/** The filters keep none of the project's tickets. */
+function NoneMatch({ projectId }: { projectId: string }) {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>No tickets match</EmptyTitle>
+        <EmptyDescription>
+          No ticket of this project matches the search and filters.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" size="sm" onClick={() => clearFilters(projectId)}>
+          Clear filters
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
 
 /** A board that draws nothing: no containers, or every one hidden while empty. */
 function NothingToShow({ project }: { project: Project }) {

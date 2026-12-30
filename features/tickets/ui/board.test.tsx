@@ -123,6 +123,7 @@ vi.mock("./views.ts", async (importOriginal) => {
 const { BoardView } = await import("./BoardView.tsx");
 const { loadState, sessionsStore, ticketsStore } = await import("./data.ts");
 const { forgetFolds } = await import("./board-data.ts");
+const { forgetFilters } = await import("./filters.ts");
 const { customisationStore } = await import("@dev-hub/core/client");
 
 /** Puts a structure in force for p1 (null: the default), for the views and for menus built on open. */
@@ -218,6 +219,7 @@ beforeEach(() => {
   setBoard(null);
   localStorage.clear();
   forgetFolds();
+  forgetFilters();
 });
 
 afterEach(() => {
@@ -315,9 +317,7 @@ describe("the board", () => {
       { projectId: "p1", ticketId: "a", state: "in_progress" },
     ]);
     await waitFor(() =>
-      expect(document.querySelector("[aria-live=polite]")?.textContent).toBe(
-        "T-1 moved to In progress.",
-      ),
+      expect(document.querySelector("[data-moves]")?.textContent).toBe("T-1 moved to In progress."),
     );
   });
 
@@ -362,7 +362,7 @@ describe("the board", () => {
       within(column("Doing")).getByRole("button", { name: /^T-1\b/ }),
     );
     await waitFor(() =>
-      expect(document.querySelector("[aria-live=polite]")?.textContent).toBe("T-1 moved to Doing."),
+      expect(document.querySelector("[data-moves]")?.textContent).toBe("T-1 moved to Doing."),
     );
   });
 
@@ -538,6 +538,95 @@ describe("the board", () => {
   });
 });
 
+describe("filters (T-109)", () => {
+  /** Picks a value from a subject's menu in the Filter menu. */
+  async function pick(subject: string, value: string) {
+    const button = screen.getByRole("button", { name: "Filter" });
+    fireEvent.pointerDown(button, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    const sub = await screen.findByRole("menuitem", { name: subject });
+    fireEvent.keyDown(sub, { key: "ArrowRight" });
+    fireEvent.click(await screen.findByRole("menuitemcheckbox", { name: value }));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  }
+  const shown = () =>
+    screen
+      .queryAllByRole("button", { name: /^T-\d/ })
+      .map((b) => b.querySelector("[data-slot=item-media]")!.textContent);
+
+  it("narrows the board by words and picks, as chips that remove, kept across a reload", async () => {
+    setStructure({
+      states: [
+        { name: "todo", category: "open" },
+        { name: "doing", category: "open" },
+        { name: "done", category: "done" },
+      ],
+      fields: [{ name: "priority", label: "Priority", type: "choice", options: "high, low" }],
+    });
+    hub.tickets = [
+      ticket("a", 1, "todo", { fields: { priority: "high" } }),
+      ticket("b", 2, "todo"),
+      ticket("c", 3, "doing", { fields: { priority: "high" } }),
+    ];
+    render(<BoardView params={{ projectId: "p1" }} pane="center" />);
+    await screen.findByRole("region", { name: "Todo" });
+    expect(screen.queryByRole("button", { name: "Clear all" })).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Search tickets" }), {
+      target: { value: "ticket" },
+    });
+    await pick("Priority", "high");
+    await waitFor(() => expect(shown()).toEqual(["T-1", "T-3"]));
+    expect(screen.getByText("2 of 3 tickets")).toBeTruthy();
+    await pick("State", "Doing");
+    await waitFor(() => expect(shown()).toEqual(["T-3"]));
+
+    // A reload keeps them (read again from storage): words, chips and what they narrow.
+    cleanup();
+    forgetFilters({ reread: true });
+    render(<BoardView params={{ projectId: "p1" }} pane="center" />);
+    await screen.findByRole("region", { name: "Doing" });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search tickets" }).value).toBe(
+      "ticket",
+    );
+    expect(shown()).toEqual(["T-3"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter State: Doing" }));
+    await waitFor(() => expect(shown()).toHaveLength(2));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(shown()).toHaveLength(3));
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search tickets" }).value).toBe(
+      "",
+    );
+  });
+  it("says when nothing matches, and when a move goes where the filters hide it", async () => {
+    render(<BoardView params={{ projectId: "p1" }} pane="center" />);
+    await screen.findByRole("region", { name: "Todo" });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search tickets" }), {
+      target: { value: "nothing like this" },
+    });
+    expect(await screen.findByText("No tickets match")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await screen.findByRole("region", { name: "Todo" });
+
+    await pick("State", "Todo");
+    await moveTo("Doing");
+    expect(
+      await screen.findByText("T-1 moved to Doing; your filters hide it.", { selector: "span" }),
+    ).toBeTruthy();
+  });
+
+  it("filters on what a ticket's sessions are doing", async () => {
+    render(<BoardView params={{ projectId: "p1" }} pane="center" />);
+    await screen.findByRole("region", { name: "Todo" });
+    emit({
+      type: "sessions.upserted",
+      session: { id: "s1", projectId: "p1", parentId: null, title: "Work", status: "running" },
+    } as HubEvent);
+    await pick("Sessions", "Running");
+    await waitFor(() => expect(shown()).toEqual(["T-1"]));
+  });
+});
+
 // T-66: boards written as trees.
 describe("a board of containers", () => {
   const list = (name: string, when: unknown[], extra: object = {}) => ({
@@ -581,7 +670,7 @@ describe("a board of containers", () => {
   };
   /** An element that scrolls down: none sits inside another (T-36). */
   const scrollers = () => [...document.querySelectorAll(".overflow-y-auto, .overflow-auto")];
-  const live = () => document.querySelector("[aria-live=polite]")?.textContent;
+  const live = () => document.querySelector("[data-moves]")?.textContent;
 
   describe("headers", () => {
     const nested = () =>

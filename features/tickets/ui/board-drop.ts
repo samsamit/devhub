@@ -51,9 +51,10 @@ export const deepestUnderPointer: CollisionDetection = (args) => {
  * dropped on; without one, when the container names read as the state's label).
  */
 export function showsWords(
-  shows: Shown | false,
+  shows: Shown | false | "filtered",
   target: { key?: string | null; label: string },
 ): string | null {
+  if (shows === "filtered") return "your filters hide it";
   if (shows === false) return "it's off the board";
   if (shows.under === null) return null;
   if (target.key != null) return shows.key === target.key ? null : `it shows under ${shows.under}`;
@@ -67,7 +68,7 @@ export function showsWords(
  */
 export function dropOutcome(
   over: { state: string | null; key?: string; label?: string; refuse?: string | null },
-  shows: () => Shown | false,
+  shows: () => Shown | false | "filtered",
   stateLabel: (state: string) => string,
 ): { refused: boolean; text: string } {
   if (!over.state) return { refused: true, text: over.refuse ?? "This list takes no drop." };

@@ -1,6 +1,7 @@
 // The message box under a transcript, as in Claude Code: Enter sends,
 // Shift+Enter adds a line, / opens the project's commands and skills (past
-// the message's start, its skills alone), @ its files, and images can be
+// the message's start, its skills alone), @ its files, and images (and, where
+// the chat takes them, any other file, sent to Claude as a copy's path) can be
 // pasted, dropped or picked. While Claude works a status row offers Interrupt
 // (also Esc) and Stop, and messages can still be sent: Claude reads them once
 // its running tool calls finish.
@@ -18,6 +19,7 @@ import {
   type PickItem,
 } from "@dev-hub/core/client";
 import {
+  AttachmentChip,
   Button,
   Command,
   ContextBudgetAsk,
@@ -44,7 +46,10 @@ import {
 } from "@dev-hub/core/ui";
 import {
   ArrowUpIcon,
+  FileIcon,
+  FileTextIcon,
   ImagePlusIcon,
+  PaperclipIcon,
   SquareDashedMousePointerIcon,
   InfoIcon,
   PowerIcon,
@@ -69,8 +74,9 @@ import {
   activeTrigger,
   applyCompletion,
   base64Of,
-  checkImages,
   completionText,
+  fileSizeText,
+  sortAttachments,
   filterCommands,
   type CommandOption,
   type FileOption,
@@ -81,12 +87,24 @@ import { caretPoint } from "./caret.ts";
 /** An image as it goes out with a message. */
 export type ComposerImage = { name: string; mediaType: string; data: string };
 
+/** Any other file as it goes out: its name and bytes; dev-hub keeps a copy and Claude gets its path. */
+export type ComposerFile = { name: string; data: string };
+
 type Draft = ComposerImage & { key: string; dataUrl: string };
 const noDrafts: Draft[] = [];
+type FileDraft = ComposerFile & { key: string; size: number; type: string };
+const noFiles: FileDraft[] = [];
+/** Types a chip shows a text icon for. */
+const TEXTUAL = /^(text\/|application\/(json|xml|yaml|x-yaml|toml|javascript|typescript|x-sh))/;
 
 export type ComposerProps = {
-  /** A rejected promise puts the text and images back. */
-  onSend: (text: string, images: ComposerImage[]) => Promise<unknown> | void;
+  /** A rejected promise puts the text, images and files back. */
+  /** `files` comes only where the chat takes them (`files`). */
+  onSend: (
+    text: string,
+    images: ComposerImage[],
+    files?: ComposerFile[],
+  ) => Promise<unknown> | void;
   /** True while a send is in flight: input and Send are disabled. */
   sending?: boolean;
   /** True while Claude works on a turn: shows the status row. */
@@ -115,6 +133,8 @@ export type ComposerProps = {
   searchFiles?: (query: string) => Promise<FileOption[]>;
   /** Whether images can go along (default true). */
   images?: boolean;
+  /** Whether any other file can go along, as a copy whose path Claude gets (default false). */
+  files?: boolean;
   /** Shift+Tab in the message box, e.g. cycling the permission mode as in Claude Code. */
   onShiftTab?: () => void;
   /** Controls in the bottom bar, e.g. the model and effort picker. */
@@ -166,6 +186,7 @@ export function Composer({
   runCommand,
   searchFiles,
   images: imagesAllowed = true,
+  files: filesAllowed = false,
   onShiftTab,
   toolbar,
   beforeSend,
@@ -183,6 +204,8 @@ export function Composer({
   const [text, setText] = useKeptState(keep, "text", "");
   const [caret, setCaret] = useState(text.length);
   const [drafts, setDrafts] = useKeptState<Draft[]>(keep, "images", noDrafts);
+  const [fileDrafts, setFileDrafts] = useKeptState<FileDraft[]>(keep, "files", noFiles);
+  const attachable = imagesAllowed || filesAllowed;
   const [problems, setProblems] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
@@ -207,7 +230,10 @@ export function Composer({
   const canSend =
     !blocked &&
     !taking &&
-    (text.trim() !== "" || drafts.length > 0 || draft.chips.some((c) => !c.pinned));
+    (text.trim() !== "" ||
+      drafts.length > 0 ||
+      fileDrafts.length > 0 ||
+      draft.chips.some((c) => !c.pinned));
 
   const trigger = useMemo(() => activeTrigger(text, caret), [text, caret]);
   const menuKind =
@@ -335,30 +361,57 @@ export function Composer({
     box.current?.focus();
   };
 
-  const addFiles = async (files: File[]) => {
-    if (!imagesAllowed || files.length === 0) return;
-    const { accepted, problems: found } = checkImages(drafts.length, files);
-    setProblems(found);
-    const read = await Promise.all(
-      accepted.map(async (file) => {
-        try {
-          const dataUrl = await readDataUrl(file);
-          const ext = file.type.split("/")[1] ?? "png";
-          return {
-            key: `draft-${++draftKeys}`,
-            name: file.name || `pasted-${draftKeys}.${ext}`,
-            mediaType: file.type,
-            data: base64Of(dataUrl),
-            dataUrl,
-          } satisfies Draft;
-        } catch {
-          setProblems((had) => [...had, `Couldn't read ${file.name || "the image"}.`]);
-          return null;
-        }
-      }),
+  const addFiles = async (list: File[]) => {
+    if (!attachable || list.length === 0) return;
+    const sorted = sortAttachments(
+      {
+        images: drafts.length,
+        files: fileDrafts.length,
+        fileBytes: fileDrafts.reduce((sum, f) => sum + f.size, 0),
+      },
+      list,
+      { images: imagesAllowed, files: filesAllowed },
     );
-    const ok = read.filter((d): d is Draft => d !== null);
-    if (ok.length > 0) setDrafts((had) => [...had, ...ok]);
+    setProblems(sorted.problems);
+    const read = async <T,>(file: File, make: (dataUrl: string) => T): Promise<T | null> => {
+      try {
+        return make(await readDataUrl(file));
+      } catch {
+        setProblems((had) => [...had, `Couldn't read ${file.name || "that file"}.`]);
+        return null;
+      }
+    };
+    const [images, others] = await Promise.all([
+      Promise.all(
+        sorted.images.map((file) =>
+          read(file, (dataUrl): Draft => {
+            const ext = file.type.split("/")[1] ?? "png";
+            return {
+              key: `draft-${++draftKeys}`,
+              name: file.name || `pasted-${draftKeys}.${ext}`,
+              mediaType: file.type,
+              data: base64Of(dataUrl),
+              dataUrl,
+            };
+          }),
+        ),
+      ),
+      Promise.all(
+        sorted.files.map((file) =>
+          read(file, (dataUrl): FileDraft => ({
+            key: `draft-${++draftKeys}`,
+            name: file.name || `pasted-${draftKeys}`,
+            size: file.size,
+            type: file.type,
+            data: base64Of(dataUrl),
+          })),
+        ),
+      ),
+    ]);
+    const okImages = images.filter((d): d is Draft => d !== null);
+    const okFiles = others.filter((d): d is FileDraft => d !== null);
+    if (okImages.length > 0) setDrafts((had) => [...had, ...okImages]);
+    if (okFiles.length > 0) setFileDrafts((had) => [...had, ...okFiles]);
   };
 
   /** Text an item picked in the context picker carries (a file's @path), at the caret. */
@@ -400,23 +453,29 @@ export function Composer({
     pick.stop();
     const sent = text.trim();
     const sentDrafts = drafts;
+    const sentFiles = fileDrafts;
     setText("");
     setCaret(0);
     setDrafts([]);
+    setFileDrafts([]);
     setProblems([]);
     setDismissedAt(null);
     // The caller shows the error; text, images and context come back so nothing is lost.
     const restore = () => {
       setText((now) => (now.trim() ? `${sent}\n\n${now}` : sent));
       setDrafts((now) => [...sentDrafts, ...now]);
+      setFileDrafts((now) => [...sentFiles, ...now]);
     };
     const out = sentDrafts.map(({ name, mediaType, data }) => ({ name, mediaType, data }));
+    const outFiles = sentFiles.map(({ name, data }) => ({ name, data }));
     const go = (message: string, putBack: () => void) => {
       try {
-        Promise.resolve(onSend(message, out)).catch(() => {
-          restore();
-          putBack();
-        });
+        Promise.resolve(filesAllowed ? onSend(message, out, outFiles) : onSend(message, out)).catch(
+          () => {
+            restore();
+            putBack();
+          },
+        );
       } catch {
         restore();
         putBack();
@@ -484,21 +543,23 @@ export function Composer({
   };
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = [...event.clipboardData.files].filter((f) => f.type.startsWith("image/"));
-    if (!imagesAllowed || files.length === 0) return;
+    const files = [...event.clipboardData.files].filter(
+      (f) => filesAllowed || f.type.startsWith("image/"),
+    );
+    if (!attachable || files.length === 0) return;
     event.preventDefault();
     void addFiles(files);
   };
 
   const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-    if (!imagesAllowed || blocked || !hasFiles(event)) return;
+    if (!attachable || blocked || !hasFiles(event)) return;
     event.preventDefault();
     setDragging(true);
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     setDragging(false);
-    if (!imagesAllowed || blocked || !hasFiles(event)) return;
+    if (!attachable || blocked || !hasFiles(event)) return;
     event.preventDefault();
     void addFiles([...event.dataTransfer.files]);
   };
@@ -508,7 +569,11 @@ export function Composer({
     "Shift+Enter adds a new line",
     ...(loadCommands ? ["/ for commands and skills"] : []),
     ...(contextOn ? ["@ attaches context or a file"] : searchFiles ? ["@ for files"] : []),
-    ...(imagesAllowed ? ["Paste or drop images"] : []),
+    ...(filesAllowed
+      ? ["Paste or drop files: images go inline, other files as a copy Claude reads by path"]
+      : imagesAllowed
+        ? ["Paste or drop images"]
+        : []),
     ...(onShiftTab ? ["Shift+Tab changes the permission mode"] : []),
     ...(working && onInterrupt ? ["Esc interrupts Claude"] : []),
   ];
@@ -563,7 +628,7 @@ export function Composer({
             />
           </PopoverAnchor>
           <InputGroup>
-            {drafts.length > 0 || draft.chips.length > 0 ? (
+            {drafts.length > 0 || fileDrafts.length > 0 || draft.chips.length > 0 ? (
               <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2">
                 <ContextChips draft={draft} window={contextWindow} disabled={blocked} />
                 {drafts.map((d) => (
@@ -579,11 +644,30 @@ export function Composer({
                       size="icon-xs"
                       aria-label={`Remove ${d.name}`}
                       className="absolute -top-2 -right-2 rounded-full border border-border"
-                      onClick={() => setDrafts((had) => had.filter((x) => x.key !== d.key))}
+                      disabled={blocked}
+                      onClick={() => {
+                        setDrafts((had) => had.filter((x) => x.key !== d.key));
+                        box.current?.focus();
+                      }}
                     >
                       <XIcon />
                     </InputGroupButton>
                   </div>
+                ))}
+                {fileDrafts.map((f) => (
+                  <AttachmentChip
+                    key={f.key}
+                    icon={TEXTUAL.test(f.type) ? FileTextIcon : FileIcon}
+                    name={f.name}
+                    detail={fileSizeText(f.size)}
+                    tag="copy"
+                    description="dev-hub keeps a copy of this file and sends Claude its path, not the content. Changing the original later changes nothing."
+                    disabled={blocked}
+                    onRemove={() => {
+                      setFileDrafts((had) => had.filter((x) => x.key !== f.key));
+                      box.current?.focus();
+                    }}
+                  />
                 ))}
               </InputGroupAddon>
             ) : null}
@@ -610,12 +694,12 @@ export function Composer({
               className="max-h-60 min-h-16"
             />
             <InputGroupAddon align="block-end" className="flex-wrap gap-1">
-              {imagesAllowed ? (
+              {attachable ? (
                 <>
                   <Input
                     ref={picker}
                     type="file"
-                    accept={IMAGE_TYPES.join(",")}
+                    accept={filesAllowed ? undefined : IMAGE_TYPES.join(",")}
                     multiple
                     className="hidden"
                     tabIndex={-1}
@@ -629,14 +713,18 @@ export function Composer({
                     <TooltipTrigger asChild>
                       <InputGroupButton
                         size="icon-xs"
-                        aria-label="Add images"
+                        aria-label={filesAllowed ? "Attach files" : "Add images"}
                         disabled={blocked}
                         onClick={() => picker.current?.click()}
                       >
-                        <ImagePlusIcon />
+                        {filesAllowed ? <PaperclipIcon /> : <ImagePlusIcon />}
                       </InputGroupButton>
                     </TooltipTrigger>
-                    <TooltipContent>Add images (or paste or drop them)</TooltipContent>
+                    <TooltipContent>
+                      {filesAllowed
+                        ? "Attach images or files (or paste or drop them)"
+                        : "Add images (or paste or drop them)"}
+                    </TooltipContent>
                   </Tooltip>
                 </>
               ) : null}

@@ -26,7 +26,7 @@ import {
   InfoIcon,
   MailIcon,
 } from "lucide-react";
-import { splitContext } from "@dev-hub/core/client";
+import { Mention, splitContext } from "@dev-hub/core/client";
 import { useEffect, useMemo, useState } from "react";
 import type { Attachment, ChatItem } from "../../chat.ts";
 import { ExpandableLine } from "./ExpandableLine.tsx";
@@ -60,6 +60,24 @@ export function UserMessage({
           <Bubble variant="secondary" align="end">
             <BubbleContent className="whitespace-pre-wrap">{text}</BubbleContent>
           </Bubble>
+        ) : null}
+        {item.files?.length ? (
+          // Copies dev-hub keeps; Claude got their paths. A click shows one in the file browser.
+          <div className="flex flex-col items-end gap-1">
+            <div
+              role="group"
+              aria-label="Attached files"
+              className="flex flex-wrap justify-end gap-1.5"
+            >
+              {item.files.map((f) => (
+                <Mention key={f.path} kind="path" target={f.path} label={f.name} />
+              ))}
+            </div>
+            <span className="text-xs text-muted-foreground">
+              {item.files.length === 1 ? "A copy" : "Copies"} sent to Claude as{" "}
+              {item.files.length === 1 ? "a path" : "paths"}
+            </span>
+          </div>
         ) : null}
         <SentContext items={items} block={block} className="items-end justify-end" />
         {queued ? (

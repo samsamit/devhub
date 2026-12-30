@@ -348,6 +348,8 @@ const upserted = (session: SessionSummary) => {
 
 /** An image as sessions.start and sessions.send take it. */
 export type OutgoingImage = { name: string; mediaType: string; data: string };
+/** Any other file, as they take it: its name and bytes (base64); Claude gets a copy's path. */
+export type OutgoingFile = { name: string; data: string };
 
 export type Effort = NonNullable<SessionSummary["effort"]>;
 
@@ -376,14 +378,16 @@ export async function startSession(
     effort?: Effort | null;
     permissionMode?: PermissionMode;
     attachments?: OutgoingImage[];
+    files?: OutgoingFile[];
   } = {},
 ): Promise<SessionSummary> {
-  const { permissionMode, ...rest } = extra;
+  const { permissionMode, files, ...rest } = extra;
   const later = permissionMode && !startsWith(permissionMode) ? permissionMode : undefined;
   const { session } = await callVerb<{ session: SessionSummary }>("sessions.start", {
     projectId,
     prompt,
     ...rest,
+    ...(files?.length ? { files } : {}),
     // A mode to switch to after starts in default, never in the user's start mode (perhaps
     // auto); unpicked, sessions.start applies the start mode itself.
     ...(later ? { permissionMode: "default" } : permissionMode ? { permissionMode } : {}),
@@ -406,11 +410,17 @@ export const setPermissionMode = (id: string, mode: PermissionMode) =>
     upserted(r.session),
   );
 
-export const sendMessage = (id: string, text: string, attachments: OutgoingImage[] = []) =>
+export const sendMessage = (
+  id: string,
+  text: string,
+  attachments: OutgoingImage[] = [],
+  files: OutgoingFile[] = [],
+) =>
   callVerb<{ session: SessionSummary }>("sessions.send", {
     id,
     text,
     ...(attachments.length > 0 ? { attachments } : {}),
+    ...(files.length > 0 ? { files } : {}),
   }).then((r) => upserted(r.session));
 
 export const stopSession = (id: string) =>

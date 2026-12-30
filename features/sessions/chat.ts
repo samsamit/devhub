@@ -61,6 +61,11 @@ export type ImageType = (typeof IMAGE_TYPES)[number];
 export const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 /** Per message: enough for screenshots, few enough to keep a turn small. */
 export const IMAGES_PER_MESSAGE = 10;
+/** Per file the user attaches (any type, sent to Claude as a copy's path, not its content). */
+export const FILE_MAX_BYTES = 10 * 1024 * 1024;
+/** Every file of one message together. */
+export const FILES_MAX_BYTES = 25 * 1024 * 1024;
+export const FILES_PER_MESSAGE = 10;
 
 /** The id prefix of the notice that ends an interrupted turn (in place of its result). */
 export const INTERRUPTED_PREFIX = "interrupted:";
@@ -426,6 +431,14 @@ export const Attachment = z.object({
 });
 export type Attachment = z.infer<typeof Attachment>;
 
+/** A file the user attached: a copy dev-hub keeps, which Claude got as a path. */
+export const SentFile = z.object({
+  name: z.string().describe("The copy's file name (made safe; may differ from the original)."),
+  path: z.string().describe("The copy's absolute path, as Claude got it."),
+  size: z.number().describe("Its size in bytes."),
+});
+export type SentFile = z.infer<typeof SentFile>;
+
 /**
  * A Claude Code session in a project's folder that dev-hub didn't start (the
  * terminal, the desktop app, another tool). Read from Claude Code's own session
@@ -513,6 +526,13 @@ export const ChatItem = z.discriminatedUnion("kind", [
     attachments: z
       .array(Attachment)
       .describe("Images the user pasted or dropped with this message; empty when none."),
+    files: z
+      .array(SentFile)
+      .optional()
+      .describe(
+        "Other files the user attached: copies dev-hub saved, whose paths Claude got with " +
+          "the message (not their content). Absent when none.",
+      ),
   }),
   z.object({
     ...base,

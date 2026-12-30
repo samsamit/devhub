@@ -35,7 +35,7 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ChatItem, SessionSummary } from "../chat.ts";
 import { itemsInOrder, opensBeside } from "./apply.ts";
-import { ChatTranscript, Composer, type ComposerImage } from "./chat/index.ts";
+import { ChatTranscript, Composer, type ComposerFile, type ComposerImage } from "./chat/index.ts";
 import { ProviderNote, SessionProviderLabel } from "./ProviderNote.tsx";
 import { ProviderPicker } from "./ProviderPicker.tsx";
 import { SessionBrief } from "./SessionBrief.tsx";
@@ -349,9 +349,9 @@ export function SessionComposer({
   const [sending, setSending] = useState(false);
   const { projectId } = session;
   // Composer puts the text back when the send fails; the error shows here.
-  const send = (text: string, images: ComposerImage[]) => {
+  const send = (text: string, images: ComposerImage[], files: ComposerFile[] = []) => {
     setSending(true);
-    const sent = sendMessage(session.id, text, images).finally(() => setSending(false));
+    const sent = sendMessage(session.id, text, images, files).finally(() => setSending(false));
     act(() => sent);
     return sent;
   };
@@ -372,6 +372,7 @@ export function SessionComposer({
   return (
     <Composer
       onSend={send}
+      files
       sending={sending}
       working={working}
       status={

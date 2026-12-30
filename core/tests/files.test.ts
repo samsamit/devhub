@@ -8,6 +8,7 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -179,6 +180,81 @@ describe("the file store", () => {
     expect(pages.list("p")).toEqual([kept]);
     expect(store.served(lost.id)).toBeNull();
     expect(readdirSync(join(root, "pages/p"))).toEqual([kept.id]);
+  });
+});
+
+describe("named copies", () => {
+  let root: string;
+  let store: FileStore;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), "copies-"));
+    store = createFileStore({ root, db: openDatabase(":memory:") });
+  });
+
+  it("keeps a readable name, numbered when taken, mode 0600, in the owner's folder", async () => {
+    const copies = store.of("sessions").copies;
+    const first = await copies.put("s1", "notes.md", Buffer.from("one"), { maxBytes: 10 });
+    const second = await copies.put("s1", "../Notes.md", Buffer.from("two"), { maxBytes: 10 });
+    expect(first).toEqual({
+      name: "notes.md",
+      path: join(copies.folder("s1"), "notes.md"),
+      size: 3,
+    });
+    expect(copies.folder("s1")).toBe(join(root, "_copies/sessions/s1"));
+    expect(readFileSync(second.path, "utf8")).toBe("two");
+    expect(statSync(first.path).mode & 0o777).toBe(0o600);
+    await expect(copies.put("s1", "e.txt", Buffer.alloc(0), { maxBytes: 10 })).rejects.toThrow(
+      /empty/,
+    );
+    await expect(copies.put("s1", "big.txt", Buffer.alloc(11), { maxBytes: 10 })).rejects.toThrow(
+      /larger than/,
+    );
+  });
+
+  it("never writes through a link already in the folder", async () => {
+    const copies = store.of("sessions").copies;
+    const outside = join(mkdtempSync(join(tmpdir(), "out-")), "target.txt");
+    writeFileSync(outside, "kept");
+    symlinkSync(outside, join(copies.folder("s1"), "a.txt"));
+    expect((await copies.put("s1", "a.txt", Buffer.from("new"), { maxBytes: 10 })).name).toBe(
+      "a-2.txt",
+    );
+    expect(readFileSync(outside, "utf8")).toBe("kept");
+  });
+
+  it("sweeps copies past their age and the folders left empty", async () => {
+    const copies = store.of("sessions").copies;
+    const old = await copies.put("s1", "old.md", Buffer.from("o"), { maxBytes: 10 });
+    const kept = await copies.put("s2", "new.md", Buffer.from("n"), { maxBytes: 10 });
+    const longAgo = new Date(Date.now() - 31 * 86_400_000);
+    utimesSync(old.path, longAgo, longAgo);
+    // A folder a launch just made stays; an old empty one goes.
+    const young = copies.folder("s3");
+    const stale = copies.folder("s4");
+    utimesSync(stale, longAgo, longAgo);
+    // Never through a link: an old file behind a link in a folder, or behind a linked folder.
+    const outside = mkdtempSync(join(tmpdir(), "out-"));
+    writeFileSync(join(outside, "theirs.md"), "x");
+    utimesSync(join(outside, "theirs.md"), longAgo, longAgo);
+    symlinkSync(join(outside, "theirs.md"), join(copies.folder("s5"), "link.md"));
+    symlinkSync(outside, join(root, "_copies/sessions/s6"));
+    await copies.sweep(30 * 86_400_000);
+    expect(existsSync(old.path)).toBe(false);
+    expect(existsSync(kept.path)).toBe(true);
+    expect(existsSync(young)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+    expect(readFileSync(join(outside, "theirs.md"), "utf8")).toBe("x");
+  });
+
+  it("stays out of the start-up check, and goes with its owner", async () => {
+    const copies = store.of("sessions").copies;
+    const copy = await copies.put("s1", "notes.md", Buffer.from("x"), { maxBytes: 10 });
+    await store.check();
+    expect(existsSync(copy.path)).toBe(true);
+    await copies.remove("s1", "../notes.md");
+    expect(existsSync(copy.path)).toBe(true);
+    await copies.removeOwner("s1");
+    expect(existsSync(join(root, "_copies/sessions/s1"))).toBe(false);
   });
 });
 

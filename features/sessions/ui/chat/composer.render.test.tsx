@@ -242,4 +242,26 @@ describe("Composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove a.png" }));
     expect(screen.queryByRole("img", { name: "a.png" })).toBeNull();
   });
+
+  it("takes a dropped file of any type as a copy beside images, sends both, and keeps them if the send fails", async () => {
+    const { onSend, box, key } = setup({ files: true });
+    onSend.mockRejectedValueOnce(new Error("offline"));
+    const md = new File(["# acme"], "notes.md", { type: "text/markdown" });
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "shot.png", {
+      type: "image/png",
+    });
+    fireEvent.drop(box.parentElement!.parentElement!, {
+      dataTransfer: { files: [md, png], types: ["Files"] },
+    });
+    await screen.findByRole("img", { name: "shot.png" });
+    expect(screen.getByLabelText(/^notes\.md, 6 B, copy\. dev-hub keeps a copy/)).toBeTruthy();
+    key("Enter");
+    expect(onSend).toHaveBeenCalledWith(
+      "",
+      [{ name: "shot.png", mediaType: "image/png", data: "iVBORw==" }],
+      [{ name: "notes.md", data: "IyBhY21l" }],
+    );
+    // A failed send puts the file back.
+    await screen.findByRole("button", { name: "Remove notes.md" });
+  });
 });

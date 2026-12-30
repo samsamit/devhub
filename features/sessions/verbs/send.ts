@@ -1,7 +1,7 @@
 import { defineVerb } from "@dev-hub/core";
 import { z } from "zod";
-import { NewAttachment } from "../attachments.ts";
-import { IMAGES_PER_MESSAGE, SessionSummary } from "../chat.ts";
+import { NewAttachment, NewFile } from "../attachments.ts";
+import { FILES_PER_MESSAGE, IMAGES_PER_MESSAGE, SessionSummary } from "../chat.ts";
 import type { HostOf } from "../host.ts";
 
 /** The label of an agent's message when no calling session is known (CLI, devhub mcp, rooms). */
@@ -37,6 +37,15 @@ export const send = (hostOf: HostOf) =>
           .max(IMAGES_PER_MESSAGE)
           .optional()
           .describe(`Images (PNG, JPEG, GIF, WebP; at most ${IMAGES_PER_MESSAGE}, 5 MB each).`),
+        files: z
+          .array(NewFile)
+          .max(FILES_PER_MESSAGE)
+          .optional()
+          .describe(
+            `Other files, any type (at most ${FILES_PER_MESSAGE}, 10 MB each, 25 MB together): ` +
+              "dev-hub copies each into its own folder for the session and Claude gets the copy's " +
+              "path, not its content. A file in the project needs no copy: write @path.",
+          ),
         from: z
           .string()
           .trim()
@@ -56,19 +65,21 @@ export const send = (hostOf: HostOf) =>
               "a message): steers a session in auto as its own agent.",
           ),
       })
-      .refine((m) => m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0, {
-        message: "write a message or attach an image",
-      }),
+      .refine(
+        (m) =>
+          m.text.trim() !== "" || (m.attachments?.length ?? 0) > 0 || (m.files?.length ?? 0) > 0,
+        { message: "write a message or attach an image or a file" },
+      ),
     output: z.object({
       session: SessionSummary.describe("The session or subagent after the message was sent."),
     }),
-    run: async ({ id, text, attachments, from, steerKey }, ctx) => {
+    run: async ({ id, text, attachments, files, from, steerKey }, ctx) => {
       const host = hostOf(ctx);
       if (ctx.caller !== "agent") {
         // The person's own message: they follow the session from now on (T-68). Not
         // dev-hub's (`from`), nor a room's delivery of a post (`steerKey`).
         if (from === undefined && steerKey === undefined) host.engage(id);
-        const session = await host.send(id, text, attachments, from);
+        const session = await host.send(id, text, attachments, from, files);
         // The person writing to it has seen it; dev-hub's own messages (`from`) haven't.
         if (from === undefined) host.markRead(id);
         return { session: from === undefined ? (host.find(id) ?? session) : session };
@@ -79,6 +90,6 @@ export const send = (hostOf: HostOf) =>
       const title = (ctx.session ? host.find(ctx.session)?.title : undefined)?.trim();
       // A session renamed "dev-hub" doesn't pass for dev-hub itself.
       const label = title && title.toLowerCase() !== "dev-hub" ? title : AN_AGENT;
-      return { session: await host.send(id, text, attachments, label) };
+      return { session: await host.send(id, text, attachments, label, files) };
     },
   });

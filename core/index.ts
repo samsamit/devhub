@@ -42,6 +42,7 @@ export {
   MEDIA_TYPES,
   safeFileName,
   sniffMedia,
+  type CopiedFile,
   type Files,
   type FileStore,
   type MediaType,

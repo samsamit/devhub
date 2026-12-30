@@ -97,6 +97,22 @@ function WideShell() {
     if (!hasRight && !panel.isCollapsed()) panel.collapse();
   }, [hasRight, rightRef]);
 
+  // A file dropped where nothing takes it does nothing: the browser would open it in place of
+  // dev-hub (Firefox shows a dropped text file or PDF in the tab). A drop target handles it first.
+  useEffect(() => {
+    const guard = (event: DragEvent) => {
+      if (event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+      event.preventDefault();
+      if (event.type === "dragover") event.dataTransfer.dropEffect = "none";
+    };
+    window.addEventListener("dragover", guard);
+    window.addEventListener("drop", guard);
+    return () => {
+      window.removeEventListener("dragover", guard);
+      window.removeEventListener("drop", guard);
+    };
+  }, []);
+
   const toggleLeft = () => {
     const panel = leftRef.current;
     if (!panel) return;

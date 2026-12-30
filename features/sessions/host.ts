@@ -64,6 +64,7 @@ import {
   START_MODES,
   type BoundVerb,
   type ChatItem,
+  type SentFile,
   type Effort,
   type StartMode,
   type SubagentProgress,
@@ -105,10 +106,14 @@ import {
   toolsMakeup,
 } from "./hub-tools.ts";
 import {
+  checkFiles,
+  copyFiles,
   createAttachments,
   defaultAttachmentsDir,
+  withFiles,
   type Attachments,
   type NewAttachment,
+  type NewFile,
   type SavedImage,
 } from "./attachments.ts";
 import { createMapper, type Effect, type Mapper } from "./mapping.ts";
@@ -822,6 +827,11 @@ export function optionsMakeup(options: Partial<Options>): Omit<SessionMakeup, "t
   };
 }
 
+/** How long a copy of an attached file is kept (docs/specs/chat-attachments.md). */
+const COPIES_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+/** How often old copies are swept while dev-hub runs. */
+const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
+
 export function createHost(ctx: VerbContext, options: HostOptions) {
   const store = createStore(ctx.db);
   const live = new Map<string, Live>();
@@ -1156,6 +1166,16 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       current = parent;
     }
     return current;
+  }
+
+  /** The store folders of a session's attached files: its own, then its ancestors'. */
+  function fileFolders(session: SessionSummary): string[] {
+    const folders: string[] = [];
+    for (let s: SessionSummary | undefined = session; s;) {
+      folders.push(ctx.files!.copies.folder(s.id));
+      s = s.parentId ? store.getSession(s.parentId) : undefined;
+    }
+    return folders;
   }
 
   /** The top-level session a (sub)session belongs to. */
@@ -1739,6 +1759,9 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           [TOOL_SUMMARIES_ENV]: summaries.toolCalls ? "1" : undefined,
         },
         cwd,
+        // The folders of the files the user attached, its own and its ancestors' (a forked
+        // subagent reads what its parents got), so Claude reads them without asking (T-50).
+        ...(ctx.files ? { additionalDirectories: fileFolders(session) } : {}),
         settingSources: ["user", "project", "local"],
         includePartialMessages: true,
         forwardSubagentText: true,
@@ -1811,8 +1834,11 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     saved: readonly SavedImage[] = [],
     relayFor: string | null = null,
     from?: string,
+    /** Files the user attached, already copied: listed on the item, their paths in the prompt. */
+    files: readonly SentFile[] = [],
   ) {
     const uuid = randomUUID();
+    prompt = withFiles(prompt, files);
     l.interrupted = false;
     l.queued.push(relayFor);
     if (relayFor === null) {
@@ -1829,6 +1855,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         kind: "user",
         text,
         attachments: list,
+        ...(files.length > 0 ? { files: [...files] } : {}),
         ...(from ? { from } : {}),
       });
     }
@@ -2213,6 +2240,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     scheduleResume(): void {
       closing = false;
       later(beginResume, options.resumeDelayMs ?? RESUME_DELAY_MS);
+      sweepCopies();
     },
 
     /** Records that `id` continues `predecessor` (a later lead chat): it steers what that one started. */
@@ -2278,6 +2306,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         effort?: Effort | null;
         permissionMode?: PermissionMode;
         attachments?: NewAttachment[];
+        /** Other files, copied into the session's own folder; Claude gets their paths. */
+        files?: NewFile[];
         /** How it runs, when it works only through dev-hub (sessions.startWithProfile). */
         profile?: SessionProfile;
         /** The role it runs as (its prompt and tool limits), kept for every resume. */
@@ -2319,12 +2349,27 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       const wanted = await summariesFor(projectId);
       // A profile session runs no subagents.
       const summaries = { ...wanted, progress: !extra.profile && wanted.progress };
-      // Checked first: a refused image leaves no session behind.
+      // Checked first: a refused image or file leaves no session behind.
+      const checked = checkFiles(extra.files ?? []);
+      if (checked.length > 0 && !prompt) {
+        throw new VerbFailure("a session starts with a prompt; write one beside the files");
+      }
       const images = attachments().save(extra.attachments ?? []);
+      const id = randomUUID();
+      // The copies go in the new session's folder before it is saved: a failed write leaves nothing.
+      let sent: SentFile[] = [];
+      if (checked.length > 0) {
+        try {
+          sent = await copyFiles(ctx.files?.copies, id, checked);
+        } catch (error) {
+          attachments().remove(images.map((s) => s.attachment));
+          throw error;
+        }
+      }
       const at = now();
       const session = save(
         {
-          id: randomUUID(),
+          id,
           claudeSessionId: null,
           projectId,
           parentId: null,
@@ -2369,6 +2414,9 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           prompt,
           prompt,
           images,
+          null,
+          undefined,
+          sent,
         );
       }
       return mustGet(session.id);
@@ -2539,8 +2587,11 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       text: string,
       images: NewAttachment[] = [],
       from?: string,
+      files: NewFile[] = [],
     ): Promise<SessionSummary> {
       const session = mustGet(id);
+      // Checked before anything changes; copied once nothing can refuse the message.
+      const checked = checkFiles(files);
       // A message brings an archived session (a subsession's root) back, once nothing refuses it.
       const revive = () => {
         const root = store.getSession(rootOf(session).id);
@@ -2551,8 +2602,10 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       store.setRestartMark(id, null);
       store.setRestartMark(ownerOf(session).id, null);
       if (session.kind === "subagent" && session.continuation === "resume") {
-        if (images.length > 0) {
-          throw new VerbFailure("images can't be passed on to a subagent; send text only");
+        if (images.length > 0 || checked.length > 0) {
+          throw new VerbFailure(
+            "images and files can't be passed on to a subagent; send text only",
+          );
         }
         revive();
         return relay(session, text, from);
@@ -2560,11 +2613,39 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       // Checked first: a refused image changes nothing (no fork, no query, the seed kept).
       const saved = attachments().save(images);
       if (session.kind === "subagent") prepareFork(session);
+      // The copies go in the session's own folder, which its launch lets Claude read (a forked
+      // subagent launches its own query). A failed write or launch takes back what was saved.
+      const undo = (sent: readonly SentFile[]) => {
+        attachments().remove(saved.map((s) => s.attachment));
+        const files = ctx.files;
+        if (files) for (const f of sent) void files.copies.remove(id, f.name);
+      };
+      // No files, no wait: a message without them reaches its launch in the same tick as before.
+      let sent: SentFile[] = [];
+      if (checked.length > 0) {
+        try {
+          sent = await copyFiles(ctx.files?.copies, id, checked);
+        } catch (error) {
+          undo([]);
+          throw error;
+        }
+      }
+      // Removed while the copies were written: they go with it.
+      if (!store.getSession(id)) {
+        undo(sent);
+        throw new VerbFailure("this session was removed");
+      }
       // Someone's message goes first: a carry-on still waiting for a subagent is dropped.
       const waiting = live.get(id);
       if (waiting && from !== "dev-hub") waiting.carryOn = false;
       switchBeforeTurn(id);
-      const l = await liveFor(id);
+      let l: Live;
+      try {
+        l = await liveFor(id);
+      } catch (error) {
+        undo(sent);
+        throw error;
+      }
       revive();
       // A forked subagent (or a session taken over before forks existed) hands
       // Claude its transcript with the first message of a query; the seed is
@@ -2572,7 +2653,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       // sends it again next time.
       const seed = l.seeded ? null : store.getSeed(id);
       if (seed) l.seeded = true;
-      sendTo(l, id, text, seed ? `${seed}\n\n${text}` : text, saved, null, from);
+      sendTo(l, id, text, seed ? `${seed}\n\n${text}` : text, saved, null, from, sent);
       if (BETWEEN_TURNS.includes(mustGet(id).status)) setStatus(l, id, "running");
       return mustGet(id);
     },
@@ -2995,6 +3076,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       );
       housekeeping.deleteSession(id);
       attachments().remove(images);
+      const files = ctx.files;
+      if (files) await Promise.all(ids.map((sid) => files.copies.removeOwner(sid)));
       for (const sid of ids) emit({ type: "sessions.removed", id: sid });
       return ids;
     },
@@ -4006,6 +4089,21 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       new Promise((resolve) => (timer = setTimeout(resolve, STOP_WAIT_MS))),
     ]);
     clearTimeout(timer);
+  }
+
+  /**
+   * Deletes the attached files' copies older than 30 days, and the folders left
+   * empty (each launch makes one): now, then once a day while the host runs.
+   */
+  function sweepCopies(): void {
+    const copies = ctx.files?.copies;
+    if (!copies) return;
+    copies
+      .sweep(COPIES_KEPT_MS)
+      .catch((error: unknown) =>
+        console.warn(`dev-hub: couldn't sweep old copies: ${String(error)}`),
+      );
+    later(sweepCopies, SWEEP_EVERY_MS);
   }
 
   /** Runs `work` after `ms` unless stopAll ends the pass first. */

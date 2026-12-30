@@ -1,13 +1,15 @@
 // The composer's verbs at the verb seam: model and effort, interrupt, sending
 // mid-turn, images, and the commands catalog.
 
-import { existsSync, mkdtempSync, readdirSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   migrate,
   openDatabase,
+  createFileStore,
   VerbFailure,
+  type Files,
   type DatabaseSync,
   type HubEvent,
   type VerbContext,
@@ -16,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import type { ChatItem, SessionSummary } from "./chat.ts";
 import { createFakeQuery, sdk, type FakeRun } from "./fake-sdk.ts";
 import type { HostOptions } from "./host.ts";
+import { checkFiles, copyFiles } from "./attachments.ts";
 import { createSessionsFeature } from "./manifest.ts";
 
 const PROJECT = { id: "p1", name: "repo", path: "/work/repo", addedAt: "2026-01-01T00:00:00Z" };
@@ -29,6 +32,13 @@ let fake: ReturnType<typeof createFakeQuery>;
 let feature: ReturnType<typeof createSessionsFeature>;
 let ctx: VerbContext;
 let attachmentsDir: string;
+let files: Files;
+let filesRoot: string;
+/** The names in an owner's folder of copies; none when it has none. */
+const listed = (owner: string) => {
+  const dir = join(filesRoot, "_copies/sessions", owner);
+  return existsSync(dir) ? readdirSync(dir).sort() : [];
+};
 
 function boot(options: Partial<HostOptions> = {}) {
   // Each run's initialize answers at once, so the catalog reads don't wait on a test.
@@ -43,6 +53,7 @@ function boot(options: Partial<HostOptions> = {}) {
     db,
     emit: (e) => events.push(e),
     call: async () => ({ projects: [PROJECT] }),
+    files,
   };
 }
 
@@ -54,6 +65,8 @@ beforeEach(() => {
   migrate(db, [createSessionsFeature()]);
   events = [];
   attachmentsDir = join(mkdtempSync(join(tmpdir(), "dev-hub-attachments-")), "attachments");
+  filesRoot = mkdtempSync(join(tmpdir(), "dev-hub-files-"));
+  files = createFileStore({ root: filesRoot, db }).of("sessions");
   boot();
 });
 
@@ -361,6 +374,140 @@ describe("images", () => {
   it("refuses an unknown or malformed attachment id", async () => {
     await expect(verb("attachment", { id: "../../etc/passwd" })).rejects.toThrow(/no attachment/);
     expect(existsSync(attachmentsDir)).toBe(false);
+  });
+});
+
+describe("files", () => {
+  const b64 = (text: string) => Buffer.from(text).toString("base64");
+  const notes = { name: "notes.md", data: b64("# Acme notes") };
+  const user = async (id: string) =>
+    (await transcript(id)).items.findLast((i) => i.kind === "user") as Extract<
+      ChatItem,
+      { kind: "user" }
+    >;
+
+  it("copies a file to the session's folder and sends its path, not its content", async () => {
+    const session = await start();
+    await push(sdk.init("c1"), sdk.result());
+    await verb("send", { id: session.id, text: "Read this", files: [notes] });
+    await settle();
+    const path = join(files.copies.folder(session.id), "notes.md");
+    expect(readFileSync(path, "utf8")).toBe("# Acme notes");
+    const prompt = lastRun().sent.at(-1)!.message.content as string;
+    expect(prompt).toMatch(/^Read this\n\nAttached files .*\n- .*notes\.md \(12 B\)$/);
+    expect(prompt).toContain(path);
+    expect(prompt).not.toContain("Acme notes");
+    const item = await user(session.id);
+    expect(item.text).toBe("Read this");
+    expect(item.files).toEqual([{ name: "notes.md", path, size: 12 }]);
+    // Its launch let Claude read that folder without asking.
+    expect(lastRun().options.additionalDirectories).toEqual([files.copies.folder(session.id)]);
+  });
+
+  it("sends files alone, keeps both copies of one name, and starts with files", async () => {
+    const session = await start({ files: [notes] });
+    await push(sdk.init("c1"), sdk.result());
+    expect(lastRun().sent[0]!.message.content).toContain("notes.md");
+    await verb("send", { id: session.id, text: "", files: [notes] });
+    expect((await user(session.id)).files!.map((f) => f.name)).toEqual(["notes-2.md"]);
+    await expect(start({ prompt: undefined, files: [notes] })).rejects.toThrow();
+  });
+
+  it("refuses an empty file, one over 10 MB and 25 MB together, and changes nothing", async () => {
+    const session = await start();
+    await push(sdk.init("c1"), sdk.result());
+    const sent = lastRun().sent.length;
+    const big = (mb: number) => ({
+      name: "big.bin",
+      data: Buffer.alloc(mb * 1024 * 1024).toString("base64"),
+    });
+    await expect(
+      verb("send", { id: session.id, text: "x", files: [{ name: "e.txt", data: "" }] }),
+    ).rejects.toThrow(/"e.txt" is empty/);
+    const overTen = {
+      name: "big.bin",
+      data: Buffer.alloc(10 * 1024 * 1024 + 1).toString("base64"),
+    };
+    await expect(verb("send", { id: session.id, text: "x", files: [overTen] })).rejects.toThrow(
+      /"big.bin" is larger than 10 MB/,
+    );
+    await expect(
+      verb("send", { id: session.id, text: "x", files: [big(9), big(9), big(9)] }),
+    ).rejects.toThrow(/25 MB together/);
+    expect(listed(session.id)).toEqual([]);
+    expect(lastRun().sent).toHaveLength(sent);
+    await expect(start({ files: [{ name: "e.txt", data: "" }] })).rejects.toThrow(/empty/);
+    expect((await verb<{ sessions: SessionSummary[] }>("list", {})).sessions).toHaveLength(1);
+  });
+
+  it("copies a forked subagent's file to its folder, readable with its parents', and removes both", async () => {
+    const session = await start();
+    await push(
+      sdk.init("c1"),
+      sdk.assistant("m1", [sdk.toolUse("t1", "Agent", { description: "Look", prompt: "Look" })]),
+      sdk.toolResult("t1", "found it"),
+      sdk.result(),
+    );
+    const sub = (await verb<{ sessions: SessionSummary[] }>("list", {})).sessions.find(
+      (s) => s.parentId === session.id,
+    )!;
+    expect(sub.continuation).toBe("fork");
+    await verb("send", { id: sub.id, text: "And this", files: [notes] });
+    expect(listed(sub.id)).toEqual(["notes.md"]);
+    expect(lastRun().options.additionalDirectories).toEqual([
+      files.copies.folder(sub.id),
+      files.copies.folder(session.id),
+    ]);
+    await verb("remove", { id: session.id });
+    expect(listed(sub.id)).toEqual([]);
+  });
+
+  it("refuses files for a subagent that resumes in place, copying nothing", async () => {
+    const session = await start();
+    await push(
+      sdk.init("c1"),
+      sdk.assistant("m1", [sdk.toolUse("t1", "Agent", { description: "Find" })]),
+      sdk.userText("Find it", "t1"),
+      sdk.assistant("m2", [sdk.text("Found")], { parent: "t1", agentId: "agent-1" }),
+    );
+    const sub = (await verb<{ sessions: SessionSummary[] }>("list", {})).sessions.find(
+      (s) => s.parentId === session.id,
+    )!;
+    expect(sub.continuation).toBe("resume");
+    await expect(verb("send", { id: sub.id, text: "x", files: [notes] })).rejects.toThrow(
+      /can't be passed on to a subagent/,
+    );
+    expect(listed(sub.id)).toEqual([]);
+    expect(listed(session.id)).toEqual([]);
+  });
+
+  it("takes back the copies already made when a write fails", async () => {
+    let puts = 0;
+    const failing: Files["copies"] = {
+      ...files.copies,
+      put: async (owner, name, bytes, options) => {
+        if (++puts === 2) throw new Error("disk full");
+        return files.copies.put(owner, name, bytes, options);
+      },
+    };
+    const checked = checkFiles([notes, { name: "b.md", data: b64("b") }]);
+    await expect(copyFiles(failing, "s1", checked)).rejects.toThrow("disk full");
+    expect(listed("s1")).toEqual([]);
+  });
+
+  it("sweeps copies older than 30 days when the feature starts", async () => {
+    const old = await files.copies.put("s1", "old.md", Buffer.from("o"), { maxBytes: 10 });
+    const longAgo = new Date(Date.now() - 31 * 86_400_000);
+    utimesSync(old.path, longAgo, longAgo);
+    await feature.start!(ctx);
+    await vi.waitFor(() => expect(listed("s1")).toEqual([]));
+  });
+
+  it("deletes a removed session's files", async () => {
+    const session = await start({ files: [notes] });
+    expect(listed(session.id)).toHaveLength(1);
+    await verb("remove", { id: session.id });
+    expect(listed(session.id)).toEqual([]);
   });
 });
 

@@ -13,10 +13,22 @@
 // - A write goes to a temp file in the same folder (`wx`, 0600), is renamed to
 //   its new id, and the row is committed; only then does a replaced id's file
 //   go. An id's bytes never change, and a reader never sees half a file.
+// - Named copies (`copies`, T-50): a copy an agent reads by path, at
+//   `<root>/_copies/<feature>/<owner>/<name>`; no table, never checked, never served.
 
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, rename, rm, rmdir, type FileHandle } from "node:fs/promises";
+import { constants, mkdirSync } from "node:fs";
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 import { basename, join } from "node:path";
 import { coreTables } from "./tables.ts";
 import type { DatabaseSync } from "./storage.ts";
@@ -119,6 +131,15 @@ export type StoredFile = {
   createdAt: string;
 };
 
+/** A named copy an agent reads by path (`Files.copies`). */
+export type CopiedFile = {
+  /** Its name in the owner's folder: made safe, numbered when taken (`notes-2.md`). */
+  name: string;
+  /** Its absolute path, as an agent gets it. */
+  path: string;
+  size: number;
+};
+
 /** A feature's own files, as `ctx.files`. */
 export type Files = {
   /**
@@ -139,6 +160,39 @@ export type Files = {
   remove: (owner: string, name: string) => Promise<void>;
   /** Removes all the owner's files. */
   removeOwner: (owner: string) => Promise<void>;
+  /**
+   * Named copies an agent reads by path (T-50, docs/specs/chat-attachments.md),
+   * apart from the files above: `<root>/_copies/<feature>/<owner>/<name>`.
+   * The name keeps its extension (Claude Code picks its reader by it), so a
+   * copy's path is readable. No table: the folder is the truth. An agent may
+   * write into the folder it was handed, so `check` never goes there and
+   * nothing in it is ever served.
+   */
+  copies: {
+    /** The owner's folder, absolute; created (an agent's readable directory). */
+    folder: (owner: string) => string;
+    /**
+     * Writes a new copy under a safe name not yet taken (`wx`, 0600: never
+     * through an existing entry or link, never executable). Refused
+     * (VerbFailure) when empty or past `maxBytes`.
+     */
+    put: (
+      owner: string,
+      name: string,
+      bytes: Uint8Array,
+      options: { maxBytes: number },
+    ) => Promise<CopiedFile>;
+    /** Removes one copy by the name `put` gave; nothing when it isn't there. */
+    remove: (owner: string, name: string) => Promise<void>;
+    /** Removes the owner's folder and every copy in it. */
+    removeOwner: (owner: string) => Promise<void>;
+    /**
+     * Removes the feature's copies last written more than `olderThanMs` ago,
+     * then the owners' folders left empty. Goes only into real folders and
+     * removes only regular files, never through a link.
+     */
+    sweep: (olderThanMs: number) => Promise<void>;
+  };
 };
 
 /** The hub's store (on the registry); core hands each feature its part. */
@@ -155,6 +209,15 @@ const OWNER = /^[\w-]{1,80}$/;
 const FEATURE = /^[a-z][a-z0-9-]*$/;
 const ID = /^[0-9a-f-]{36}$/;
 const TEMP = ".tmp-";
+/** Where named copies go: not a feature's name, so `check` never goes in. */
+const COPIES = "_copies";
+
+/** `notes.md`, `notes-2.md`, `notes-3.md`, … */
+function numbered(name: string, n: number): string {
+  if (n === 1) return name;
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)}-${n}${name.slice(dot)}` : `${name}-${n}`;
+}
 
 type Row = {
   id: string;
@@ -253,6 +316,75 @@ export function createFileStore(deps: {
   /** Where an id's bytes are: named by the id, so a name (any case, any form) never shares a file. */
   const pathOf = (r: Pick<Row, "feature" | "owner" | "id">) => join(root, r.feature, r.owner, r.id);
 
+  const copiesOf = (feature: string): Files["copies"] => {
+    const dirOf = (owner: string) => {
+      if (!OWNER.test(owner))
+        throw new Error(`"${owner}" isn't a file owner (letters, digits, - and _)`);
+      return join(root, COPIES, feature, owner);
+    };
+    return {
+      folder(owner) {
+        const dir = dirOf(owner);
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
+        return dir;
+      },
+      async put(owner, given, bytes, { maxBytes }) {
+        const dir = dirOf(owner);
+        const name = safeFileName(given);
+        if (bytes.length === 0) throw new VerbFailure(`"${name}" is empty`);
+        if (bytes.length > maxBytes) {
+          throw new VerbFailure(`"${name}" is larger than ${megabytes(maxBytes)}`);
+        }
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        for (let n = 1; ; n++) {
+          const candidate = numbered(name, n);
+          const path = join(dir, candidate);
+          const write = () => writeFile(path, bytes, { flag: "wx", mode: 0o600 });
+          try {
+            await write().catch(async (error: NodeJS.ErrnoException) => {
+              // A sweep removed the empty folder between the mkdir and the write: once more.
+              if (error.code !== "ENOENT") throw error;
+              await mkdir(dir, { recursive: true, mode: 0o700 });
+              await write();
+            });
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "EEXIST" && n < 1000) continue;
+            throw error;
+          }
+          return { name: candidate, path, size: bytes.length };
+        }
+      },
+      async remove(owner, name) {
+        // A name `put` gave: one part, never `.` or `..`.
+        if (!name || name === "." || name === ".." || /[/\\\0]/.test(name)) return;
+        await rm(join(dirOf(owner), name), { force: true });
+      },
+      async removeOwner(owner) {
+        await rm(dirOf(owner), { recursive: true, force: true });
+      },
+      async sweep(olderThanMs) {
+        const home = join(root, COPIES, feature);
+        const before = now().getTime() - olderThanMs;
+        const owners = await readdir(home).catch(() => [] as string[]);
+        for (const owner of owners.filter((o) => OWNER.test(o))) {
+          const dir = join(home, owner);
+          if (!(await lstat(dir).catch(() => null))?.isDirectory()) continue;
+          for (const name of await readdir(dir).catch(() => [] as string[])) {
+            const path = join(dir, name);
+            const stat = await lstat(path).catch(() => null);
+            // One entry that can't go (an agent changed its mode) doesn't stop the rest.
+            if (stat?.isFile() && stat.mtimeMs < before)
+              await rm(path, { force: true }).catch(() => {});
+          }
+          // Only an empty folder older than the cut-off goes: one a launch just made (to hand
+          // Claude) stays, and a copy written meanwhile keeps any.
+          const folder = await lstat(dir).catch(() => null);
+          if (folder && folder.mtimeMs < before) await rmdir(dir).catch(() => {});
+        }
+      },
+    };
+  };
+
   const of = (feature: string): Files => {
     if (!FEATURE.test(feature)) throw new Error(`"${feature}" isn't a feature's name`);
     return {
@@ -337,6 +469,7 @@ export function createFileStore(deps: {
           .all(feature, owner, safeFileName(given)) as { id: string }[];
         for (const { id } of gone) await rm(pathOf({ feature, owner, id }), { force: true });
       },
+      copies: copiesOf(feature),
       async removeOwner(owner) {
         const dir = ownerDir(feature, owner);
         const gone = db
@@ -371,6 +504,8 @@ export function createFileStore(deps: {
       /** Only a real folder, never one through a link. */
       const isDir = async (path: string) => (await lstat(path).catch(() => null))?.isDirectory();
       for (const feature of await entries(root)) {
+        // `_copies` (an agent's named copies, no rows) is never checked.
+        if (feature === COPIES) continue;
         if (!FEATURE.test(feature) || !(await isDir(join(root, feature)))) continue;
         for (const owner of await entries(join(root, feature))) {
           const dir = join(root, feature, owner);

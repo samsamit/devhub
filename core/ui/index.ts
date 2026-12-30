@@ -266,6 +266,7 @@ export { ActionsMenu, RowMenus, type RowAction } from "./custom/RowMenus.tsx";
 export { SidebarButton } from "./custom/SidebarButton.tsx";
 export { MentionChip, type MentionFact } from "./custom/MentionChip.tsx";
 export {
+  AttachmentChip,
   ContextBudgetAsk,
   ContextChips,
   ContextResults,

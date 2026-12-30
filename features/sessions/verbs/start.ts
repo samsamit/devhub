@@ -1,7 +1,14 @@
 import { defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
-import { NewAttachment } from "../attachments.ts";
-import { BoundVerb, Contact, IMAGES_PER_MESSAGE, SessionRole, SessionSummary } from "../chat.ts";
+import { NewAttachment, NewFile } from "../attachments.ts";
+import {
+  BoundVerb,
+  Contact,
+  FILES_PER_MESSAGE,
+  IMAGES_PER_MESSAGE,
+  SessionRole,
+  SessionSummary,
+} from "../chat.ts";
 import type { HostOf } from "../host.ts";
 
 /**
@@ -52,6 +59,14 @@ export const start = (hostOf: HostOf) =>
         .max(IMAGES_PER_MESSAGE)
         .optional()
         .describe("Images to send with the prompt (PNG, JPEG, GIF, WebP; 5 MB each)."),
+      files: z
+        .array(NewFile)
+        .max(FILES_PER_MESSAGE)
+        .optional()
+        .describe(
+          "Other files to send with the prompt, any type (10 MB each, 25 MB together): copied " +
+            "into the session's own folder; Claude gets the copies' paths.",
+        ),
       role: SessionRole.optional().describe(
         "Start the session as this role (an agent file's prompt and tool limits); kept for " +
           "every resume. Pass the file's model and effort in model and effort. Users only.",
@@ -115,6 +130,7 @@ export const start = (hostOf: HostOf) =>
           effort,
           permissionMode,
           attachments,
+          ...(input.files?.length ? { files: input.files } : {}),
           role,
           boundVerbs,
           ...(input.briefs ? { briefs: input.briefs } : {}),

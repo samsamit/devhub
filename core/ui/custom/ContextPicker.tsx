@@ -105,6 +105,66 @@ function ItemLabel({
 // ---- Chips --------------------------------------------------------------------------
 
 /** The picked items above a composer's text, with each one's mode and size, and the total. */
+/** The frame of one attached item in a composer: a context chip, a file. */
+const CHIP_FRAME =
+  "inline-flex h-7 max-w-full min-w-0 items-center gap-0.5 rounded-md border border-border bg-background ps-1.5 text-xs";
+
+/**
+ * One attached file in a composer, beside the context chips and in their
+ * frame: its icon, name and `detail` (a size), a muted `tag` saying how it
+ * goes (e.g. "copy"), and Remove. `description` says what happens to it,
+ * in a tooltip on the focusable label and to screen readers.
+ */
+export function AttachmentChip({
+  icon: Icon,
+  name,
+  detail,
+  tag,
+  description,
+  onRemove,
+  disabled = false,
+}: {
+  icon: LucideIcon;
+  name: string;
+  detail?: string;
+  tag?: string;
+  description: string;
+  onRemove: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <span className={CHIP_FRAME}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            tabIndex={0}
+            aria-label={`${name}${detail ? `, ${detail}` : ""}${tag ? `, ${tag}` : ""}. ${description}`}
+            className="flex min-w-0 items-center gap-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="max-w-56 min-w-0 truncate">{name}</span>
+            {detail ? <span className="shrink-0 text-muted-foreground">{detail}</span> : null}
+            {tag ? (
+              <span className="shrink-0 rounded-sm bg-muted px-1 text-muted-foreground">{tag}</span>
+            ) : null}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-64">{description}</TooltipContent>
+      </Tooltip>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        className="size-6"
+        disabled={disabled}
+        aria-label={`Remove ${name}`}
+        onClick={onRemove}
+      >
+        <XIcon />
+      </Button>
+    </span>
+  );
+}
+
 export function ContextChips({
   draft,
   window,
@@ -126,7 +186,11 @@ export function ContextChips({
     );
   };
   return (
-    <div className="flex w-full flex-wrap items-center gap-1.5" aria-label="Attached context">
+    <div
+      role="group"
+      className="flex w-full flex-wrap items-center gap-1.5"
+      aria-label="Attached context"
+    >
       {draft.chips.map((chip) => {
         const key = optionKey(chip.option);
         const size = chip.sizes ? formatTokens(chip.sizes[chip.mode]) : "…";
@@ -143,7 +207,7 @@ export function ContextChips({
           <span
             key={key}
             className={cn(
-              "inline-flex h-7 max-w-full min-w-0 items-center gap-0.5 rounded-md border border-border bg-background ps-1.5 text-xs",
+              CHIP_FRAME,
               chip.found === false && "border-dashed text-muted-foreground",
               chip.skip && "border-dashed opacity-60",
             )}

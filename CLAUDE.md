@@ -44,8 +44,11 @@ Vendored: `hono`, `shadcn`, `vitest`, `react-best-practices`, and
 - Files (`core/files.ts`, `docs/specs/files.md`): server code keeps files for
   its own items (a page's video) through `ctx.files` (`put`, `list`,
   `remove`, `removeOwner`), kept to the feature like `ctx.secrets`, at
-  `$DEV_HUB_HOME/files/<feature>/<owner>/<name>`; core's `GET /api/files/:id`
-  serves the images and videos among them by their random id, with ranges.
+  `$DEV_HUB_HOME/files/<feature>/<owner>/<id>` (the name kept in `hub_files`); core's `GET /api/files/:id`
+  serves the images and videos among them by their random id, with ranges. A
+  copy an agent reads by path (a file attached to a chat) goes through
+  `ctx.files.copies` instead: a readable name in
+  `$DEV_HUB_HOME/files/_copies/<feature>/<owner>/`, never checked or served.
 - Every feature is installed: a workspace dependency `@dev-hub/feature-<name>`
   of `app/`, the composition root, and the web build holds every feature's UI.
   What runs is the repo's `features.json` (the default set, every name in it

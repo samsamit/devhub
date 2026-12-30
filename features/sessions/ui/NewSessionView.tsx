@@ -27,7 +27,7 @@ import {
   Skeleton,
 } from "@dev-hub/core/ui";
 import { useCallback, useMemo, useState } from "react";
-import { Composer, type ComposerImage } from "./chat/index.ts";
+import { Composer, type ComposerFile, type ComposerImage } from "./chat/index.ts";
 import {
   errorText,
   loadCatalog,
@@ -71,9 +71,16 @@ export function NewSessionView({ params, pane }: { params: Record<string, string
   const files = useCallback((query: string) => searchFiles(projectId, query), [projectId]);
   const scope = useMemo(() => (projectId ? { project: projectId } : {}), [projectId]);
 
-  const start = (text: string, images: ComposerImage[]) => {
-    if (!projectId || (!text && images.length === 0)) {
-      setError(projectId ? "Write the first message." : "Pick a project first.");
+  const start = (text: string, images: ComposerImage[], files: ComposerFile[] = []) => {
+    // A session starts with a prompt; files go beside it (sessions.start).
+    if (!projectId || (!text && (images.length === 0 || files.length > 0))) {
+      setError(
+        !projectId
+          ? "Pick a project first."
+          : files.length > 0
+            ? "Write the first message to go with the files."
+            : "Write the first message.",
+      );
       return Promise.reject(new Error("not started"));
     }
     setBusy(true);
@@ -85,6 +92,7 @@ export function NewSessionView({ params, pane }: { params: Record<string, string
         ...choice,
         ...(pickedMode ? { permissionMode: pickedMode } : {}),
         attachments: images,
+        files,
       })
         // Opened from a group's menu: the new session goes in that group.
         .then((session) =>
@@ -168,6 +176,7 @@ export function NewSessionView({ params, pane }: { params: Record<string, string
           label="First message"
           autoFocus
           onSend={start}
+          files
           sending={busy}
           loadCommands={commands}
           runCommand={runCommand}

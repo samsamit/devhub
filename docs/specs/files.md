@@ -3,7 +3,7 @@
 Files a feature keeps for one of its own items, such as a page's video or a
 screenshot. They live in dev-hub's data folder, so they outlive the worktree
 they came from. The full design is the T-98 spec page; this is what the code
-holds to. T-50 (chat attachments) is meant to build on the same store.
+holds to. T-50 (chat attachments) builds on it through named copies (1).
 
 ## 1. The store (`core/files.ts`)
 
@@ -42,9 +42,19 @@ holds to. T-50 (chat attachments) is meant to build on the same store.
   owner folder that have no row (a write that was cut off), and the rows
   whose file is gone (ENOENT only). It goes only into real folders named like
   a feature and an owner, never through a link.
-- **For T-50**: readable names in a path Claude reads, and a folder to hand
-  Claude as `additionalDirectories`, are not here. A folder Claude can write
-  to must stay out of `check` and never be served.
+- **Named copies (T-50, `ctx.files.copies`)**: a copy an agent reads by
+  path, apart from the files above. It lives at
+  `<root>/_copies/<feature>/<owner>/<name>`, keeping its name and
+  extension, because Claude Code picks its reader (PDF, image, notebook) by
+  the extension and the person reads the path. `put` makes the name safe
+  (`safeFileName`) and numbers it when it is taken (`notes-2.md`; on macOS
+  `Notes.md` too), writes with `wx` and 0600, and refuses an empty file or
+  one past `maxBytes`. There is no table: the folder is the truth.
+  `folder(owner)` is the folder to hand Claude as `additionalDirectories`;
+  `remove` and `removeOwner` delete; `sweep(olderThanMs)` deletes copies by
+  age and the owner folders left empty. An agent may write into that folder, so
+  `check` never goes into `_copies` (not a feature's name) and nothing there
+  is ever served.
 
 ## 2. The route
 

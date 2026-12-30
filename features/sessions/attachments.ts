@@ -6,9 +6,21 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { VerbFailure } from "@dev-hub/core";
+import { safeFileName, VerbFailure, type Files } from "@dev-hub/core";
+
 import { z } from "zod";
-import { Attachment, IMAGE_MAX_BYTES, IMAGES_PER_MESSAGE } from "./chat.ts";
+import {
+  Attachment,
+  FILE_MAX_BYTES,
+  FILES_MAX_BYTES,
+  FILES_PER_MESSAGE,
+  IMAGE_MAX_BYTES,
+  IMAGES_PER_MESSAGE,
+  type SentFile,
+} from "./chat.ts";
+
+/** Where the copies go: the sessions feature's named copies (`ctx.files.copies`). */
+type Copies = Files["copies"];
 
 type MediaType = Attachment["mediaType"];
 
@@ -106,3 +118,86 @@ export function createAttachments(dir: string) {
 }
 
 export type Attachments = ReturnType<typeof createAttachments>;
+
+// --- Other files: copies sent to Claude as paths (T-50) ----------------------
+
+/** A file as the UI sends it with a message: its name and bytes, no path (a browser gives none). */
+export const NewFile = z.object({
+  name: z.string().max(255).describe("The file's name; dev-hub makes it safe."),
+  data: z
+    .string()
+    .max(Math.ceil((FILE_MAX_BYTES * 4) / 3) + 4)
+    .describe("The file's bytes, base64 (no data: prefix). At most 10 MB."),
+});
+export type NewFile = z.infer<typeof NewFile>;
+
+/** A file checked and ready to copy. */
+export type CheckedFile = { name: string; bytes: Buffer };
+
+const MB = 1024 * 1024;
+
+/**
+ * Checks a message's files before anything changes: at most 10, none empty,
+ * 10 MB each and 25 MB together. Throws a VerbFailure that names the file.
+ */
+export function checkFiles(files: readonly NewFile[]): CheckedFile[] {
+  if (files.length > FILES_PER_MESSAGE) {
+    throw new VerbFailure(`send at most ${FILES_PER_MESSAGE} files with one message`);
+  }
+  let total = 0;
+  return files.map((file) => {
+    const bytes = Buffer.from(file.data, "base64");
+    const name = safeFileName(file.name);
+    if (bytes.length === 0) throw new VerbFailure(`"${name}" is empty`);
+    if (bytes.length > FILE_MAX_BYTES) {
+      throw new VerbFailure(`"${name}" is larger than ${FILE_MAX_BYTES / MB} MB`);
+    }
+    total += bytes.length;
+    if (total > FILES_MAX_BYTES) {
+      throw new VerbFailure(`a message's files may be ${FILES_MAX_BYTES / MB} MB together`);
+    }
+    return { name, bytes };
+  });
+}
+
+/**
+ * Copies checked files into the owner's folder of named copies, all or none: a
+ * failed write removes the copies already made.
+ */
+export async function copyFiles(
+  files: Copies | undefined,
+  owner: string,
+  checked: readonly CheckedFile[],
+): Promise<SentFile[]> {
+  if (checked.length === 0) return [];
+  if (!files) throw new VerbFailure("this dev-hub keeps no files; send the text alone");
+  const sent: SentFile[] = [];
+  try {
+    for (const { name, bytes } of checked) {
+      const stored = await files.put(owner, name, bytes, { maxBytes: FILE_MAX_BYTES });
+      sent.push({ name: stored.name, path: stored.path, size: stored.size });
+    }
+  } catch (error) {
+    await Promise.all(sent.map((f) => files.remove(owner, f.name)));
+    throw error;
+  }
+  return sent;
+}
+
+const sizeText = (bytes: number) =>
+  bytes < 1024
+    ? `${bytes} B`
+    : bytes < MB
+      ? `${(bytes / 1024).toFixed(1)} KB`
+      : `${(bytes / MB).toFixed(1)} MB`;
+
+/** The message as Claude gets it: the text, then the copies' paths (never their content). */
+export function withFiles(text: string, sent: readonly SentFile[]): string {
+  if (sent.length === 0) return text;
+  const lines = sent.map((f) => `- ${f.path} (${sizeText(f.size)})`);
+  const block = [
+    "Attached files (copies dev-hub saved of what the user attached; read them with your tools when you need them):",
+    ...lines,
+  ].join("\n");
+  return text ? `${text}\n\n${block}` : block;
+}

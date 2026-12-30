@@ -56,6 +56,24 @@ describe("Composer", () => {
     expect(box.value).toBe("");
   });
 
+  it("lets runCommand take a message, leaving its text and the images in the box", async () => {
+    const runCommand = vi.fn((text: string) => (text.startsWith("/mcp") ? text.slice(5) : null));
+    const { onSend, box, type, key } = setup({ runCommand });
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "shot.png", {
+      type: "image/png",
+    });
+    fireEvent.paste(box, { clipboardData: { files: [png] } });
+    await screen.findByRole("img", { name: "shot.png" });
+    type("/mcp then this");
+    key("Enter");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(box.value).toBe("then this");
+    key("Enter");
+    expect(onSend).toHaveBeenCalledWith("then this", [
+      { name: "shot.png", mediaType: "image/png", data: "iVBORw==" },
+    ]);
+  });
+
   it("puts the text back when the send fails", async () => {
     const { onSend, box, type, key } = setup();
     onSend.mockRejectedValueOnce(new Error("offline"));

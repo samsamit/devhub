@@ -11,8 +11,11 @@ import {
   chatKey,
   contextBudget,
   errorText,
+  openSettings,
   openView,
   PICK_KEEP,
+  projectSettingsItem,
+  SETTINGS_PROJECT_SETTINGS,
   useContextDraft,
   useContextSearch,
   useItem,
@@ -76,6 +79,14 @@ import { dateTime, PersonAvatar } from "./MessageCard.tsx";
 import { peopleOf } from "./people.ts";
 import { useRoomRequests } from "./requests.tsx";
 import { leadSessionOf } from "./signal.ts";
+
+/**
+ * Claude Code's /mcp, which a room answers itself as a session does (T-106,
+ * the sessions feature's hub-commands.ts). The part id is sessions' MCP_PART.
+ * A room's project is where its members work, a listed one: no user-wide fallback.
+ */
+const MCP_COMMAND = /^\s*\/mcp(?:\s+|$)/;
+const MCP_PART = "sessions.mcp";
 
 /** Whom a message can go to, the lead first; those who left can't be asked. */
 const recipientsOf = (room: Room): string[] => {
@@ -214,6 +225,16 @@ export function RoomComposer({ room }: { room: Room }) {
   const [asking, setAsking] = useState(false);
   const send = (confirmed = false) => {
     if (!canSend) return;
+    // /mcp opens the room's project's MCP servers, as in a session (T-106).
+    const command = MCP_COMMAND.exec(text);
+    if (command) {
+      openSettings(SETTINGS_PROJECT_SETTINGS, projectSettingsItem(room.projectId, MCP_PART));
+      // What followed /mcp stays in the box, so nothing typed is lost.
+      setText(text.slice(command[0].length));
+      setCaret(0);
+      setDismissedAt(null);
+      return;
+    }
     if (!confirmed && draft.chips.length > 0 && contextBudget(draft.tokens, null).large) {
       setAsking(true);
       return;

@@ -37,6 +37,7 @@ import {
   startSession,
   useSessionsList,
 } from "./data.ts";
+import { runHubCommand, withHubCommands } from "./hub-commands.ts";
 import { lastProject, pickProject, rememberProject } from "./last-project.ts";
 import { ModelPicker, type ModelChoice } from "./ModelPicker.tsx";
 import { nextInCycle, type PermissionMode } from "./permission-mode.ts";
@@ -62,7 +63,11 @@ export function NewSessionView({ params, pane }: { params: Record<string, string
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
-  const commands = useCallback(() => loadCatalog(projectId).then((c) => c.commands), [projectId]);
+  const commands = useCallback(
+    () => loadCatalog(projectId).then((c) => withHubCommands(c.commands)),
+    [projectId],
+  );
+  const runCommand = useCallback((text: string) => runHubCommand(text, projectId), [projectId]);
   const files = useCallback((query: string) => searchFiles(projectId, query), [projectId]);
   const scope = useMemo(() => (projectId ? { project: projectId } : {}), [projectId]);
 
@@ -165,6 +170,7 @@ export function NewSessionView({ params, pane }: { params: Record<string, string
           onSend={start}
           sending={busy}
           loadCommands={commands}
+          runCommand={runCommand}
           searchFiles={files}
           scope={scope}
           onShiftTab={() => pickMode(nextInCycle(mode))}

@@ -105,6 +105,12 @@ export type ComposerProps = {
   placeholder?: string;
   /** The project's commands and skills, for the / menu; omit to turn it off. */
   loadCommands?: () => Promise<CommandOption[]>;
+  /**
+   * Runs a message that starts with one of dev-hub's own commands (e.g. /mcp) in
+   * place of sending it, and returns the text to leave in the box (what followed
+   * the command); null sends the message as usual. Images and context stay.
+   */
+  runCommand?: (text: string) => string | null;
   /** The project's files matching a query, for the @ menu; omit to turn it off. */
   searchFiles?: (query: string) => Promise<FileOption[]>;
   /** Whether images can go along (default true). */
@@ -157,6 +163,7 @@ export function Composer({
   disabled = false,
   placeholder = "Message Claude…",
   loadCommands,
+  runCommand,
   searchFiles,
   images: imagesAllowed = true,
   onShiftTab,
@@ -375,6 +382,14 @@ export function Composer({
 
   const send = (confirmed = false) => {
     if (!canSend) return;
+    const left = runCommand?.(text) ?? null;
+    if (left !== null) {
+      setText(left);
+      setCaret(0);
+      pendingCaret.current = 0;
+      setDismissedAt(null);
+      return;
+    }
     // A large attachment asks first (context-picker.md 2).
     if (!confirmed && draft.chips.length > 0 && contextBudget(draft.tokens, contextWindow).large) {
       setAsking(true);

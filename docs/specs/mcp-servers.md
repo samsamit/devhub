@@ -80,6 +80,16 @@ running sessions. A provider picker shows only with two or more distinct config
 folders. The store is per list, fed by `sessions.mcpListed`
 (`features/sessions/ui/mcp-data.ts`).
 
+`/mcp` at the start of a message in a session, a new session or a room opens
+these pages instead of going to Claude Code (whose `/mcp` is an interactive
+screen; T-106): the chat's project's MCP servers in Project settings, or
+Settings → MCP servers when the chat has no listed project (the lead's; while
+the project list still loads, the project's page). What follows `/mcp` stays in
+the box, as do images and attached context. A session's / menu lists it first
+as dev-hub's own `/mcp`, in place of Claude Code's
+(`features/sessions/ui/hub-commands.ts`); a room has no / menu and only the
+intercept.
+
 ## 5. Slices
 
 1. **List and switch (built)**: the probe module (`features/sessions/mcp/`), the

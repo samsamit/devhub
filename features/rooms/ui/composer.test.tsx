@@ -3,9 +3,12 @@
 // and its attached context (docs/specs/context-picker.md 1, 2).
 
 import {
+  getSettings,
   matchOptions,
   pickable,
+  projectSettingsItem,
   resetChatDrafts,
+  SETTINGS_PROJECT_SETTINGS,
   setContextKinds,
   setControls,
   type ContextOption,
@@ -366,4 +369,26 @@ it("keeps the unsent post and its picked item when the room view is replaced, un
   const after = setup();
   expect(after.box.value).toBe("");
   expect(screen.queryByRole("button", { name: "Remove Release room" })).toBeNull();
+});
+
+it("opens the room's project's MCP servers for /mcp, keeping what followed and the context", async () => {
+  const { box, type, key } = setup();
+  type("see @rel");
+  await screen.findByRole("option", { name: /Release room/ });
+  key("Enter");
+  type("/mcp acme");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(posts).toEqual([]);
+  expect(box.value).toBe("acme");
+  expect(screen.getByRole("button", { name: "Remove Release room" })).toBeTruthy();
+  expect(getSettings()).toEqual({
+    open: true,
+    page: SETTINGS_PROJECT_SETTINGS,
+    item: projectSettingsItem("p1", "sessions.mcp"),
+  });
+  type("/mcpx");
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  await waitFor(() =>
+    expect(posts).toEqual([expect.objectContaining({ text: expect.stringMatching(/^\/mcpx/) })]),
+  );
 });

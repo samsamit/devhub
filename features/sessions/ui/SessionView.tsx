@@ -63,6 +63,7 @@ import {
   useTranscript,
 } from "./data.ts";
 import { GoneView } from "./GoneView.tsx";
+import { runHubCommand, withHubCommands } from "./hub-commands.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
 import { nextInCycle } from "./permission-mode.ts";
 import { PermissionPicker } from "./PermissionPicker.tsx";
@@ -354,7 +355,11 @@ export function SessionComposer({
     act(() => sent);
     return sent;
   };
-  const commands = useCallback(() => loadCatalog(projectId).then((c) => c.commands), [projectId]);
+  const commands = useCallback(
+    () => loadCatalog(projectId).then((c) => withHubCommands(c.commands)),
+    [projectId],
+  );
+  const runCommand = useCallback((text: string) => runHubCommand(text, projectId), [projectId]);
   const files = useCallback((query: string) => searchFiles(projectId, query), [projectId]);
   const scope = useMemo(() => ({ project: projectId }), [projectId]);
   const chat = useMemo(() => ({ kind: "session" as const, id: session.id }), [session.id]);
@@ -382,6 +387,7 @@ export function SessionComposer({
       onInterrupt={ownQuery ? () => act(() => interruptSession(session.id)) : undefined}
       onStop={canStopSession(session) ? () => act(() => stopSession(session.id)) : undefined}
       loadCommands={commands}
+      runCommand={runCommand}
       searchFiles={files}
       onShiftTab={
         hasMode

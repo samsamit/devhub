@@ -144,6 +144,8 @@ function retainHub(): () => void {
 // --- The list: sessions and project names ----------------------------------
 
 const listLoad = observable<Load>({ state: "loading" });
+/** Whether the session list (and with it the projects dev-hub lists) has loaded. */
+export const listReady = () => listLoad.get().state === "ready";
 let listUsers = 0;
 let releaseListHub: (() => void) | undefined;
 

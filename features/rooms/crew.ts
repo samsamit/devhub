@@ -204,13 +204,14 @@ async function startMember(
   return session.id;
 }
 
-/** Stops sessions a failed start began (with the room's steer key). */
+/** Stops sessions a failed start began (with the room's steer key) and archives them: no room has them. */
 async function stopAll(ctx: VerbContext, store: RoomsStore, roomId: string, ids: string[]) {
   const steerKey = store.steerKeyIfAny(roomId);
   for (const id of ids) {
     await call(asUser(ctx), "sessions.stop", { id, ...(steerKey ? { steerKey } : {}) }).catch(
       () => undefined,
     );
+    await call(asUser(ctx), "sessions.archive", { id, ifIdle: true }).catch(() => undefined);
   }
 }
 

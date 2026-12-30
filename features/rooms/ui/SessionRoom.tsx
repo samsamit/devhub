@@ -17,7 +17,7 @@ import type { Room } from "../contract.ts";
 import type { SessionParent } from "./apply.ts";
 import { roomsStore, sessionParents, useLoader } from "./data.ts";
 
-/** The room this session works in, itself or through the session it is under; "" for none. */
+/** The room this session works in, or worked in before it left, itself or through the session it is under; "" for none. */
 export function roomOfSession(
   sessionId: string,
   rooms: ItemState<Room>,
@@ -28,7 +28,7 @@ export function roomOfSession(
     line.add(id);
   }
   for (const room of rooms.items.values()) {
-    if (room.members.some((m) => m.sessionId && !m.removedAt && line.has(m.sessionId))) {
+    if (room.members.some((m) => m.sessionId && line.has(m.sessionId))) {
       return room.id;
     }
   }
@@ -52,6 +52,9 @@ function OpenRoom({ sessionId }: { sessionId: string }) {
   );
   const roomId = useSyncExternalStore(subscribe, read);
   const title = useItem(roomsStore, roomId, (r) => r?.title);
+  const left = useItem(roomsStore, roomId, (r) =>
+    Boolean(r?.members.some((m) => m.sessionId === sessionId && m.removedAt)),
+  );
   const pane = useShownIn({ kind: "session", params: { id: sessionId } });
   if (!title) return null;
   return (
@@ -59,8 +62,8 @@ function OpenRoom({ sessionId }: { sessionId: string }) {
       variant="outline"
       size="xs"
       className="max-w-48 font-normal"
-      aria-label={`Open room ${title}`}
-      title={title}
+      aria-label={`Open room ${title}${left ? ", which this session left" : ""}`}
+      title={left ? `${title} (this session left the room)` : title}
       onClick={() =>
         openView({ kind: "room", params: { id: roomId } }, pane === "center" ? "right" : "center")
       }

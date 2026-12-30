@@ -20,7 +20,6 @@ import ui from "./index.tsx";
 import { layout, withLayout } from "./log-test-dom.ts";
 import { roomAsks } from "./requests.tsx";
 import { RoomChat } from "./RoomChat.tsx";
-import { roomOfSession } from "./SessionRoom.tsx";
 
 const callVerb = vi.hoisted(() => vi.fn());
 vi.mock("@dev-hub/core/client", async (importOriginal) => ({
@@ -83,7 +82,6 @@ beforeEach(() => {
   waiting = {
     s0: [ask("question", 2, "answer")],
     s1: [ask("first", 1), ask("last", 3)],
-    s2: [ask("gone", 0)],
   };
   setRequests(new Map([["session", source]]));
 });
@@ -114,6 +112,9 @@ it("shows every live session's requests at the chat's end, oldest first, with wh
   expect(groups[0]!.textContent).toContain("criticneeds a permission");
   expect(section.textContent).toContain("3 wait for you");
   expect(roomAsks({ ...room, status: "closed" }, source.read)).toEqual([]);
+  // One who left asks here too: its session has no other place (T-96).
+  waiting = { s2: [ask("late", 0)] };
+  expect(roomAsks(room, source.read).map((a) => a.member)).toEqual(["old"]);
 });
 
 it("keeps what is typed in one while another is answered, and hands the focus on", async () => {
@@ -257,6 +258,9 @@ it("names a session's room, also for a subagent's session, and opens it; quiet i
   act(() => layoutStore.openView({ kind: "session", params: { id: "deeper" } }, "center"));
   fireEvent.click(screen.getByRole("button", { name: "Open room Plan" }));
   expect(layoutStore.getState().views.right).toEqual({ kind: "room", params: { id: "r1" } });
-  // One who left is no longer the room's.
-  expect(roomOfSession("s2", roomsStore.getState(), sessionParents.getState())).toBe("");
+  // One who left still names it: its session has no other place in the sidebar (T-96).
+  rerender(<Badge id="s2" passive={false} />);
+  expect(
+    screen.getByRole("button", { name: "Open room Plan, which this session left" }),
+  ).toBeTruthy();
 });

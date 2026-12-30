@@ -165,10 +165,15 @@ function MemberRow(props: {
             <span className="truncate text-sm font-medium">{person.label}</span>
           </Button>
         </RowMenus>
-        <span className="ms-auto shrink-0">
-          {member.removedAt ? (
+        <span className="ms-auto flex shrink-0 items-center gap-2">
+          {member.removedAt && (
             <span className="text-xs text-muted-foreground">left {ago(member.removedAt)}</span>
-          ) : (
+          )}
+          {/* One who left is only worth a state while its session is on again (T-96). */}
+          {member.removedAt && session?.unread && (
+            <span className="text-xs text-status-info">Unread</span>
+          )}
+          {(!member.removedAt || (session && session.status !== "stopped")) && (
             <StatusLabel sessionId={member.sessionId} />
           )}
         </span>

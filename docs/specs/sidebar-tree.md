@@ -75,7 +75,8 @@ project), and a project's counts leave it out (`useDrawnOutside`). A node may
 gets no row (its own row stands for it, and has no chevron), yet stays in the
 tree, so one that keeps in view stays put under it; `TreeShape.folded` lists
 those keys, `treeShows` is false for them and `revealInTree` won't open them.
-A room folds in its members, and keeps in view while it needs the person, so
+A room folds in its members, and keeps in view while it needs the person
+(a session of it waits, failed or is unread), so
 a filtered-out ticket gives it up to the project with its members still in it
 (keep-view nodes move back ancestors first). A ticket's row opens at first while one of its sessions runs or
 waits for the person. A parent's children come in source `order`, then the order the

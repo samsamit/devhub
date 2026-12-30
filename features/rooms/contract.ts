@@ -92,8 +92,8 @@ export const Member = z.object({
     .nullable()
     .optional()
     .describe(
-      "When it was removed (rooms.removeMember): its session stopped, it gets no more " +
-        "messages and can't post; its transcript and messages stay. Null while it is a member.",
+      "When it was removed (rooms.removeMember): its session stopped and was archived, it gets " +
+        "no more messages and can't post; its transcript and messages stay. Null while it is a member.",
     ),
 });
 export type Member = z.infer<typeof Member>;

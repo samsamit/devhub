@@ -11,9 +11,10 @@ export const close = defineVerb({
   risk: "write",
   whileClosing: true,
   description:
-    "Closes a room: stops its members' sessions, its own lead's too (never the main lead's) " +
-    "and refuses further " +
-    "posts. The members' transcripts and the room's log stay. A proposal closes without " +
+    "Closes a room: stops the sessions of its members and its own lead (never the main " +
+    "lead's), archives them (one still mid-turn once its turn ends; sessions.unarchive brings " +
+    "one back) and refuses further posts. The transcripts and the room's log stay. A proposal " +
+    "closes without " +
     "starting anything. Returns the room.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),
@@ -29,6 +30,7 @@ async function closeRoom(ctx: VerbContext, projectId: string, roomId: string) {
   const room = roomIn(store, projectId, roomId);
   if (room.status === "closed") throw new VerbFailure("the room is closed already");
   const closed = store.update(roomId, { status: "closed" });
+  store.archiveAll(roomId);
   for (const m of room.members) {
     // A `lead` without a key is the main lead, joined before room leads: never stopped.
     if (!m.sessionId || m.removedAt || (m.name === LEAD && !store.hasKey(roomId, LEAD))) continue;

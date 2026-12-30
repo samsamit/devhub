@@ -1810,6 +1810,9 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
 
     unarchive: (id: string): SessionSummary => setArchived(mustGet(id), null),
 
+    /** Whether a restart cut the session off and dev-hub is still to resume it: its turn isn't over. */
+    willResume: (id: string): boolean => store.getRestartMark(id) !== null && store.restartResume(),
+
     /** The requests waiting for the user in live sessions, oldest first. */
     pending(projectId?: string): { sessionId: string; item: ChatItem }[] {
       return [...live.values()]

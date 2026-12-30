@@ -1180,6 +1180,12 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     const after = (await h.call<{ rooms: Room[] }>("rooms.list", {})).rooms[0]!;
     expect(after.status).toBe("proposed");
     expect(after.members.every((m) => m.sessionId === null)).toBe(true);
+    // The member it started is no room's now: archived, not left in the project (T-96).
+    const { sessions } = await h.call<{ sessions: { archivedAt: string | null }[] }>(
+      "sessions.list",
+      {},
+    );
+    expect(sessions.map((s) => Boolean(s.archivedAt))).toEqual([true]);
   });
 
   it("a member runs as its role's agent; the room's lead keeps rooms_post with rooms write off", async () => {
@@ -1679,6 +1685,103 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       await vi.waitFor(async () =>
         expect((await h.call<{ rooms: Room[] }>("rooms.list", {})).rooms[0]!.sincePerson).toBe(1),
       );
+    });
+  });
+
+  describe("the sessions of members who left are archived (T-96)", () => {
+    type Session = { id: string; status: string; archivedAt?: string | null };
+    type Hub = Awaited<ReturnType<typeof roomsHub>>;
+    const sessionOf = async (h: Hub, id: string) =>
+      (await h.call<{ sessions: Session[] }>("sessions.list", {})).sessions.find(
+        (s) => s.id === id,
+      )!;
+    const archived = async (h: Hub, id: string) => Boolean((await sessionOf(h, id)).archivedAt);
+    const idsOf = (h: Hub, room: Room) => ({ projectId: h.projectId, roomId: room.id });
+    const restart = async (h: Hub) => {
+      await h.rooms.start!(h.roomsCtx);
+      await h.rooms.stop?.("shutdown");
+    };
+
+    it("a removed member's once it stopped; brought back by the person, it stays", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const builder = h.session(room, "builder");
+      // Idle, so nothing but its place in the room keeps it from being archived.
+      const reviewer = h.session(room, "reviewer");
+      h.runOf(reviewer).push(sdk.init(`claude-${reviewer}`));
+      h.runOf(reviewer).push(sdk.result());
+      await vi.waitFor(async () => expect((await sessionOf(h, reviewer)).status).toBe("idle"));
+      await h.call("rooms.removeMember", { ...idsOf(h, room), name: "builder" });
+      await vi.waitFor(async () => expect(await archived(h, builder)).toBe(true));
+      expect((await sessionOf(h, builder)).status).toBe("stopped");
+      expect(await archived(h, reviewer)).toBe(false);
+      // Once only: neither the room's next change nor a restart archives it again.
+      await h.call("sessions.unarchive", { id: builder });
+      await h.call("rooms.removeMember", { ...idsOf(h, room), name: "reviewer" });
+      await vi.waitFor(async () => expect(await archived(h, reviewer)).toBe(true));
+      await restart(h);
+      expect(await archived(h, builder)).toBe(false);
+      // The room's close is the end of them all.
+      await h.call("rooms.close", idsOf(h, room));
+      await vi.waitFor(async () => expect(await archived(h, builder)).toBe(true));
+    });
+
+    it("one still mid-turn (the user loosened it) only when its turn ends", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const builder = h.session(room, "builder");
+      h.runOf(builder).push(sdk.init(`claude-${builder}`));
+      await h.call("sessions.setPermissionMode", { id: builder, mode: "acceptEdits" });
+      await h.ctx.as!("agent", { session: h.session(room, "lead") }).call!("rooms.removeMember", {
+        ...idsOf(h, room),
+        name: "builder",
+      });
+      await restart(h);
+      expect(await sessionOf(h, builder)).toMatchObject({ status: "running", archivedAt: null });
+      h.runOf(builder).push(sdk.result());
+      await vi.waitFor(async () => expect(await archived(h, builder)).toBe(true));
+    });
+
+    it("every member's and the room lead's when the room closes, never the main lead's", async () => {
+      const h = await roomsHub();
+      const leadId = await h.startLead();
+      const room = await h.openRoom();
+      const old = await h.openRoom({ members: [] });
+      // A room from before room leads: its `lead` is the main lead's chat, with no key.
+      h.db
+        .prepare(
+          "UPDATE rooms_members SET session_id = ?, key = NULL WHERE room_id = ? AND name = 'lead'",
+        )
+        .run(leadId, old.id);
+      await h.call("rooms.close", idsOf(h, old));
+      await h.call("rooms.close", idsOf(h, room));
+      for (const name of ["builder", "reviewer", "lead"]) {
+        await vi.waitFor(async () =>
+          expect(await archived(h, h.session(room, name)), name).toBe(true),
+        );
+      }
+      expect(await archived(h, leadId)).toBe(false);
+    });
+
+    it("those removed before this change at the next start, not the others of a room closed then", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const [builder, reviewer] = [h.session(room, "builder"), h.session(room, "reviewer")];
+      await h.call("sessions.stop", { id: builder });
+      await h.call("sessions.stop", { id: reviewer });
+      // The rows and the table as they stood before migration 006.
+      h.db
+        .prepare("UPDATE rooms_members SET removed_at = ?, key = NULL WHERE session_id = ?")
+        .run(new Date().toISOString(), builder);
+      h.db.prepare("UPDATE rooms_rooms SET status = 'closed' WHERE id = ?").run(room.id);
+      h.db.exec("ALTER TABLE rooms_members DROP COLUMN session_archived");
+      h.db
+        .prepare("DELETE FROM _migrations WHERE feature = 'rooms' AND id = ?")
+        .run("006-member-session-archived");
+      migrate(h.db, h.features);
+      await restart(h);
+      expect(await archived(h, builder)).toBe(true);
+      expect(await archived(h, reviewer)).toBe(false);
     });
   });
 

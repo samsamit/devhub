@@ -205,7 +205,7 @@ export function RemoveMemberDialog(props: {
     <ConfirmDialog
       open={name !== null}
       title={`Remove ${name ?? "the member"} from the room?`}
-      description="Its session stops and it gets no more messages. Its transcript and its messages stay, and you can add the role again under a new name."
+      description="Its session stops and is archived, and it gets no more messages. The crew still opens it, under Left, and its messages stay. You can add the role again under a new name."
       action="Remove"
       run={() => removeMember(room, name!, reason.trim() || undefined)}
       onClose={onClose}

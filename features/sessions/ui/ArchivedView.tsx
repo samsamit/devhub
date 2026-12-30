@@ -47,7 +47,8 @@ export function ArchivedView({ params }: { params: Record<string, string> }) {
           Archived sessions{name ? ` in ${name}` : ""}
         </h2>
         <p className="text-xs text-muted-foreground">
-          Out of the sidebar, never deleted. Writing to one, or Unarchive, brings it back.
+          Out of the sidebar, never deleted. Writing to one, or Unarchive, brings it back; a room
+          member's goes back under its room's crew.
         </p>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -93,8 +94,8 @@ function ArchivedList({ loaded, projectId }: { loaded: SessionSummary[]; project
         <EmptyHeader>
           <EmptyTitle>Nothing archived</EmptyTitle>
           <EmptyDescription>
-            A trigger can archive the sessions of done tickets; the sidebar's session menu opens
-            this list.
+            Sessions of closed rooms and of members removed from one are archived here, and a
+            trigger can archive those of done tickets.
           </EmptyDescription>
         </EmptyHeader>
       </Empty>

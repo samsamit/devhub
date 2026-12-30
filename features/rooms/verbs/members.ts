@@ -87,13 +87,13 @@ export const removeMember = defineVerb({
   risk: "write",
   whileClosing: true,
   description:
-    "Removes a member from a room: its session stops, it gets no more messages (those " +
+    "Removes a member from a room: its session stops and is archived, it gets no more messages (those " +
     "waiting for it are not delivered) and it can't post. Its transcript, its session and " +
     "its messages stay, and its name stays taken. The room's lead calls it when a member's " +
     "part is done or it isn't the right role; the main lead and the user may too; other " +
     "agents can't. `lead` can't be removed: close the room instead. A session the user put " +
     "in a looser mode than auto is theirs: an agent's remove leaves it running (stopped: " +
-    "false). The room's log shows who removed whom and why. Returns the room.",
+    "false), and it is archived once its turn ends. The room's log shows who removed whom and why. Returns the room.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),
     roomId: z.string().min(1).describe("The room."),

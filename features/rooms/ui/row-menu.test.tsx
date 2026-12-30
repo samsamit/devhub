@@ -153,6 +153,8 @@ it("lists the crew, the lead first, each with its state, opening its session on 
         [
           { id: "s-lead", status: "idle", permissionMode: "default" },
           { id: "s1", status: "running", permissionMode: "default" },
+          { id: "s2", status: "stopped", permissionMode: "default" },
+          { id: "s3", status: "waiting", permissionMode: "default" },
         ],
         (x) => x.id,
       ),
@@ -160,6 +162,13 @@ it("lists the crew, the lead first, each with its state, opening its session on 
   );
   draw({
     members: [
+      {
+        name: "back",
+        role: "lib:qa",
+        sessionId: "s3",
+        candidate: null,
+        removedAt: "2026-12-15T09:00:00Z",
+      },
       { name: "builder", role: "lib:builder", sessionId: "s1", candidate: null },
       {
         name: "old",
@@ -181,7 +190,7 @@ it("lists the crew, the lead first, each with its state, opening its session on 
     within(sub)
       .getAllByRole("menuitem")
       .map((i) => i.textContent),
-  ).toEqual(["Lead · Idle", "builder · Running"]);
+  ).toEqual(["Lead · Idle", "builder · Running", "back · left · Needs you"]);
   fireEvent.click(within(sub).getByRole("menuitem", { name: "builder · Running" }));
   expect(hub.opened).toEqual([[{ kind: "session", params: { id: "s1" } }, "right"]]);
 });

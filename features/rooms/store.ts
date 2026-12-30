@@ -89,6 +89,15 @@ export const migrations = [
     ALTER TABLE rooms_members ADD COLUMN removed_at TEXT;
     ALTER TABLE rooms_messages ADD COLUMN change TEXT;`,
   },
+  {
+    // Whether rooms archived the session of a member that left, or whose room closed (T-96):
+    // once, so one the person brings back stays. Rooms closed before keep their members'
+    // sessions as they are, folded under the room; those removed before are still to archive.
+    id: "006-member-session-archived",
+    sql: `ALTER TABLE rooms_members ADD COLUMN session_archived INTEGER NOT NULL DEFAULT 0;
+    UPDATE rooms_members SET session_archived = 1 WHERE removed_at IS NULL
+      AND room_id IN (SELECT id FROM rooms_rooms WHERE status = 'closed');`,
+  },
 ];
 
 export const DEFAULT_PAUSE_AFTER = 40;
@@ -306,6 +315,42 @@ export function createRoomsStore(db: DatabaseSync) {
       db.prepare(
         "UPDATE rooms_members SET removed_at = ?, key = NULL WHERE room_id = ? AND name = ?",
       ).run(now(), roomId, name);
+    },
+
+    /**
+     * Sessions no room works with any more and rooms hasn't archived yet: of members that
+     * left, and of closed rooms (one room's, one session's, or all). Never the main lead's
+     * chat, a `lead` with no key.
+     */
+    sessionsToArchive(of: { roomId?: string; sessionId?: string } = {}): string[] {
+      const rows = db
+        .prepare(
+          `SELECT m.session_id AS id FROM rooms_members m JOIN rooms_rooms r ON r.id = m.room_id
+           WHERE m.session_id IS NOT NULL AND m.session_archived = 0
+             AND (m.removed_at IS NOT NULL OR r.status = 'closed')
+             AND (m.name <> ? OR m.key IS NOT NULL)
+             AND (? IS NULL OR m.room_id = ?) AND (? IS NULL OR m.session_id = ?)`,
+        )
+        .all(
+          LEAD,
+          of.roomId ?? null,
+          of.roomId ?? null,
+          of.sessionId ?? null,
+          of.sessionId ?? null,
+        ) as { id: string }[];
+      return rows.map((r) => r.id);
+    },
+
+    /** The room closes: every session of it is to archive, one brought back since it left too. */
+    archiveAll(roomId: string): void {
+      db.prepare("UPDATE rooms_members SET session_archived = 0 WHERE room_id = ?").run(roomId);
+    },
+
+    /** Rooms archived this session: it doesn't again. */
+    sessionArchived(sessionId: string): void {
+      db.prepare("UPDATE rooms_members SET session_archived = 1 WHERE session_id = ?").run(
+        sessionId,
+      );
     },
 
     /** Whether this session is some room's own lead (joined with a key of its own). */

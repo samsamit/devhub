@@ -14,7 +14,14 @@ import {
   setTimerContext,
   stopTimer,
 } from "./rooms.ts";
-import { forgetStatuses, leadTalked, messagePosted, roomChanged, sessionChanged } from "./news.ts";
+import {
+  archiveLeft,
+  forgetStatuses,
+  leadTalked,
+  messagePosted,
+  roomChanged,
+  sessionChanged,
+} from "./news.ts";
 import { migrations } from "./store.ts";
 import { approve } from "./verbs/approve.ts";
 import { close } from "./verbs/close.ts";
@@ -52,7 +59,7 @@ export default defineFeature({
     "address one member when one is enough. Post with rooms.post; follow a room with " +
     "rooms.list and rooms.messages. A room pauses after rooms.settings' pauseAfter messages " +
     "without the user, and deliveries wait while Claude's usage limit holds. rooms.close " +
-    "stops the members and the room's lead. Rooms proposed before rooms were created at " +
+    "stops the members and the room's lead and archives their sessions. Rooms proposed before rooms were created at " +
     "once wait for the user to start (rooms.approve) or decline them.",
   summary: "Teams of agents in rooms: a room's lead adds members as the work needs them.",
   requires: ["projects", "sessions", "harness"],
@@ -85,6 +92,10 @@ export default defineFeature({
     await nameBriefs(ctx).catch((error: unknown) =>
       console.error("dev-hub: naming rooms' session briefs failed", error),
     );
+    // Members that left while their session still worked, or before T-96.
+    await archiveLeft(ctx).catch((error: unknown) =>
+      console.error("dev-hub: archiving the sessions of rooms' former members failed", error),
+    );
     void deliverOverdue(ctx);
   },
   stop: () => {
@@ -94,7 +105,7 @@ export default defineFeature({
   // A switch to an account with room delivers what waited for the old one's reset; a
   // message for the person marks the lead's session unread; what the lead and the person
   // say to each other outside posts joins the log; a member's failure goes to the lead
-  // (docs/specs/room-one-chat.md 3.3 to 3.5).
+  // (docs/specs/room-one-chat.md 3.3 to 3.5); the session of one that left is archived.
   on: {
     "sessions.account": accountChanged,
     "rooms.message": messagePosted,

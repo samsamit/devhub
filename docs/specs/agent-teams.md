@@ -303,7 +303,8 @@ the room's verbs.
   - With an API key or a cloud provider, `sessions.account` reports no plan
     limits. Rooms then never waits, and an API error shows in the member's
     session as it does today.
-- **Closing.** `rooms.close` stops the members' sessions (never the lead's).
+- **Closing.** `rooms.close` stops the members' and the room's own lead's
+  sessions (never the main lead's) and archives them (T-96, `room-members.md` 2).
   Their transcripts and the room's log stay. Rooms unbinds nothing in the
   lead's session: a post to a closed room is refused.
 
@@ -453,7 +454,7 @@ two match, so no new kind of scope is needed in core.
 | `rooms.resume` | write | `{ project: "projectId" }` | no (`agents: false`) | 1 | Resets the loop guard's count and delivers the waiting messages. |
 | `rooms.settings` | read | `"free"` | yes | 1 | The rooms settings: `pauseAfter`. |
 | `rooms.setPauseAfter` | write | `"free"` | no (`agents: false`) | 1 | Sets `pauseAfter` (0 = never pause). |
-| `rooms.close` | write, `whileClosing` | `{ project: "projectId" }` | yes | 1 | Stops the members (not the lead) and closes the room. |
+| `rooms.close` | write, `whileClosing` | `{ project: "projectId" }` | yes | 1 | Stops and archives the members and the room's own lead (not the main lead) and closes the room. |
 | `rooms.addMember` | write | `{ project: "projectId" }` | yes | 2 | Proposes one member for an open room (a member status `proposed \| joined`, added in slice 2). |
 | `rooms.approveMember` | approve | `{ project: "projectId" }` | no (approve) | 2 | The person's OK: starts the proposed member with the join brief. |
 | `rooms.release` | write | `{ project: "projectId" }` | no (`agents: false`) | 2 | Redelivers a not-delivered message as the person. |

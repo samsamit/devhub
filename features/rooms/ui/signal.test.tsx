@@ -78,12 +78,15 @@ describe("a room's state", () => {
     expect(roomState(room, of(s("lead1", "idle"))).kind).toBe("quiet");
   });
 
-  it("doesn't wait for a member who was removed", () => {
+  it("says when the session of one who left waits or is unread, not its work or failure (T-96)", () => {
     const left = { ...member("builder", "s1"), removedAt: "2026-12-15T09:00:00Z" };
-    const of1 = of(s("s1", "waiting"), s("lead1", "idle"));
-    expect(roomState({ ...room, members: [left, member("lead", "lead1")] }, of1).kind).toBe(
-      "quiet",
-    );
+    const withLeft = { ...room, members: [left, member("lead", "lead1")] };
+    const kind = (status: string, unread = false) =>
+      roomState(withLeft, of(s("s1", status, unread), s("lead1", "idle"))).kind;
+    expect(kind("waiting")).toBe("waiting");
+    expect(kind("idle", true)).toBe("forYou");
+    expect(kind("running")).toBe("quiet");
+    expect(kind("error")).toBe("quiet");
   });
 
   it("leaves a member's failure and unread to the lead", () => {

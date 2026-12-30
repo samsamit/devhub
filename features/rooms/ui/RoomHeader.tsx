@@ -37,6 +37,7 @@ import { CrewList, useCrew } from "./Crew.tsx";
 import { closeRoom, setPauseAfter, usePauseAfter, useProjectName } from "./data.ts";
 import { PersonAvatar } from "./MessageCard.tsx";
 import { peopleOf } from "./people.ts";
+import { CLOSE_ROOM } from "./RoomMenus.tsx";
 import { ResultsButton } from "./Results.tsx";
 import { ROW_STATE } from "./RoomRows.tsx";
 import { unreadForYou, useSeen } from "./seen.ts";
@@ -219,7 +220,7 @@ function RoomMenu(props: { room: Room; everything: boolean; onEverything: (on: b
       <ConfirmDialog
         open={dialog === "close"}
         title="Close this room?"
-        description="Its members' sessions stop (never the lead's). Their transcripts and the room's log stay."
+        description={CLOSE_ROOM}
         action="Close room"
         run={() => closeRoom(room)}
         onClose={() => setDialog(null)}

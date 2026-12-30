@@ -456,7 +456,7 @@ export async function nameBriefs(ctx: VerbContext): Promise<void> {
       }).catch((error: unknown) =>
         console.error(`dev-hub: rooms couldn't name ${m.sessionId}'s brief`, error),
       );
-      // A removed member's session is the person's again (roomChanged gave it back `all`).
+      // A removed member's session answers only the person (roomChanged gave it `all`).
       if (m.removedAt || !ctx.verb("sessions.setContact")) continue;
       await call(user, "sessions.setContact", {
         id: m.sessionId,

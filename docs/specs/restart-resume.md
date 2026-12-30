@@ -76,6 +76,8 @@ recording what it cut off.
   the owner's query. So a session is never resumed twice, and a session the user stopped never resumes.
   Members of a room closed with `rooms.close` were stopped that way, so they
   carry no mark.
+- While a marked session waits for its resume (the switch on), `ifIdle`
+  counts it as mid-turn: a trigger or a room doesn't archive it (T-96).
 
 ## 4. Resuming (start-up)
 

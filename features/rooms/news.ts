@@ -127,7 +127,35 @@ const seen = new Map<string, string>();
 /** Forgets the statuses seen (rooms' stop hook): the next start sees each session anew. */
 export const forgetStatuses = () => seen.clear();
 
-/** A member's session failed: its lead hears it once, through the room's queue. */
+/**
+ * Archives the sessions no room works with any more (T-96): a member's that left, every
+ * one of a closed room. Never mid-turn or while one waits for the person (an agent's remove
+ * leaves a session the user loosened running): it goes once its turn ends. Once each, so
+ * one the person brings back stays, until the room closes.
+ */
+export async function archiveLeft(
+  ctx: VerbContext,
+  of: { roomId?: string; sessionId?: string } = {},
+): Promise<void> {
+  if (!ctx.verb?.("sessions.archive")) return;
+  const store = createRoomsStore(ctx.db);
+  for (const id of store.sessionsToArchive(of)) {
+    try {
+      const { refused } = await call<{ refused?: string }>(ctx, "sessions.archive", {
+        id,
+        ifIdle: true,
+      });
+      if (!refused) store.sessionArchived(id);
+    } catch {
+      // Deleted, or dev-hub is shutting down: the next start tries again.
+    }
+  }
+}
+
+/**
+ * A member's session failed: its lead hears it once, through the room's queue. One whose
+ * member left, or whose room closed, is archived when its turn ends.
+ */
 export async function sessionChanged(event: HubEvent, ctx: VerbContext): Promise<void> {
   const { session } = event as unknown as {
     session?: { id: string; parentId: string | null; status: string };
@@ -138,6 +166,7 @@ export async function sessionChanged(event: HubEvent, ctx: VerbContext): Promise
   const member = store.memberOfSession(session.id);
   if (!member) {
     seen.delete(session.id);
+    await archiveLeft(ctx, { sessionId: session.id });
     return;
   }
   seen.set(session.id, session.status);
@@ -159,13 +188,15 @@ export async function sessionChanged(event: HubEvent, ctx: VerbContext): Promise
 }
 
 /**
- * A member left the room, or the room closed: its session is the person's
- * again, so it may ask and its turns are news (`contact` all). In rooms' own
+ * A member left the room, or the room closed: its session is archived, and the
+ * person's if they write to it: it may ask then and its turns are news
+ * (`contact` all). In rooms' own
  * context: the room's lead may remove a member, but giving the session back
  * is rooms' doing, never the agent's call. Unchanged contacts change nothing.
  */
 export async function roomChanged(event: HubEvent, ctx: VerbContext): Promise<void> {
   const { room } = event as unknown as { room: Room };
+  await archiveLeft(ctx, { roomId: room.id });
   if (!ctx.verb?.("sessions.setContact")) return;
   const store = createRoomsStore(ctx.db);
   const gone = room.members.filter(

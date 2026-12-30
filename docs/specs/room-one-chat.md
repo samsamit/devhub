@@ -164,7 +164,7 @@ urgent state:
 | --- | --- | --- |
 | Needs you | the lead asks, or a permission waits in any of its sessions or their subagents | hand, waiting |
 | Error | the lead failed | circled x, danger |
-| For you | the room is unread (3.3) | dot, info |
+| For you | the room is unread (3.3), or the session of one who left is (T-96) | dot, info |
 | Working | any session in the room runs | spinner, info |
 | Paused | the loop guard paused it | pause, warning |
 | Quiet, Closed | none of the above | people, muted |
@@ -181,7 +181,8 @@ urgent state:
 plain sessions under the project. Core's tree gets a node flag, `folds`, set
 on the room node (built 2026-12-15; the flag sits on the node its feature owns,
 since rooms doesn't own its members' session nodes): what is under it isn't
-drawn, but stays in the tree with it. So a waiting member stays with its room.
+drawn, but stays in the tree with it. So a waiting member stays with its room,
+and one that left stays too (T-96).
 A member that is also linked straight to the ticket keeps its row there: the
 ticket's claim comes first. Neither existing flag fits: a
 `hidden` node pushes a waiting session out to the project, and an `outside`

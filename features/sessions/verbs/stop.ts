@@ -8,8 +8,8 @@ export const ifIdle = z
   .boolean()
   .optional()
   .describe(
-    "true: act only if the session isn't mid-turn (running or starting) right now, nor waiting " +
-      "for the person unless includeWaiting; otherwise do nothing and say why in `refused`.",
+    "true: act only if the session isn't mid-turn (running, starting, or cut off by a " +
+      "restart and about to resume) right now, nor waiting for the person unless includeWaiting; otherwise do nothing and say why in `refused`.",
   );
 export const includeWaiting = z
   .boolean()
@@ -23,6 +23,7 @@ export function busyFor(
 ): "mid-turn" | "waiting" | undefined {
   const s = input.ifIdle ? host.find(id) : undefined;
   if (s?.status === "running" || s?.status === "starting") return "mid-turn";
+  if (s && host.willResume(id)) return "mid-turn";
   return s?.status === "waiting" && !input.includeWaiting ? "waiting" : undefined;
 }
 export const refused = z

@@ -203,6 +203,18 @@ describe("which sessions resume", () => {
     expect(resumes()).toHaveLength(0);
   });
 
+  it("counts as mid-turn for ifIdle until it resumed: an archive or stop waits (T-96)", async () => {
+    await switchOn();
+    const { session } = await running();
+    await restart(10_000);
+    expect(await status(session.id)).toBe("stopped");
+    const archive = () => verb("archive", { id: session.id, ifIdle: true });
+    expect(await archive()).toMatchObject({ refused: "mid-turn" });
+    // With the switch off it won't resume: nothing to wait for.
+    await verb("setRestartResume", { on: false });
+    expect(await archive()).not.toHaveProperty("refused");
+  });
+
   it("keeps the marks it hasn't sent when dev-hub stops again mid-pass", async () => {
     await switchOn();
     await running();

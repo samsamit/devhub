@@ -38,7 +38,8 @@ separate approval of creating a room."
   in the ticket's workspace with the ticket in their brief. Refused while
   tickets is off. Rooms still stores no link of its own (D8).
 - Whole or nothing: when the lead or a member fails to start, what started
-  stops, the room lead retires, the room row goes, and the call fails.
+  stops and is archived, the room lead retires, the room row goes, and the
+  call fails.
 - The room lead's first turn is its join brief, sent once the initial
   members joined, so it lists them.
 
@@ -75,6 +76,15 @@ separate approval of creating a room."
   deliveries (waiting ones become "not delivered"). Its transcript, its
   session and its messages stay; it shows as left. `lead` can't be removed:
   close the room instead.
+- **Its session is archived** (T-96) once it stopped, and a closed room's
+  members' and own lead's with it: rooms does it, never mid-turn (one left
+  running goes when its turn ends, one a restart cut off after it resumed)
+  and once each, so one brought back stays until the room closes. At start-up
+  it archives what it missed, also members removed before T-96. An archived
+  session is still found by search and opened from the room's crew; its
+  messages stay in the log. Not archived, it sits under its room, folded in as
+  the members are, never loose in the project: the room shows when it waits or
+  is unread, and its requests.
 - **The loop guard and the usage limit.** An agent's add starts a turn, so
   it counts once toward the loop guard like a delivered message, and is
   refused while the room is paused or Claude's usage limit holds (the
@@ -158,6 +168,9 @@ member keeps its link (it's still the ticket's session, stopped).
 
 ## Storage
 
+Migration `006-member-session-archived`: `rooms_members` gets
+`session_archived` (rooms closed before it count as done).
+
 Migration `005-room-members`: `rooms_members` gets `part`, `removed_at`;
 `rooms_messages` gets `change` (JSON, null for a message).
 
@@ -174,6 +187,8 @@ Migration `005-room-members`: `rooms_members` gets `part`, `removed_at`;
   startedBy is the room lead.
 - removeMember stops the session, refuses its key and posts to it, marks
   waiting deliveries not delivered; `lead` can't be removed.
+- a removed member's session and a closed room's are archived once stopped,
+  never mid-turn, once each; those removed before at the next start.
 - the log carries each change; a change by the person reaches `lead`.
 - a member added later to a linked room gets the ticket tools.
 - a proposal from before starts with Start (rooms.approve), the lead added.

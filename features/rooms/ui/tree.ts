@@ -24,10 +24,14 @@ import {
 } from "./data.ts";
 import { roomState } from "./signal.ts";
 
-/** Whether the room needs the person now: a session of it waits, or it is a proposal. */
+/**
+ * Whether the room needs the person now: a session of it waits, failed or is unread, or it
+ * is a proposal. Those sessions keep in view themselves: a room that went with a hidden
+ * ticket would leave them loose in the project (T-96).
+ */
 const needsPerson = (room: Room, sessions: ReadonlyMap<string, MemberSession>) => {
   const kind = roomState(room, sessions).kind;
-  return kind === "waiting" || kind === "proposed";
+  return kind === "waiting" || kind === "proposed" || kind === "error" || kind === "forYou";
 };
 
 export const CLOSED = "rooms.closed";
@@ -56,8 +60,8 @@ export function roomNodes(
     });
     for (const member of room.members) {
       // The room's lead too: its session is the room's own (docs/specs/room-lead.md).
-      // A removed member's session is the person's again: back in its project.
-      if (member.sessionId && !member.removedAt) {
+      // One that left keeps its place here, never loose in the project (T-96).
+      if (member.sessionId) {
         claims.push({
           child: { kind: "session", id: member.sessionId },
           parent: { kind: "room", id },
@@ -89,7 +93,7 @@ export function placementOf(
     .map((id) => {
       const r = rooms.items.get(id);
       if (!r) return id;
-      const members = r.members.map((m) => (m.removedAt ? "" : (m.sessionId ?? "")));
+      const members = r.members.map((m) => m.sessionId ?? "");
       return `${id}:${r.projectId}:${r.status}:${needsPerson(r, sessions)}:${members.join(",")}`;
     })
     .join("|");

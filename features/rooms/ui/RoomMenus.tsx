@@ -32,6 +32,11 @@ type RoomDialog = { kind: "close"; roomId: string } | { kind: "error"; message: 
 const dialog = observable<RoomDialog | null>(null);
 const closeDialog = () => dialog.set(null);
 
+/** What closing a room does, as its confirmation says it. */
+export const CLOSE_ROOM =
+  "Its sessions stop and are archived; the main lead's chat goes on. The room's log stays, " +
+  "and its crew still opens each session.";
+
 /**
  * The room's crew, each with its session's state, opening that session on the
  * right (docs/specs/room-one-chat.md 4): its members aren't rows of their own.
@@ -39,11 +44,13 @@ const closeDialog = () => dialog.set(null);
 function crewActions(room: Room, sessions: ReadonlyMap<string, MemberSession>): RowAction[] {
   const items = (list: Room["members"]): RowAction[] =>
     list.flatMap((m) => {
-      if (m.removedAt || !m.sessionId) return [];
+      if (!m.sessionId) return [];
       const sessionId = m.sessionId;
       const status = sessions.get(sessionId)?.status;
+      // One who left is listed only while its session is on again; the room's Crew has them all.
+      if (m.removedAt && (!status || status === "stopped")) return [];
       const state = status ? SESSION_STATUS[status]?.label : undefined;
-      const name = m.name === LEAD ? "Lead" : m.name;
+      const name = m.name === LEAD ? "Lead" : m.removedAt ? `${m.name} · left` : m.name;
       return [
         {
           type: "item" as const,
@@ -54,7 +61,8 @@ function crewActions(room: Room, sessions: ReadonlyMap<string, MemberSession>): 
     });
   // The lead first, apart from the crew the row counts.
   const lead = items(room.members.filter((m) => m.name === LEAD));
-  const crew = items(room.members.filter((m) => m.name !== LEAD));
+  const others = room.members.filter((m) => m.name !== LEAD);
+  const crew = items([...others.filter((m) => !m.removedAt), ...others.filter((m) => m.removedAt)]);
   return lead.length > 0 && crew.length > 0
     ? [...lead, { type: "separator" }, ...crew]
     : [...lead, ...crew];
@@ -140,7 +148,7 @@ export function RoomMenuDialogs() {
       key={room.id}
       open
       title={`Close the room “${room.title}”?`}
-      description="Its members' sessions stop (never the lead's). Their transcripts and the room's log stay."
+      description={CLOSE_ROOM}
       action="Close room"
       run={() => closeRoom(room)}
       onClose={closeDialog}

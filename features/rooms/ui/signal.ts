@@ -4,7 +4,8 @@
 // (the lead failed: a member's failure is the lead's news), For you (the room
 // is unread: the lead's session, which a message for the person marks), Working
 // (any session runs), Paused (the loop guard), then quiet. A proposal from
-// before T-67 keeps "Proposed".
+// before T-67 keeps "Proposed". The session of a member who left has no other
+// place in the sidebar (T-96): it waiting or unread shows here, its work doesn't.
 
 import { useItemState } from "@dev-hub/core/client";
 import { LEAD, type Room } from "../contract.ts";
@@ -41,13 +42,19 @@ export function roomState(
     const s = sessions.get(id);
     return s ? [s] : [];
   });
-  if (live.some((s) => s.status === "waiting")) return { kind: "waiting" };
+  const left = room.members.flatMap((m) => {
+    const s = m.removedAt && m.sessionId ? sessions.get(m.sessionId) : undefined;
+    return s ? [s] : [];
+  });
+  if ([...live, ...left].some((s) => s.status === "waiting")) return { kind: "waiting" };
   const lead = leadId ? sessions.get(leadId) : undefined;
   // A room with no lead of its own (before T-67) has no one else to hear of a member's failure.
   if (leadId ? lead?.status === "error" : live.some((s) => s.status === "error")) {
     return { kind: "error" };
   }
-  if (leadId ? lead?.unread === true : forYouFallback) return { kind: "forYou" };
+  if ((leadId ? lead?.unread === true : forYouFallback) || left.some((s) => s.unread)) {
+    return { kind: "forYou" };
+  }
   if (live.some((s) => s.status === "running" || s.status === "starting")) {
     return { kind: "working" };
   }

@@ -100,8 +100,8 @@ export function leadBriefParts(
           "needs with `rooms_addMember`: a hired role from `rooms_roster`, a name, its own part " +
           "of the goal (what to do, whom to report to) and why. No OK is needed, and the user " +
           "sees each change in the room's log. Remove a member with `rooms_removeMember` (and " +
-          "why) once its part is done or it is the wrong role: its session stops, its " +
-          "transcript stays.",
+          "why) once its part is done or it is the wrong role: its session stops and is " +
+          "archived, its transcript stays.",
         "- Watch for work that no member's role fits. Then add a role that fits, or, when no " +
           "hired role does, ask the recruiter for one with `hiring_request` (the need, the " +
           "room's context, the limits); the user decides on the hire, and you hear when they " +

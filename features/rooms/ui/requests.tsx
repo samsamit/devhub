@@ -22,12 +22,12 @@ type Asks = readonly RoomAsk[];
 
 const none: Asks = [];
 
-/** Every live session of the room's requests, the longest waiting first. */
+/** Every session of the room's requests, of those who left too, the longest waiting first. */
 export function roomAsks(room: Room, read: ItemRequests["read"]): Asks {
   if (room.status === "closed" || room.status === "proposed") return none;
   return room.members
     .flatMap((m) =>
-      m.sessionId && !m.removedAt
+      m.sessionId
         ? read(m.sessionId).map((r) => ({ ...r, member: m.name, sessionId: m.sessionId! }))
         : [],
     )

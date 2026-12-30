@@ -53,7 +53,7 @@ it("puts open rooms under their project, newest first, folds the closed ones and
             { name: "dev", role: "lib:dev", sessionId: "s1" },
             { name: "lead", role: "lead", sessionId: "s-lead" },
             { name: "late", role: "lib:qa", sessionId: null },
-            // Removed: its session goes back to its project.
+            // Removed: its session stays under the room, never loose in the project (T-96).
             {
               name: "gone",
               role: "lib:qa",
@@ -77,6 +77,7 @@ it("puts open rooms under their project, newest first, folds the closed ones and
   expect(claims).toEqual([
     { child: { kind: "session", id: "s1" }, parent: { kind: "room", id: "new" } },
     { child: { kind: "session", id: "s-lead" }, parent: { kind: "room", id: "new" } },
+    { child: { kind: "session", id: "s-gone" }, parent: { kind: "room", id: "new" } },
   ]);
 });
 
@@ -108,16 +109,20 @@ it("loads while the tree shows it, and offers New room through the New button an
 it("rebuilds its nodes only when a room moves, closes, waits or changes members", async () => {
   const { placementOf } = await import("./tree.ts");
   const member = { name: "d", role: "lib:d", sessionId: "s1" };
-  const of = (over: Partial<Room> = {}, status = "idle") =>
+  const of = (over: Partial<Room> = {}, status = "idle", unread = false) =>
     placementOf(
       fromItems([room("r", { members: [member], ...over })], (r) => r.id),
-      new Map([["s1", { id: "s1", status, permissionMode: "default" }]]),
+      new Map([["s1", { id: "s1", status, permissionMode: "default", unread }]]),
     );
-  // Neither a message nor a turn that starts.
+  // Neither a message, a turn that starts, nor a member that leaves (it stays under the room).
   expect(of({ sincePerson: 3, updatedAt: "later" }, "running")).toBe(of());
   expect(of({ status: "closed" })).not.toBe(of());
   expect(of({}, "waiting")).not.toBe(of());
-  expect(of({ members: [{ ...member, removedAt: "x" }] })).not.toBe(of());
+  // An unread one that left keeps the room in view, or it would go loose under a hidden ticket.
+  const left = { members: [{ ...member, removedAt: "x" }] };
+  expect(of(left, "idle", true)).not.toBe(of(left));
+  expect(of({ members: [{ ...member, removedAt: "x" }] })).toBe(of());
+  expect(of({ members: [member, { ...member, name: "e", sessionId: "s2" }] })).not.toBe(of());
 });
 
 it("hides a Closed rooms folder whose rooms all sit under tickets", async () => {

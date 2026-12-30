@@ -22,6 +22,7 @@ import {
 } from "@dev-hub/core/client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Comment, LinkInfo, Ticket } from "../contract.ts";
+import type { StartAs } from "../customisations.ts";
 import {
   applyRoomEvent,
   applySessionEvent,
@@ -98,10 +99,16 @@ const resummarise = () => {
 };
 roomsStore.subscribe(resummarise);
 
+/** Whether the rooms feature runs, so a ticket can start in a room. */
+export const roomsOn = observable(false);
+/** Whether sessions and rooms came in once: before, a ticket's live work can't be told. */
+export const workLoaded = observable(false);
+
 /** The rooms, loaded only while the rooms feature runs (tickets doesn't require it). */
 function reloadRooms(on: boolean) {
+  roomsOn.set(on);
   if (!on) return roomsStore.reset(emptyState);
-  void callVerb<{ rooms: RoomItem[] }>("rooms.list")
+  return callVerb<{ rooms: RoomItem[] }>("rooms.list")
     .then(({ rooms }) => roomsStore.reset(fromItems(rooms.map(roomLiteOf), (r) => r.id)))
     .catch(() => roomsStore.reset(emptyState));
 }
@@ -132,13 +139,14 @@ export async function reload() {
   } catch (error) {
     loadState.set({ state: "error", message: errorText(error) });
   }
-  void callVerb<{ sessions: SessionLite[] }>("sessions.list")
+  const sessions = callVerb<{ sessions: SessionLite[] }>("sessions.list")
     .then(({ sessions }) => sessionsStore.reset(fromItems(sessions.map(liteOf), (s) => s.id)))
     .catch(() => undefined);
   // Rooms only while it runs: core's list of running features says (no failing call).
-  void callVerb<{ features: { name: string }[] }>("hub.features")
+  const rooms = callVerb<{ features: { name: string }[] }>("hub.features")
     .then(({ features }) => reloadRooms(runsRooms(features)))
     .catch(() => undefined);
+  void Promise.all([sessions, rooms]).then(() => workLoaded.set(true));
 }
 
 const runsRooms = (features: unknown) =>
@@ -173,7 +181,7 @@ function onEvent(event: HubEvent) {
   if (event.type.startsWith("projects.")) projectsStore.dispatch(event);
   if (event.type.startsWith("rooms.")) roomsStore.dispatch(event);
   // Rooms switched on or off: its rooms show, or drop out, at once.
-  if (event.type === "hub.features") reloadRooms(runsRooms(event.features));
+  if (event.type === "hub.features") void reloadRooms(runsRooms(event.features));
 }
 
 let users = 0;
@@ -329,8 +337,10 @@ export const unlinkRoom = (t: Ticket, roomId: string) =>
 /** A page is linked by its own feature's verb; null unlinks it. */
 export const linkPage = (projectId: string, id: string, ticketId: string | null) =>
   callVerb("pages.link", { projectId, id, ticketId });
-export const startSession = (t: Ticket, prompt: string) =>
-  callVerb<{ session: { id: string } }>("tickets.start", {
+/** Starts the ticket in a session or a room; a room it already has open comes back as it is. */
+export const startTicket = (t: Ticket, as: StartAs, prompt: string) =>
+  callVerb<{ session?: { id: string }; room?: { id: string }; existing?: true }>("tickets.start", {
     ...ids(t),
+    as,
     ...(prompt.trim() ? { prompt } : {}),
   });

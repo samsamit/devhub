@@ -69,9 +69,7 @@ import {
   CopyIcon,
   ExternalLinkIcon,
   LinkIcon,
-  PlayIcon,
   SquareKanbanIcon,
-  PlusIcon,
   SquareArrowOutUpRightIcon,
   UnlinkIcon,
   UsersIcon,
@@ -90,6 +88,7 @@ import type { LinkInfo, Source, Ticket } from "../contract.ts";
 import { fieldValue, optionsOf, threadOf, type FieldDef } from "../structure.ts";
 import { BoardButton } from "./BoardView.tsx";
 import { ticketOption } from "./context.ts";
+import { StartButton } from "./start.tsx";
 import { canChange, fillerOf, liveSource, sourceTitle, ticketActions, useTicket } from "./card.tsx";
 import { TicketMarks } from "./BoardView.tsx";
 import {
@@ -219,7 +218,7 @@ const WORK = "work";
 export const TICKET_HEADER = "tickets.header";
 
 function TicketPage({ ticket, pane }: { ticket: Ticket; pane: PaneId }) {
-  // Other features' entries for a ticket (rooms: Work in a room…).
+  // Other features' entries for a ticket (rooms: New room with members…).
   const others = useItemActions("ticket");
   const project = useItem(projectsStore, ticket.projectId);
   const [error, setError] = useState<string>();
@@ -447,16 +446,7 @@ function TicketHeader(props: {
             <Part key={i} id={ticket.id} passive={false} />
           ))}
           <div className="ms-auto flex items-center gap-1">
-            <Button
-              variant="outline"
-              size="xs"
-              onClick={() =>
-                openDialog({ kind: "session", ticketId: ticket.id, pane: besidePane(pane) })
-              }
-            >
-              <PlayIcon />
-              Start work
-            </Button>
+            <StartButton ticket={ticket} pane={besidePane(pane)} />
             {projectName && (
               <BoardButton projectId={ticket.projectId} name={projectName} pane={pane} withText />
             )}
@@ -826,14 +816,7 @@ function SessionsSection(props: { ticket: Ticket; pane: PaneId; run: Run; tone?:
   return (
     <section aria-label="Sessions" className="flex flex-col gap-2">
       <SectionHeader title={<Toned tone={props.tone}>Sessions</Toned>}>
-        <Button
-          variant="outline"
-          size="xs"
-          onClick={() => openDialog({ kind: "session", ticketId: ticket.id, pane: to })}
-        >
-          <PlusIcon />
-          New session
-        </Button>
+        <StartButton ticket={ticket} pane={to} more />
         <Button
           variant="outline"
           size="xs"
@@ -845,7 +828,7 @@ function SessionsSection(props: { ticket: Ticket; pane: PaneId; run: Run; tone?:
       </SectionHeader>
       {ticket.sessionIds.length === 0 && rooms.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No sessions yet. Start one with New session, or link one that's already working.
+          No work yet. Start it here, or link a session that's already working.
         </p>
       ) : (
         // The rows' icons line up with the column; their hover goes a little past it.

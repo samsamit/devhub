@@ -503,8 +503,8 @@ keyed by it, so reordering actions keeps a script's pin. An action is a zod
 discriminated union: `notify {text}`, `reportToLead
 {text}`, `comment {text}`, `stopSessions {includeWaiting}`, `archiveSessions`;
 later `moveTicket {state}`, `startSession {prompt, permissionMode, model?,
-bindTicket}`, `removeWorkspace {requireMerged, worktreeOnly}` and `script
-{timeoutSec}`. Sessions gain `archived_at`.
+bindTicket, as?}`, `removeWorkspace {requireMerged, worktreeOnly}` and
+`script {timeoutSec}`. Sessions gain `archived_at`.
 
 ## 13. Verbs and events
 
@@ -656,6 +656,21 @@ shows one concept would do, merging is its own ticket.
   steer the job (ADR 0002). Class is `changes`, `yours` in a looser mode (`classOfAction`): an
   all-projects trigger needs the opt-in for it, and `triggers.setOn` is the person's anyway.
   The mode is part of the definition hash like any option.
+- `startSession` with `as: "room"` (T-97; only with `bindTicket`, no model and no mode) starts the
+  ticket in a room through `tickets.start`.
+  - Session or room is settled when the trigger is created and stored (only `room` is; none is a
+    session), so the approval pins it (ADR 0014): the project's `start` customisation, which an
+    agent may write, never changes an approved trigger. Left out, a new bound job in default mode
+    with no model takes what the project's tickets start as then; in an all-projects trigger it is
+    a session. `triggers.update` never reads the
+    setting: a job that doesn't say stays what it was, a new one is a session, since the person's
+    edit of a trigger that is on is approved with it. The form always says which, and notes when
+    the project starts tickets in a room.
+  - The room's members start in the person's start mode, which may be a looser one. So it is
+    `yours`, as a looser mode is, and the sentence, the diff and the dry run say whose mode it is.
+  - Its lead's session is the job. It is at work while anyone in the room is, for the cap and for
+    one per item. A room member's session is no item of a trigger that starts sessions, when a
+    trigger started the room. The action is `skipped` while the ticket has a room that isn't closed.
 - Rights at the field level: `triggers.create` and `update` refuse an agent's looser mode. An
   agent's `update` that leaves `actions` out keeps no looser mode: it goes back to `default`
   (the trigger needs the person's approval again either way, and shows the diff).

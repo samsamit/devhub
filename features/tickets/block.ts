@@ -221,6 +221,10 @@ export const ROOM_NOTE =
 /** tickets.get's `brief`: the block, then the note for room members. */
 export const roomBrief = (block: string) => `${block}\n\n${ROOM_NOTE}`;
 
+/** The goal of a room started on a ticket (T-97): tickets.get's brief, then the person's message, if any. */
+export const roomGoal = (block: string, message: string | undefined) =>
+  [roomBrief(block), ...(message?.trim() ? [message.trim()] : [])].join("\n\n---\n\n");
+
 /** A ticket session's first message: the block, then the person's own message after `---`. */
 export function firstPrompt(
   brief: string,

@@ -45,6 +45,21 @@ const approval = (t: Stored, at: string) =>
     approvedAt: at,
   }) as const;
 
+/**
+ * A job that doesn't say how it starts its ticket stays what it was, or is a
+ * session: only triggers.create reads the project's setting. A new trigger is
+ * off, so the person sees what it came to before it runs; an edit of one that
+ * is on is approved with it.
+ */
+const keepStartAs = (old: Stored, actions: Stored["actions"]): Stored["actions"] =>
+  actions.map((a) => {
+    if (a.type !== "startSession" || !a.bindTicket || a.as) return a;
+    const was = old.actions.find((b) => b.id === a.id);
+    const own = (a.permissionMode && a.permissionMode !== "default") || a.model;
+    const room = !own && was?.type === "startSession" && was.as === "room";
+    return { ...a, as: room ? "room" : "session" };
+  });
+
 export const update = (engine: Engine) =>
   defineVerb({
     name: "triggers.update",
@@ -101,14 +116,17 @@ export const update = (engine: Engine) =>
         conditions: input.conditions ?? old.conditions,
         heldForMin: input.heldForMin ?? old.heldForMin,
         // An agent's edit never keeps a looser mode the person chose: it goes back to default (spec 6).
-        actions: (input.actions ??
-          (isAgent(ctx)
-            ? old.actions.map((a) =>
-                a.type === "startSession" && isLoose(a.permissionMode)
-                  ? { ...a, permissionMode: "default" }
-                  : a,
-              )
-            : old.actions)) as Stored["actions"],
+        actions: keepStartAs(
+          old,
+          (input.actions ??
+            (isAgent(ctx)
+              ? old.actions.map((a) =>
+                  a.type === "startSession" && isLoose(a.permissionMode)
+                    ? { ...a, permissionMode: "default" }
+                    : a,
+                )
+              : old.actions)) as Stored["actions"],
+        ),
         allowYoursAll: input.allowYoursAll ?? old.allowYoursAll,
       };
       const checked = await checkDefinition(ctx, next);

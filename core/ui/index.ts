@@ -113,6 +113,7 @@ export {
   MessageGroup,
   MessageHeader,
 } from "./components/message.tsx";
+export { ButtonGroup } from "./components/button-group.tsx";
 export { Bubble, BubbleContent, BubbleGroup, BubbleReactions } from "./components/bubble.tsx";
 export { Marker, MarkerContent, MarkerIcon } from "./components/marker.tsx";
 export {

@@ -86,7 +86,8 @@ export default defineFeature({
     "the project's ordered list (each open or done) and the fields its structure names. " +
     "Find work with tickets.list and tickets.get. Change it with tickets.create, " +
     "tickets.update (title, state) and tickets.setFields, which replaces the values it is " +
-    "given, so read them first. Start work with tickets.start, or attach a session with " +
+    "given, so read them first. Start work with tickets.start, in a session or a room (`as`; " +
+    "left out, the project's start customisation decides), or attach a session with " +
     "tickets.link; each linked session may read the project's tickets, rewrite its own " +
     "ticket's fields and post to its thread, nothing more. A link field holds a URL, a path in the project, or a path in " +
     "Claude Code's plans folder; read the file with a session's own tools. dev-hub never " +
@@ -97,9 +98,10 @@ export default defineFeature({
     "shows in its start, end and below slots, and when), page (the ticket page's " +
     "sections) and board (the board as a tree of containers: groups that lay out rows and columns, " +
     "and lists that take tickets by their own rule, first match in document order wins; " +
-    "splits by state or a field, sorting, colours, folds; tickets.boardPresets gives whole boards to start from). A removed field's values stay stored and come back with it. A project may " +
+    "splits by state or a field, sorting, colours, folds; tickets.boardPresets gives whole boards to start from) and start (whether a ticket starts in a session or a room). A removed field's values stay stored and come back with it. A project may " +
     "add a comment thread (a comments field); post to it with tickets.comment and read it " +
-    "with tickets.comments. A room (rooms) is one way to work a ticket: get the ticket's " +
+    "with tickets.comments. A room (rooms) is one way to work a ticket: start it with " +
+    "tickets.start (as room), whose lead adds members; to name the first members yourself, get the ticket's " +
     "brief with tickets.get, then create the room with the brief in its goal and the " +
     "ticket named (rooms.create's ticketId), which links it before any member starts; " +
     "tickets.link (roomId) links a room that runs already. Its members but the lead, also " +

@@ -121,7 +121,8 @@ function hub(
   const rooms: FakeRoom[] = [];
   let roomsGate: Promise<void> = Promise.resolve();
   let harnessGate: Promise<void> = Promise.resolve();
-  const flags = { failBind: false };
+  const flags = { failBind: false, failRoom: "" };
+  const roomCreates: { input: any; caller?: string; session?: string }[] = [];
   /** As the host refuses a session that was deleted. */
   const mustExist = (id: string) => {
     if (!sessions.some((s) => s.id === id)) {
@@ -218,6 +219,25 @@ function hub(
                 roomsGate = Promise.resolve();
                 await gate;
                 return { rooms: rooms.filter((r) => !projectId || r.projectId === projectId) };
+              }),
+              // As the real verb: the room starts with its lead and is linked before it answers.
+              any("rooms.create", "write", async (input, ctx) => {
+                roomCreates.push({ input, caller: ctx.caller, session: ctx.session });
+                // Once: the next create goes through.
+                const refusal = flags.failRoom;
+                flags.failRoom = "";
+                if (refusal) throw new VerbFailure(refusal);
+                const room: FakeRoom = {
+                  id: `r${rooms.length + 1}`,
+                  projectId: input.projectId,
+                  title: input.title,
+                  status: "open",
+                  members: [{ name: "lead", role: "lead", sessionId: "room-lead" }],
+                };
+                rooms.push(room);
+                const { projectId, ticketId } = input;
+                await ctx.call!("tickets.link", { projectId, ticketId, roomId: room.id });
+                return { room };
               }),
             ],
           }),
@@ -347,6 +367,7 @@ function hub(
     registry,
     providerCtx,
     rooms,
+    roomCreates,
     addRoom,
     home,
     paths,
@@ -635,6 +656,97 @@ describe("tickets.start", () => {
     expect(h.starts[0]).toMatchObject({ caller: "user", session: "lead-1" });
     expect(h.starts[0]!.input.prompt).toMatch(/---\n\nStart work on this ticket\.$/);
     expect(h.bound.get(session.id)).toHaveLength(3);
+  });
+});
+
+describe("tickets.start as a room (T-97)", () => {
+  const T1 = { projectId: "p1", ticketId: "T-1" };
+
+  it("creates a room on the ticket as the caller: its brief as the goal, then the message, no members", async () => {
+    const h = hub({ rooms: true });
+    await h.newTicket("Export invoices", "p1", { description: "Customers need a CSV." });
+    const { brief } = await h.call("tickets.get", T1);
+    const out = await h.agent(
+      "tickets.start",
+      { ...T1, as: "room", prompt: "Begin with the parser." },
+      "lead-1",
+    );
+    expect(h.roomCreates).toEqual([
+      {
+        input: {
+          ...T1,
+          ticketId: expect.any(String),
+          title: "T-1 · Export invoices",
+          goal: `${brief}\n\n---\n\nBegin with the parser.`,
+        },
+        // As the caller: rooms' own rules hold (a room's lead starts none, who proposed it).
+        caller: "agent",
+        session: "lead-1",
+      },
+    ]);
+    expect(out).toEqual({ room: expect.objectContaining({ id: "r1", status: "open" }) });
+    expect(h.starts).toHaveLength(0);
+    expect((await h.call("tickets.get", T1)).ticket.roomIds).toEqual(["r1"]);
+  });
+
+  it("without a message the goal is only the brief; a long title is cut to a room's 120", async () => {
+    const h = hub({ rooms: true });
+    await h.newTicket("t".repeat(180));
+    await h.call("tickets.start", { ...T1, as: "room", prompt: "  " });
+    const [{ input }] = h.roomCreates as [{ input: { goal: string; title: string } }];
+    expect(input.goal).toBe((await h.call("tickets.get", T1)).brief);
+    expect(input.title).toHaveLength(120);
+    expect(input.title).toMatch(/^T-1 · t+…$/);
+  });
+
+  it("follows the project's setting when `as` is left out; a session's own options start a session", async () => {
+    const h = hub({ rooms: true });
+    await h.newTicket();
+    expect(await h.call("tickets.start", T1)).toHaveProperty("session");
+    await h.customise("start", { as: "room" });
+    for (const own of [{ model: "opus" }, { effort: "high" }, { permissionMode: "default" }]) {
+      expect(await h.call("tickets.start", { ...T1, ...own })).toHaveProperty("session");
+    }
+    expect(await h.call("tickets.start", { ...T1, as: "session" })).toHaveProperty("session");
+    // Null is the user's default, as left out.
+    expect(await h.call("tickets.start", { ...T1, model: null, effort: null })).toHaveProperty(
+      "room",
+    );
+  });
+
+  it("answers the ticket's room that isn't closed instead of a second one, also when asked twice at once", async () => {
+    const h = hub({ rooms: true });
+    await h.newTicket();
+    const start = () => h.call("tickets.start", { ...T1, as: "room" });
+    const [first, second] = await Promise.all([start(), start()]);
+    expect(first).not.toHaveProperty("existing");
+    expect(second).toEqual({ room: first.room, existing: true });
+    h.rooms[0]!.status = "paused";
+    expect(await start()).toMatchObject({ room: { id: "r1" }, existing: true });
+    h.rooms[0]!.status = "closed";
+    expect((await start()).room.id).toBe("r2");
+    expect(h.roomCreates).toHaveLength(2);
+    // A refused start doesn't refuse the one waiting behind it.
+    h.rooms[1]!.status = "closed";
+    h.flags.failRoom = "claude is gone";
+    const [refused, next] = await Promise.allSettled([start(), start()]);
+    expect(refused.status).toBe("rejected");
+    expect(next).toMatchObject({ status: "fulfilled", value: { room: { id: "r3" } } });
+  });
+
+  it("refuses what a room can't take, and while rooms is off; never a session in its place", async () => {
+    const h = hub({ rooms: true });
+    await h.newTicket();
+    await expect(
+      h.call("tickets.start", { ...T1, as: "room", model: "opus", permissionMode: "plan" }),
+    ).rejects.toThrow(/model, permissionMode.*session/);
+    h.flags.failRoom = "the lead is off";
+    await expect(h.call("tickets.start", { ...T1, as: "room" })).rejects.toThrow("the lead is off");
+    const off = hub();
+    await off.newTicket();
+    await off.customise("start", { as: "room" });
+    await expect(off.call("tickets.start", T1)).rejects.toThrow(/rooms feature is off.*Settings/);
+    expect([...h.starts, ...off.starts]).toHaveLength(0);
   });
 });
 
@@ -1070,7 +1182,7 @@ const custom = {
 const texts = (page: { comments: { text: string }[] }) => page.comments.map((c) => c.text);
 
 describe("the customisations tickets registers", () => {
-  it("are structure, card, row, page, sidebar and board, with their defaults (the page's Overview without sessions, T-29)", async () => {
+  it("are structure, card, row, page, sidebar, board and start, with their defaults (the page's Overview without sessions, T-29)", async () => {
     const h = hub();
     const { customisations } = await h.call("hub.customisations", {
       project: "p1",
@@ -1083,8 +1195,10 @@ describe("the customisations tickets registers", () => {
       "page",
       "sidebar",
       "board",
+      "start",
     ]);
-    const [structure, card, row, page, sidebar] = customisations;
+    const [structure, card, row, page, sidebar, , start] = customisations;
+    expect(start.document).toEqual({ as: "session" });
     // The sidebar's row (T-12): the card's parts, subjects and layout, the default card's rows.
     expect(row.label).toBe("Ticket in the sidebar");
     expect(row.document).toEqual(card.document);

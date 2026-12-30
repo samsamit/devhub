@@ -37,7 +37,7 @@ import { DONE } from "./tree.ts";
 import { useFollowSidebar } from "./views.ts";
 
 export function TicketRow({ id, count, children }: TreeRowProps) {
-  // Other features' entries for a ticket (rooms: Work in a room…).
+  // Other features' entries for a ticket (rooms: New room with members…).
   const others = useItemActions("ticket");
   const ticket = useTicket(id);
   const shown = useShownIn(ticketView(id)) !== null;

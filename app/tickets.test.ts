@@ -452,4 +452,39 @@ describe.skipIf(!ticketsInstalled)("tickets", () => {
       await tools.client.close();
     },
   );
+
+  it.skipIf(!runs("rooms"))(
+    "starts a ticket in a room: refused until the lead sees the project, then its lead has the ticket",
+    async () => {
+      const h = await ticketsHub();
+      const projectId = await h.project("work");
+      const { ticket } = await h.call<{ ticket: Ticket }>("tickets.create", {
+        projectId,
+        title: "Export",
+        fields: { description: "Customers need a CSV." },
+      });
+      const start = () =>
+        h.call("tickets.start", {
+          projectId,
+          ticketId: "T-1",
+          as: "room",
+          prompt: "Parser first.",
+        });
+      await expect(start()).rejects.toThrow(/lead can't see project/);
+      expect((await h.call("rooms.list", {})).rooms).toEqual([]);
+      await h.call("lead.setVisible", { projectIds: [projectId] });
+      const { room } = await start();
+      await h.settled();
+      expect(room).toMatchObject({ title: "T-1 · Export", status: "open" });
+      expect(room.members.map((m: { name: string }) => m.name)).toEqual(["lead"]);
+      expect(
+        (await h.call("tickets.get", { projectId, ticketId: ticket.id })).ticket,
+      ).toMatchObject({ sessionIds: [], roomIds: [room.id] });
+      const lead = room.members[0].sessionId;
+      await vi.waitFor(() => expect(h.runOf(lead)?.sent.length).toBeGreaterThan(0));
+      const first = JSON.stringify(h.runOf(lead).sent[0]!.message.content);
+      expect(first).toContain("Customers need a CSV.");
+      expect(first).toContain("Parser first.");
+    },
+  );
 });

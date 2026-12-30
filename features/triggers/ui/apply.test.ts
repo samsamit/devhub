@@ -438,6 +438,10 @@ describe("the job and move actions", () => {
     expect(approved).toEqual(["Start a session in default mode: “Go”"]);
     expect(lines({ ...job, bindTicket: true }).now).not.toEqual(approved);
     expect(lines({ ...job, bindTicket: true }).now[0]).toContain("as work on the ticket");
+    // A room reads as one, with whose mode its members work in (T-97).
+    expect(lines({ ...job, bindTicket: true, as: "room" }).now[0]).toContain(
+      "Start a room on the ticket, its members in my start mode",
+    );
     expect(lines({ ...job, model: "opus" }).now).not.toEqual(approved);
     expect(lines({ ...job, model: "opus" }).now[0]).toContain("with opus");
     expect(lines({ ...job, permissionMode: "plan" }).now[0]).toContain("plan mode");
@@ -466,12 +470,35 @@ describe("the job and move actions", () => {
         prompt: "Review {ticket.key}",
         permissionMode: "plan",
         bindTicket: true,
+        as: "session",
         model: "opus",
       },
       { type: "moveTicket", state: "review" },
     ]);
     expect(inputOf({ ...base(), actions: [draftAction("startSession")] }).error).toMatch(/prompt/);
     expect(inputOf({ ...base(), actions: [draftAction("moveTicket")] }).error).toMatch(/state/);
+  });
+
+  it("always says session or room for a job on the ticket (T-97)", () => {
+    const asOf = (a: Draft["actions"][number]) =>
+      inputOf({ ...base(), actions: [a] }).input?.actions[0]!.as;
+    expect(asOf({ ...draftAction("startSession"), prompt: "Go" })).toBe("session");
+    const stored = (over: object) =>
+      draftOf(
+        trigger("a", {
+          actions: [
+            {
+              id: "a1",
+              type: "startSession",
+              prompt: "Go",
+              permissionMode: "default",
+              bindTicket: true,
+              ...over,
+            },
+          ],
+        }),
+      ).actions[0]!;
+    expect([stored({}), stored({ as: "room" })].map(asOf)).toEqual(["session", "room"]);
   });
 
   it("round-trips a stored job into the draft", () => {

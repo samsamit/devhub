@@ -127,6 +127,7 @@ type ActionLike = {
   permissionMode?: PermissionMode;
   model?: string;
   bindTicket?: boolean;
+  as?: "session" | "room";
   state?: string;
   requireMerged?: boolean;
   worktreeOnly?: boolean;
@@ -136,6 +137,9 @@ type ActionLike = {
 };
 /** On a session the sessions are "it": "stop it", "archive it, even if it waits for me". */
 function actionPhrase(a: ActionLike, kind = "ticket"): string {
+  if (a.type === "startSession" && a.as === "room") {
+    return `start a room on ${kind !== "ticket" ? "its" : "the"} ticket, its members in my start mode`;
+  }
   if (a.type === "startSession") {
     // Everything an approval hangs on shows, so a flipped option reads differently.
     return (
@@ -333,6 +337,8 @@ export type DraftAction = {
   permissionMode: PermissionMode;
   model: string;
   bindTicket: boolean;
+  /** How a bound job starts its ticket. */
+  as: "session" | "room";
   state: string;
   /** removeWorkspace's options. */
   requireMerged: boolean;
@@ -386,6 +392,7 @@ export const draftAction = (type: ActionType, kind: Kind = "ticket"): DraftActio
   model: "",
   // On a ticket the job is work on that ticket, unless the person unticks it.
   bindTicket: type === "startSession" && kind === "ticket",
+  as: "session",
   state: "",
   requireMerged: true,
   worktreeOnly: true,
@@ -401,6 +408,7 @@ const draftActionOf = (a: StoredAction): DraftAction => ({
   ...draftAction(a.type),
   ...a,
   id: a.id ?? "",
+  as: a.as ?? "session",
   model: a.model ?? "",
   timeoutSec: String(a.timeoutSec ?? SCRIPT_TIMEOUT_DEFAULT),
 });
@@ -533,6 +541,8 @@ export function inputOf(draft: Draft): { input?: TriggerFields; error?: string }
         prompt: a.prompt.trim(),
         permissionMode: a.permissionMode,
         bindTicket: a.bindTicket,
+        // Always said: what is saved is what the form showed (ADR 0014).
+        ...(a.bindTicket ? { as: a.as } : {}),
         ...(a.model.trim() ? { model: a.model.trim() } : {}),
       });
     } else {

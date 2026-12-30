@@ -15,7 +15,7 @@ import {
   type ActionInput,
   type Kind,
 } from "./contract.ts";
-import { projectEnv, projectsOf } from "./env.ts";
+import { call, projectEnv, projectsOf } from "./env.ts";
 import { FIXED_SUBJECTS, type Subject } from "./facts.ts";
 import { unknownPlaceholder } from "./placeholders.ts";
 
@@ -50,6 +50,18 @@ export type Definition = {
   allowYoursAll: boolean;
 };
 
+/** How the project's tickets start now (tickets' `start` customisation, T-97), for a job that doesn't say. */
+async function startAsOf(ctx: VerbContext, d: Definition): Promise<"session" | "room"> {
+  const asks = d.actions.some((a) => a.type === "startSession" && a.bindTicket && !a.as);
+  if (!asks || d.projectId === null) return "session";
+  const { customisations } = await call<{ customisations: { document: { as?: string } }[] }>(
+    ctx,
+    "hub.customisations",
+    { project: d.projectId, feature: "tickets", name: "start" },
+  );
+  return customisations[0]?.document.as === "room" ? "room" : "session";
+}
+
 /** The checked definition: conditions typed, every action with an id and its options filled in. */
 export async function checkDefinition(
   ctx: VerbContext,
@@ -71,6 +83,7 @@ export async function checkDefinition(
   const env = d.projectId === null ? null : await projectEnv(ctx, d.projectId);
   const fields = env?.fields.map((f) => f.name) ?? null;
   const states = env?.structure.states.map((s) => s.name);
+  const startAs = await startAsOf(ctx, d);
   const actions = d.actions.map((a): Action => {
     const id = a.id ?? randomUUID();
     if (a.type === "stopSessions" || a.type === "archiveSessions")
@@ -121,12 +134,24 @@ export async function checkDefinition(
           `only the user chooses a looser permission mode than default or plan (${permissionMode}) for a job`,
         );
       }
+      const bindTicket = a.bindTicket ?? false;
+      const session = permissionMode !== "default" || Boolean(a.model);
+      if (a.as === "room" && (session || !bindTicket)) {
+        throw new VerbFailure(
+          "a room starts only on the item's ticket (bindTicket), and takes no model or " +
+            "permission mode: its members start in the user's start mode",
+        );
+      }
       return {
         id,
         type: a.type,
         prompt: a.prompt,
         permissionMode,
-        bindTicket: a.bindTicket ?? false,
+        bindTicket,
+        // Settled and stored here, so the approval pins it (ADR 0014); none stored is a session.
+        ...(bindTicket && (a.as ?? (session ? "session" : startAs)) === "room"
+          ? { as: "room" as const }
+          : {}),
         ...(a.model ? { model: a.model } : {}),
       };
     }

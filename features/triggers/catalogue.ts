@@ -52,9 +52,9 @@ export const ACTION_INFO: Record<
   startSession: {
     label: "Start a session",
     description:
-      "Starts a session with the prompt in the item's project, in default mode unless the action names another (the user's start mode never loosens it). A looser mode is the user's alone to choose: that makes the action 'yours', and the session starts without the trigger's maker so no agent can steer it. One live job per trigger and item, three per trigger; Claude's usage limit holds a run until the reset.",
+      "Starts a session with the prompt in the item's project, in default mode unless the action names another (the user's start mode never loosens it). A looser mode is the user's alone to choose: that makes the action 'yours', and the session starts without the trigger's maker so no agent can steer it. As work on the item's ticket it may start a room instead, whose members start in the user's start mode: also 'yours', and at work while any member is. One live job per trigger and item, three per trigger; Claude's usage limit holds a run until the reset.",
     options:
-      "prompt: the first message (placeholders are filled in; in a looser mode, those marked agentWritable in the catalogue let whoever writes that text steer the job, and the editor warns). permissionMode: default (default), plan, or a looser mode (the user's alone). model: optional. bindTicket: start it as work on the item's ticket.",
+      "prompt: the first message (placeholders are filled in; in a looser mode, those marked agentWritable in the catalogue let whoever writes that text steer the job, and the editor warns). permissionMode: default (default), plan, or a looser mode (the user's alone). model: optional. bindTicket: start it as work on the item's ticket; as: session or room, with bindTicket (left out: as the project's tickets start when the trigger is created).",
   },
   moveTicket: {
     label: "Move the ticket",

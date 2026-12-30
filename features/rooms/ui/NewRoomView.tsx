@@ -101,7 +101,7 @@ function useLeadProjects(): readonly string[] {
   return ids;
 }
 
-/** The ticket a room is for (Work in a room…): its key, title and brief (tickets.get). */
+/** The ticket a room is for (New room with members…): its key, title and brief (tickets.get). */
 type ForTicket = { key: string; title: string; brief: string };
 
 function useTicket(projectId: string | undefined, ticketId: string | undefined) {

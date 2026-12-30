@@ -70,7 +70,7 @@ reaches `tickets` through two verbs: `tickets.adopt` (in) and `linear.push`
    key (or pick a workspace whose key dev-hub already holds), pick the team,
    choose "Assigned to me" or "Everyone's", accept "Use ENG's states for this
    project", Connect. The open issues that match arrive on the board.
-2. **Start work.** Open `ENG-123` on the board, New session. The session's
+2. **Start work.** Open `ENG-123` on the board, Start work, in a session. The session's
    first message opens with the ticket block, which names `ENG-123`, its
    Linear URL, and what the session may write. The session is titled
    `ENG-123 · <title>` and its badge reads `ENG-123`.

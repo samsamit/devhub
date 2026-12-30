@@ -29,6 +29,8 @@ export type SessionLite = {
   status: SessionStatus;
   /** A top-level session's turn ended unseen (sessions' `unread`, T-56). */
   unread?: boolean;
+  /** Out of the sidebar; its Claude may still be up (archiving stops nothing). */
+  archivedAt?: string | null;
   /** How it may reach the person (sessions' `contact`): a room member's failure is its lead's. */
   contact?: "all" | "asks" | "permissions";
 };
@@ -110,6 +112,48 @@ export function ticketSessions(ticket: Ticket, rooms: ItemState<RoomLite>): read
   return [...new Set([...ticket.sessionIds, ...members])];
 }
 
+/** Where work on a ticket goes on: a live session of its own, or a room that isn't closed. */
+export type LiveWork = { kind: "session" | "room"; id: string };
+
+const LIVE: ReadonlySet<SessionStatus> = new Set(["starting", "running", "waiting", "idle"]);
+
+/** The ticket's room that isn't closed, the latest linked. */
+export const openRoomOf = (ticket: Ticket, rooms: ItemState<RoomLite>): string | undefined =>
+  ticket.roomIds.findLast((id) => (rooms.items.get(id)?.status ?? "closed") !== "closed");
+
+/**
+ * The work Start goes to instead of starting more (T-97): the most urgent of
+ * the ticket's live sessions and its rooms not closed, as the summary beside
+ * the button ranks them; then sessions before rooms, the latest linked first.
+ */
+export function liveWork(
+  ticket: Ticket,
+  sessions: ItemState<SessionLite>,
+  rooms: ItemState<RoomLite>,
+): LiveWork | null {
+  const kids = kidsOf(sessions);
+  const rank = (id: string) => effectiveRank(id, sessions, kids);
+  const live = [
+    ...ticket.sessionIds
+      .filter((id) => {
+        const s = sessions.items.get(id);
+        return s && !s.archivedAt && LIVE.has(s.status);
+      })
+      .toReversed()
+      .map((id) => ({ work: { kind: "session" as const, id }, rank: rank(id) })),
+    ...ticket.roomIds.toReversed().flatMap((id) => {
+      const room = rooms.items.get(id);
+      if (!room || room.status === "closed") return [];
+      const own = room.status === "proposed" ? RANK.waiting : 0;
+      return [
+        { work: { kind: "room" as const, id }, rank: Math.max(own, ...room.sessionIds.map(rank)) },
+      ];
+    }),
+  ];
+  // A stable sort: equals keep the order above.
+  return live.toSorted((x, y) => y.rank - x.rank)[0]?.work ?? null;
+}
+
 export function applyTicketEvent(state: ItemState<Ticket>, event: HubEvent): ItemState<Ticket> {
   const e = event as TicketsEvent;
   if (e.type === "tickets.upserted") return upsert(state, e.ticket.id, e.ticket);
@@ -137,12 +181,14 @@ export const liteOf = (s: SessionLite): SessionLite => ({
   title: s.title,
   status: s.status,
   ...(s.unread ? { unread: true } : {}),
+  ...(s.archivedAt ? { archivedAt: s.archivedAt } : {}),
   ...(s.contact === "permissions" ? { contact: s.contact } : {}),
 });
 
 const sameSession = (a: SessionLite, b: SessionLite) =>
   a.status === b.status &&
   (a.unread ?? false) === (b.unread ?? false) &&
+  (a.archivedAt ?? null) === (b.archivedAt ?? null) &&
   a.contact === b.contact &&
   a.title === b.title &&
   a.parentId === b.parentId &&
@@ -215,6 +261,15 @@ function unreadOf(ids: readonly string[], sessions: ItemState<SessionLite>): { u
   return n > 0 ? { unread: n } : {};
 }
 
+/** Each session's subsessions, by its id. */
+function kidsOf(sessions: ItemState<SessionLite>): Map<string, string[]> {
+  const kids = new Map<string, string[]>();
+  for (const s of sessions.items.values()) {
+    if (s.parentId) kids.set(s.parentId, [...(kids.get(s.parentId) ?? []), s.id]);
+  }
+  return kids;
+}
+
 /** One summary per ticket, from its linked sessions, its rooms' members and their subsessions. */
 export function deriveSummaries(
   prev: ItemState<Summary>,
@@ -222,10 +277,7 @@ export function deriveSummaries(
   sessions: ItemState<SessionLite>,
   rooms: ItemState<RoomLite> = emptyState,
 ): ItemState<Summary> {
-  const kids = new Map<string, string[]>();
-  for (const s of sessions.items.values()) {
-    if (s.parentId) kids.set(s.parentId, [...(kids.get(s.parentId) ?? []), s.id]);
-  }
+  const kids = kidsOf(sessions);
   const next = new Map<string, Summary>();
   for (const ticket of tickets.items.values()) {
     const ids = ticketSessions(ticket, rooms);

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The New room form (docs/specs/room-members.md 7): a room starts at once with its
-// lead; from a ticket (Work in a room…) it carries the ticket, its brief in the goal.
+// lead; from a ticket (New room with members…) it carries the ticket, its brief in the goal.
 
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";

@@ -176,6 +176,128 @@ describe("startSession", () => {
     expect(ticket.sessionIds).toEqual(["job1"]);
   });
 
+  describe("in a room (T-97)", () => {
+    const startsIn = (h: Hub, as: "session" | "room") =>
+      h.call("hub.customise", {
+        project: "p1",
+        feature: "tickets",
+        name: "start",
+        document: { as },
+      });
+    const asOf = (t: any) => t.actions[0].as ?? "session";
+    const edit = async (h: Hub, t: any, over: object) =>
+      (await h.call("triggers.update", { projectId: "p1", triggerId: t.id, ...over })).trigger;
+
+    it("settles session or room when it's created: the project's setting changed later moves no trigger", async () => {
+      const h = await boot({});
+      const before = await job(h, [JOB({ bindTicket: true })]);
+      await startsIn(h, "room");
+      const after = await h.create({ ...ON_REVIEW, actions: [JOB({ bindTicket: true })] });
+      expect([before, after].map(asOf)).toEqual(["session", "room"]);
+      // The approval pins it, and an edit that doesn't name it keeps it.
+      expect(
+        (await h.call("triggers.get", { projectId: "p1", triggerId: before.id })).trigger,
+      ).toMatchObject({
+        approved: true,
+        definitionHash: before.definitionHash,
+      });
+      expect(asOf(await edit(h, before, { name: "Renamed" }))).toBe("session");
+      const again = [JOB({ id: before.actions[0].id, bindTicket: true, prompt: "Edited" })];
+      expect(asOf(await edit(h, before, { actions: again }))).toBe("session");
+      // Nor does one it adds: the person's edit of a trigger that is on is approved with it.
+      const added = await edit(h, before, { actions: [JOB({ bindTicket: true })] });
+      expect([asOf(added), added.approved]).toEqual(["session", true]);
+      await startsIn(h, "session");
+      expect(asOf(await edit(h, after, { name: "Renamed" }))).toBe("room");
+      const room = [{ ...again[0], as: "room" }];
+      const changed = await edit(h, before, { actions: room });
+      expect(changed.definitionHash).not.toBe(before.definitionHash);
+    });
+
+    it("stays a session with a model or a mode of its own, unbound or in every project, and refuses a room there", async () => {
+      const h = await boot({});
+      await startsIn(h, "room");
+      const made = async (over: Record<string, unknown>, body: object = {}) =>
+        asOf(await h.create({ ...ON_REVIEW, actions: [JOB({ ...over })], ...body }));
+      const everywhere = {
+        projectId: null,
+        conditions: [{ on: "category", is: "done" }],
+      };
+      expect(await made({ bindTicket: true, model: "opus" })).toBe("session");
+      expect(await made({ bindTicket: true, permissionMode: "plan" })).toBe("session");
+      expect(await made({})).toBe("session");
+      expect(await made({ bindTicket: true }, everywhere)).toBe("session");
+      for (const own of [
+        { as: "room" },
+        { as: "room", bindTicket: true, model: "opus" },
+        { as: "room", bindTicket: true, permissionMode: "plan" },
+      ]) {
+        await expect(made(own)).rejects.toThrow(/a room starts only on/);
+      }
+      // Its members start in the person's start mode, which may be a looser one.
+      await expect(made({ as: "room", bindTicket: true }, everywhere)).rejects.toThrow(
+        /Allow my actions in every project/,
+      );
+    });
+
+    it("is at work while anyone in the room is, then skips a ticket whose room is open", async () => {
+      const h = await boot({ rooms: true });
+      const t = await job(h, [JOB({ bindTicket: true, as: "room" })]);
+      const ticket = h.ticket();
+      const review = async () => {
+        h.change(ticket, { state: "todo" });
+        await h.settle();
+        h.change(ticket, { state: "review" });
+        await h.settle();
+        return (await h.runs(t))[0];
+      };
+      expect(await review()).toMatchObject({
+        outcome: "done",
+        actions: [{ note: "started room r1", sessionId: "job1" }],
+      });
+      const { input } = h.w.starts[0]!;
+      expect(input).toMatchObject({ as: "room", prompt: "Review T-1" });
+      expect(input).not.toHaveProperty("permissionMode");
+      // Its lead rests while a member works: one live job per item still.
+      const member = h.session({ status: "running" });
+      h.w.rooms[0]!.members.push({ sessionId: member.id });
+      h.setStatus(
+        h.w.sessions.find((s) => s.id === "job1")!,
+        "idle",
+      );
+      expect(await review()).toMatchObject({
+        actions: [{ outcome: "skipped", note: expect.stringContaining("still at work") }],
+      });
+      // Everyone rests and the room is open: skipped, so three of these never pause the trigger.
+      h.setStatus(member, "idle");
+      h.w.openRoom = true;
+      expect(await review()).toMatchObject({
+        actions: [
+          { outcome: "skipped", note: expect.stringContaining("already has an open room") },
+        ],
+      });
+    });
+
+    it("starts no job for a member of a room a trigger started", async () => {
+      const h = await boot({ rooms: true });
+      await job(h, [JOB({ bindTicket: true, as: "room" })]);
+      h.change(h.ticket(), { state: "review" });
+      await h.settle();
+      const member = h.session({ status: "running" });
+      h.w.rooms[0]!.members.push({ sessionId: member.id });
+      await h.running({
+        kind: "session",
+        name: "Idle",
+        conditions: [{ on: "status", is: "idle" }],
+        heldForMin: 0,
+        actions: [{ type: "startSession", prompt: "Go on" }],
+      });
+      h.setStatus(member, "idle");
+      await h.settle();
+      expect(h.w.starts).toHaveLength(1);
+    });
+  });
+
   it("skips binding for a session without a ticket", async () => {
     const h = await boot({});
     const t = await h.running({
@@ -431,11 +553,17 @@ describe("startSession", () => {
   it("says in the dry run what it would start", async () => {
     const h = await boot({});
     h.change(h.ticket(), { state: "review" });
-    const { result } = await h.call("triggers.test", {
-      projectId: "p1",
-      draft: { ...ON_REVIEW, heldForMin: 0, actions: [JOB({ permissionMode: "plan" })] },
-    });
-    expect(JSON.stringify(result.preview)).toContain("Start a session in plan mode: Review T-1");
+    const preview = async (over: Record<string, unknown>) => {
+      const draft = { ...ON_REVIEW, heldForMin: 0, actions: [JOB(over)] };
+      const { result } = await h.call("triggers.test", { projectId: "p1", draft });
+      return JSON.stringify(result.preview);
+    };
+    expect(await preview({ permissionMode: "plan" })).toContain(
+      "Start a session in plan mode: Review T-1",
+    );
+    expect(await preview({ bindTicket: true, as: "room" })).toContain(
+      "Start a room on the ticket, its members in your start mode: Review T-1",
+    );
   });
 });
 

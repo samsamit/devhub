@@ -1,6 +1,7 @@
 // Rooms on tickets (slice 3, spec 4.3): a room is one way to work a ticket.
 // Tickets stores the link from ticket to room (tickets_rooms) and rooms never
-// learns of it. Rooms is reached only through rooms.list and its events (D8):
+// learns of it. Rooms is reached only through rooms.list, its events and, to
+// start a ticket in a room (T-97), rooms.create (D8):
 // while it is off, room links stay stored, nothing here asks it, and a session
 // link skips the room check. A linked room's members (all but the lead, whose
 // session is its own) count as the ticket's sessions and get its bound verbs
@@ -9,10 +10,11 @@
 
 import { randomUUID } from "node:crypto";
 import { VerbFailure, type VerbContext } from "@dev-hub/core";
+import { roomGoal } from "./block.ts";
 import type { Ticket } from "./contract.ts";
 import type { TicketsStore } from "./store.ts";
 import { mainLeadSession, nameBrief } from "./session-brief.ts";
-import { asUser, bindingsOf, call, ticketIn, upserted } from "./tickets.ts";
+import { asUser, bindingsOf, briefOf, call, projectStore, ticketIn, upserted } from "./tickets.ts";
 
 /** What tickets reads of a room: rooms.list's item, in part. */
 export type RoomLite = {
@@ -196,4 +198,68 @@ export async function linkRoom(
   if (!linked) throw new VerbFailure(`the ticket ${ticket.key} was deleted`);
   upserted(ctx, linked);
   return { ticket: linked };
+}
+
+/** The verb that creates a room; absent while rooms is off. */
+const ROOM_VERB = "rooms.create";
+/** The longest title a room takes (rooms.create). */
+const ROOM_TITLE_MAX = 120;
+
+/** A room as tickets.start answers it. */
+export type StartedRoom = Pick<RoomLite, "id" | "title" | "members"> & { status: string };
+
+/** Per ticket, the room start under way: a second one waits, then finds the first one's room. */
+const starting = new Map<string, Promise<unknown>>();
+
+/**
+ * Starts a ticket in a room with only its own lead (T-97), through
+ * rooms.create as the caller it is, or answers the ticket's latest room that
+ * isn't closed, as `existing`. The workspace is made by rooms, as the first
+ * member joins. One at a time per ticket.
+ */
+export async function startRoom(
+  ctx: VerbContext,
+  projectId: string,
+  ticketId: string,
+  message: string | undefined,
+): Promise<{ room: StartedRoom; existing?: true }> {
+  const run = () => openOrCreate(ctx, projectId, ticketId, message);
+  const next = (starting.get(ticketId) ?? Promise.resolve()).then(run, run);
+  starting.set(ticketId, next);
+  try {
+    return await next;
+  } finally {
+    if (starting.get(ticketId) === next) starting.delete(ticketId);
+  }
+}
+
+async function openOrCreate(
+  ctx: VerbContext,
+  projectId: string,
+  ticketId: string,
+  message: string | undefined,
+): Promise<{ room: StartedRoom; existing?: true }> {
+  if (!ctx.verb?.(ROOM_VERB)) {
+    throw new VerbFailure(
+      "the rooms feature is off, so the ticket can't start in a room: the user turns it on in " +
+        'Settings, or it starts in a session (as: "session")',
+    );
+  }
+  const rooms = (await roomsIn(ctx, projectId)) ?? [];
+  // Read after the await: an earlier start may just have linked its room.
+  const { store, structure } = await projectStore(ctx, projectId);
+  const ticket = ticketIn(store, projectId, ticketId);
+  const open = ticket.roomIds
+    .toReversed()
+    .flatMap((id) => rooms.find((r) => r.id === id && r.status !== "closed") ?? [])[0];
+  if (open) return { room: { ...open, status: open.status ?? "open" }, existing: true };
+  const { brief } = await briefOf(ctx, store, structure, ticket);
+  const title = `${ticket.key} · ${ticket.title}`;
+  const { room } = await call<{ room: StartedRoom }>(ctx, ROOM_VERB, {
+    projectId,
+    ticketId: ticket.id,
+    title: title.length > ROOM_TITLE_MAX ? `${title.slice(0, ROOM_TITLE_MAX - 1)}…` : title,
+    goal: roomGoal(brief, message),
+  });
+  return { room };
 }

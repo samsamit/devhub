@@ -25,7 +25,8 @@ separate approval of creating a room."
 - `rooms.create` (write, scope project): `{ projectId, title, goal,
   members?, ticketId? }`. The person (New room), the main lead, or any agent
   whose `rooms` write switch is on may call it. Project sessions have rooms
-  write off by default, so in practice it is the person and the main lead.
+  write off by default. `tickets.start` creates one too (T-97), and there
+  tickets write is enough: the switches are read for the verb the agent calls.
 - The room lead is started as the person (rooms already moves leads that
   way): `lead.startRoomLead` stays `agents: false`, since only rooms calls
   it. Refused while the lead is off or can't see the project ("tick it for
@@ -144,13 +145,15 @@ member keeps its link (it's still the ticket's session, stopped).
 - **New room** (`rooms.new`): project, title, goal, optional members (each
   with its part). The "add the lead" box goes: the lead always comes. The
   form says when the lead can't see the project. It calls `rooms.create`
-  and opens the room. Opened from a ticket's page (Work in a room…), it
+  and opens the room. Opened from a ticket's page (New room with members…), it
   carries the ticket: the goal starts as the ticket's brief.
 - **Members panel**: an Add member button (role, name, part) and, per
   member but the lead, Remove in the row's menus (confirmed first, with an
   optional "Why" for the log). Removed members show under "Left", their
-  session still a click away. A ticket's menus offer Work in a room…
-  (rooms' `itemActions` on "ticket"), which opens New room for it.
+  session still a click away. A ticket's menus offer New room with
+  members… (rooms' `itemActions` on "ticket"), which opens New room for it,
+  while the ticket has no room that isn't closed; tickets' own Start in a
+  room… starts one with only its lead at once (T-97).
 - **Log**: a change shows as a one-line note ("lead added reviewer
   (dev-hub:reviewer): why"), not a message card.
 - Proposals from before keep their card, its button now Start.

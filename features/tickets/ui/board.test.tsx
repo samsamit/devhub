@@ -390,7 +390,7 @@ describe("the board", () => {
     expect(await screen.findByText("mark of p1")).toBeTruthy();
     const menu = screen.getByRole("button", { name: "Actions for ENG-1 Ticket a" });
     fireEvent.pointerDown(menu, { button: 0, ctrlKey: false, pointerType: "mouse" });
-    expect(await screen.findByRole("menuitem", { name: /New session/ })).toBeTruthy();
+    expect(await screen.findByRole("menuitem", { name: "Start in a session…" })).toBeTruthy();
     expect(screen.queryByRole("menuitem", { name: "Move to" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /Rename/ })).toBeNull();
     act(() => setBadges(new Map()));

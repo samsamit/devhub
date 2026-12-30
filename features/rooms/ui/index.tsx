@@ -21,14 +21,21 @@ import { CLOSED, roomsSource } from "./tree.ts";
 
 const roomTitle = (title: string | undefined) => title ?? "Room";
 
-/** A ticket's Work in a room…: New room, carrying the ticket. */
+/**
+ * A ticket's New room with members…: the New room form, carrying the ticket.
+ * Tickets' own Start in a room… starts one with only its lead at once. Left
+ * out while the ticket has a room that isn't closed: one at a time (T-97).
+ */
 function ticketRoomActions(ticketId: string, item?: unknown): RowAction[] {
   const projectId = (item as { projectId?: unknown } | undefined)?.projectId;
   if (typeof projectId !== "string") return [];
+  const { roomIds = [] } = item as { roomIds?: readonly string[] };
+  const { items } = roomsStore.getState();
+  if (roomIds.some((id) => (items.get(id)?.status ?? "closed") !== "closed")) return [];
   return [
     {
       type: "item",
-      label: "Work in a room…",
+      label: "New room with members…",
       icon: UsersIcon,
       onSelect: () => {
         openView({ ...NEW_ROOM, params: { projectId, ticketId } }, "center");
@@ -43,7 +50,7 @@ export default defineFeatureUi({
   needsYou: [proposalsKind],
   // A room's session names its room where it shows on its own (Needs you, its view).
   badges: [{ on: "session", Badge: SessionRoomBadge }],
-  // Work in a room… in a ticket's menus (docs/specs/room-members.md 7).
+  // New room with members… in a ticket's menus (docs/specs/room-members.md 7).
   itemActions: [{ on: "ticket", actions: ticketRoomActions }],
   background: [RoomMenuDialogs],
   toolViews: [

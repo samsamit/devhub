@@ -24,6 +24,7 @@ import {
   DEFAULT_CARD,
   DEFAULT_PAGE,
   DEFAULT_SIDEBAR,
+  DEFAULT_START,
   rowFromCard,
   SESSIONS_VALUES,
   SUBJECT_TYPES,
@@ -33,6 +34,8 @@ import {
   type RowDoc,
   type SessionsValue,
   type SidebarDoc,
+  type StartAs,
+  type StartDoc,
   type UnreadValue,
 } from "../customisations.ts";
 import { fieldValue, optionsOf, structureOfItem, threadOf, type Structure } from "../structure.ts";
@@ -107,6 +110,12 @@ export function useRowDoc(projectId: string): RowDoc {
     () => (row?.set ? (row.document as RowDoc) : rowFromCard(card)),
     [row?.set, row?.document, card],
   );
+}
+
+/** How the project's tickets start, live (T-97). */
+export function useStartAs(projectId: string): StartAs {
+  const doc = useCustomisation(projectId, FEATURE, "start")?.document as StartDoc | undefined;
+  return (doc ?? DEFAULT_START).as;
 }
 
 /** The page document in force, live. */

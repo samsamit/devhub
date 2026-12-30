@@ -96,8 +96,17 @@ the session status (the ticket's most urgent session status as a dot and a
 word, from its sessions' summary), the parts other features add to the
 header (badge outlet `tickets.header`: pulls' PR chip, which opens the Pull
 request tab; workspaces' branch chip, `⎇ branch`, the folder in its title),
-then the actions: **Start work** (the New session dialog for this ticket,
-opening beside the page) and **Board**.
+then the actions: **Start work** and **Board**. Start work is a split button
+(T-97): it opens the Start dialog for the project's default, a session or a
+room, and its menu offers both ("Start in a session…", "Start in a room…").
+While the ticket has a live session (starting, running, waiting or idle) or a
+room that isn't closed, it reads "Open session" or "Open room" and goes there:
+to the most urgent of them, as the status beside it says, then a session before
+a room, the latest linked first. Its menu still starts more, and opens the room
+rather than starting a second. A room that is refused shows why in the dialog,
+which keeps the message and offers a session instead.
+What starts or opens shows beside the page. With rooms off the menu has no
+room, and shows only when it offers something the button doesn't.
 
 A synced ticket's source line shows under the header. Other tabs reach the
 state through the "…" menu's Move to and the PR through its own tab.
@@ -113,7 +122,7 @@ sideways when the pane is narrow (no wrap, no vertical growth).
   thread, "More fields". `sessions` stays a valid section (a project may
   place it); the default page drops it, since Work shows it.
 - **Work (count: sessions + rooms):** the sessions and rooms section (New
-  session, Link), then the parts at `tickets.ticket` (workspaces' remove
+  session or room, Link), then the parts at `tickets.ticket` (workspaces' remove
   offer).
 - **Pages (pages, count):** the ticket's pages, each opening beside the page.
   Shown while it has one.

@@ -1,6 +1,6 @@
 // The tickets dialogs, hosted once for the page's lifetime (a background
 // component), so the section, the page and the palette open them alike:
-// New ticket, New session (tickets.start), Link (a session or a room, from
+// New ticket, Start (tickets.start: in a session or a room), Link (a session or a room, from
 // the ticket's Work tab), the ticket picker (a session's Link to ticket…,
 // T-38; a room's or a page's, T-43), Rename and Delete.
 
@@ -49,6 +49,7 @@ import {
 import { UsersIcon } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import type { Ticket } from "../contract.ts";
+import type { StartAs } from "../customisations.ts";
 import {
   createTicket,
   deleteTicket,
@@ -58,14 +59,16 @@ import {
   moveSession,
   projectsStore,
   renameTicket,
+  roomsOn,
   roomsStore,
   sessionsStore,
   sessionLink,
-  startSession,
+  startTicket,
   ticketsStore,
   unlinkSession,
   useLoader,
   useTicketsLoad,
+  workLoaded,
 } from "./data.ts";
 import { useStructure } from "./views.ts";
 import { ROOM_STATUS, StatusIcon, SESSION_LABEL } from "./status.tsx";
@@ -75,7 +78,7 @@ const BRIEF_NOTE = "The session sees this ticket from its next start.";
 
 export type TicketDialog =
   | { kind: "new"; projectId?: string }
-  | { kind: "session"; ticketId: string; pane: PaneId }
+  | { kind: "start"; ticketId: string; as: StartAs; pane: PaneId }
   | { kind: "link"; ticketId: string }
   /** The ticket picker for a session; `error` is a refusal to show as it opens. */
   | { kind: "pick"; sessionId: string; error?: string }
@@ -107,9 +110,14 @@ export function TicketDialogs() {
   switch (open.kind) {
     case "new":
       return <NewTicketDialog key="new" projectId={open.projectId} />;
-    case "session":
+    case "start":
       return (
-        <NewSessionDialog key={`s-${open.ticketId}`} ticketId={open.ticketId} pane={open.pane} />
+        <StartDialog
+          key={`s-${open.as}-${open.ticketId}`}
+          ticketId={open.ticketId}
+          as={open.as}
+          pane={open.pane}
+        />
       );
     case "link":
       return <LinkSessionDialog key={`l-${open.ticketId}`} ticketId={open.ticketId} />;
@@ -154,7 +162,7 @@ function useAction(initialError?: string) {
       },
     );
   };
-  return { busy, error, run };
+  return { busy, error, run, clear: () => setError(undefined) };
 }
 
 const ErrorLine = ({ error }: { error: string | undefined }) =>
@@ -172,6 +180,8 @@ function Shell(props: {
   busy: boolean;
   error: string | undefined;
   disabled?: boolean;
+  /** Another way on, under the error. */
+  instead?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   return (
@@ -184,6 +194,7 @@ function Shell(props: {
           </DialogHeader>
           {props.children}
           <ErrorLine error={props.error} />
+          {props.instead && <div>{props.instead}</div>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={closeDialog}>
               Cancel
@@ -277,35 +288,99 @@ function NewTicketDialog({ projectId }: { projectId?: string }) {
   );
 }
 
-function NewSessionDialog({ ticketId, pane }: { ticketId: string; pane: PaneId }) {
+/** What the Start dialog says of each kind. */
+const START = {
+  session: {
+    in: "a session",
+    description:
+      "The session's first message opens with the ticket; yours follows it. It may rewrite the ticket's fields.",
+    placeholder: "Start work on this ticket.",
+    submit: "Start session",
+  },
+  room: {
+    in: "a room",
+    description:
+      "The room's goal is the ticket, then your message. It starts with a lead of its own, which adds members as the work needs them.",
+    placeholder: "What the room's lead should know beyond the ticket.",
+    submit: "Start room",
+  },
+} as const;
+
+function StartDialog(props: { ticketId: string; as: StartAs; pane: PaneId }) {
+  const { ticketId, pane } = props;
   useLoader();
   const ticket = useItem(ticketsStore, ticketId);
+  const loaded = useSyncExternalStore(workLoaded.subscribe, workLoaded.get);
+  const rooms = useSyncExternalStore(roomsOn.subscribe, roomsOn.get);
+  const [as, setAs] = useState(props.as);
   const [message, setMessage] = useState("");
-  const { busy, error, run } = useAction();
+  // The room the ticket had already, when the message typed here wasn't sent to it.
+  const [unsent, setUnsent] = useState<string>();
+  const { busy, error, run, clear } = useAction();
   if (!ticket) return null;
+  const text = START[as];
+  const roomsAreOff = as === "room" && loaded && !rooms;
+  const openRoom = (id: string) => openView({ kind: "room", params: { id } }, pane);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
-      const { session } = await startSession(ticket, message);
-      openView({ kind: "session", params: { id: session.id } }, pane);
+      const { session, room, existing } = await startTicket(ticket, as, message);
+      if (room && existing && message.trim()) {
+        setUnsent(room.id);
+        throw new Error(`${ticket.key} already has an open room, so your message wasn't sent.`);
+      }
+      if (room) openRoom(room.id);
+      else if (session) openView({ kind: "session", params: { id: session.id } }, pane);
     });
   };
   return (
     <Shell
-      title={`New session on ${ticket.key}`}
-      description="The session's first message opens with the ticket; yours follows it. It may rewrite the ticket's fields."
+      title={`Start ${ticket.key} in ${text.in}`}
+      description={text.description}
       onSubmit={submit}
-      submit="Start session"
+      submit={text.submit}
       busy={busy}
-      error={error}
+      error={
+        roomsAreOff ? "Rooms is off. Turn it on in Settings → Features to start in a room." : error
+      }
+      disabled={roomsAreOff || unsent !== undefined}
+      // A refused room leads on, with the message kept.
+      instead={
+        unsent !== undefined ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              closeDialog();
+              openRoom(unsent);
+            }}
+          >
+            Open the room
+          </Button>
+        ) : as === "room" && (roomsAreOff || error) ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              clear();
+              setAs("session");
+            }}
+          >
+            Use a session instead
+          </Button>
+        ) : null
+      }
     >
       <Field>
-        <FieldLabel htmlFor="tickets-session-message">Your message</FieldLabel>
+        <FieldLabel htmlFor="tickets-start-message">Your message</FieldLabel>
         <Textarea
-          id="tickets-session-message"
+          id="tickets-start-message"
           autoFocus
           rows={4}
-          placeholder="Start work on this ticket."
+          placeholder={text.placeholder}
           value={message}
           onChange={(e) => setMessage(e.target.value)}
         />

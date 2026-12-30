@@ -4,6 +4,7 @@
 // action carries its class badge and its own options. The same form creates a
 // trigger and edits one (an existing trigger's scope is fixed).
 
+import { useCustomisation } from "@dev-hub/core/client";
 import {
   Alert,
   AlertDescription,
@@ -119,6 +120,8 @@ export function TriggerForm(props: {
   // Until the subjects are read, nothing can be called gone.
   const stale = catalogue ? staleOf(draft.conditions, subjects) : new Set<string>();
   const names = { labels: {}, stale };
+  const startDoc = useCustomisation(draft.scope, "tickets", "start")?.document;
+  const projectInRoom = (startDoc as { as?: string } | undefined)?.as === "room";
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
       <p className="rounded-md bg-muted px-3 py-2 text-sm" aria-live="polite">
@@ -283,6 +286,7 @@ export function TriggerForm(props: {
                 catalogue={catalogue}
                 models={models}
                 kind={draft.kind}
+                projectInRoom={projectInRoom}
                 saved={props.saved}
                 noSessionCondition={!draft.conditions.some((c) => c.on === "session")}
                 onChange={(patch) => setAction(i, patch)}
@@ -324,7 +328,7 @@ export function TriggerForm(props: {
           draft.actions.some(
             (a) =>
               catalogue?.actions.find((c) => c.type === a.type)?.class === "yours" ||
-              (a.type === "startSession" && isLoose(a.permissionMode)),
+              (a.type === "startSession" && (a.as === "room" || isLoose(a.permissionMode))),
           ) && (
             <div className="flex flex-col gap-1">
               <div className="flex items-center gap-2">
@@ -383,23 +387,27 @@ function ActionEditor(props: {
   /** Model values to offer; any value may still be typed. */
   models: string[];
   kind: Draft["kind"];
+  /** The project starts its tickets in a room. */
+  projectInRoom: boolean;
   saved: Trigger | undefined;
   /** No condition names the workspace's session: a removal skipped for a live one isn't retried. */
   noSessionCondition: boolean;
   onChange: (patch: Partial<DraftAction>) => void;
   onRemove: () => void;
 }) {
-  const { action, index, catalogue, models, kind, saved, noSessionCondition, onChange, onRemove } =
+  const { action, index, catalogue, models, kind, projectInRoom, saved, noSessionCondition } =
     props;
+  const { onChange, onRemove } = props;
   const info = catalogue?.actions.find((a) => a.type === action.type);
   const loose = action.type === "startSession" && isLoose(action.permissionMode);
+  const room = action.type === "startSession" && action.as === "room";
   const warnings = actionWarnings(action, kindOf(catalogue, kind)?.placeholders ?? []);
   const label = `Action ${index + 1}, ${info?.label ?? action.type}`;
   return (
     <li className="flex flex-col gap-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1 text-sm font-medium">{info?.label ?? action.type}</span>
-        <ClassBadge value={loose ? "yours" : (info?.class ?? "safe")} />
+        <ClassBadge value={loose || room ? "yours" : (info?.class ?? "safe")} />
         <Button
           type="button"
           variant="ghost"
@@ -441,60 +449,95 @@ function ActionEditor(props: {
             }
             onChange={(e) => onChange({ prompt: e.target.value })}
           />
-          <div className="flex flex-wrap gap-4">
-            <Field className="w-56">
-              <FieldLabel htmlFor={`mode-${index}`}>Permission mode</FieldLabel>
-              <Select
-                value={action.permissionMode}
-                onValueChange={(permissionMode) =>
-                  onChange({ permissionMode: permissionMode as DraftAction["permissionMode"] })
-                }
-              >
-                <SelectTrigger id={`mode-${index}`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PERMISSION_MODES.map((mode) => (
-                    <SelectItem key={mode} value={mode}>
-                      {mode}
-                      {isLoose(mode) ? " (yours only)" : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field className="w-48">
-              <FieldLabel htmlFor={`model-${index}`}>Model</FieldLabel>
-              <Input
-                id={`model-${index}`}
-                maxLength={200}
-                value={action.model}
-                placeholder="Your default"
-                list={`models-${index}`}
-                onChange={(e) => onChange({ model: e.target.value })}
-              />
-              <datalist id={`models-${index}`}>
-                {models.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-            </Field>
-          </div>
-          <FieldDescription>
-            {loose
-              ? "A looser mode works without asking. Only you can choose it, and the session starts without the session that made this trigger, so no agent can steer it."
-              : "Default asks before edits and commands; plan only reads and plans. Your start mode never loosens it."}
-          </FieldDescription>
           <div className="flex items-center gap-2">
             <Switch
               id={`bind-${index}`}
               checked={action.bindTicket}
-              onCheckedChange={(bindTicket) => onChange({ bindTicket })}
+              onCheckedChange={(bindTicket) => onChange({ bindTicket, as: "session" })}
             />
             <FieldLabel htmlFor={`bind-${index}`} className="w-auto font-normal">
               Start it as work on the item's ticket
             </FieldLabel>
           </div>
+          {action.bindTicket && (
+            <Field className="w-72">
+              <FieldLabel htmlFor={`as-${index}`}>Start the ticket in</FieldLabel>
+              <Select
+                value={action.as}
+                onValueChange={(v) =>
+                  onChange(
+                    v === "room"
+                      ? { as: "room", permissionMode: "default", model: "" }
+                      : { as: "session" },
+                  )
+                }
+              >
+                <SelectTrigger id={`as-${index}`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="session">A session</SelectItem>
+                  <SelectItem value="room">A room</SelectItem>
+                </SelectContent>
+              </Select>
+              {projectInRoom && !room && (
+                <FieldDescription>This project starts its tickets in a room.</FieldDescription>
+              )}
+            </Field>
+          )}
+          {room ? (
+            <FieldDescription>
+              The room starts with its lead, which adds members; they start in your start mode, so
+              they may work without asking. Skipped while the ticket has an open room.
+            </FieldDescription>
+          ) : (
+            <>
+              <div className="flex flex-wrap gap-4">
+                <Field className="w-56">
+                  <FieldLabel htmlFor={`mode-${index}`}>Permission mode</FieldLabel>
+                  <Select
+                    value={action.permissionMode}
+                    onValueChange={(permissionMode) =>
+                      onChange({ permissionMode: permissionMode as DraftAction["permissionMode"] })
+                    }
+                  >
+                    <SelectTrigger id={`mode-${index}`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PERMISSION_MODES.map((mode) => (
+                        <SelectItem key={mode} value={mode}>
+                          {mode}
+                          {isLoose(mode) ? " (yours only)" : ""}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field className="w-48">
+                  <FieldLabel htmlFor={`model-${index}`}>Model</FieldLabel>
+                  <Input
+                    id={`model-${index}`}
+                    maxLength={200}
+                    value={action.model}
+                    placeholder="Your default"
+                    list={`models-${index}`}
+                    onChange={(e) => onChange({ model: e.target.value })}
+                  />
+                  <datalist id={`models-${index}`}>
+                    {models.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </Field>
+              </div>
+              <FieldDescription>
+                {loose
+                  ? "A looser mode works without asking. Only you can choose it, and the session starts without the session that made this trigger, so no agent can steer it."
+                  : "Default asks before edits and commands; plan only reads and plans. Your start mode never loosens it."}
+              </FieldDescription>
+            </>
+          )}
         </div>
       )}
       {action.type === "moveTicket" && (

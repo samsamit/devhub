@@ -64,8 +64,8 @@ Where the code is:
 
 `tickets` declares `requires: ["projects", "sessions"]`. It reaches other
 features only through their verbs and events: `projects.list`,
-`sessions.*`, `harness.settings`, `lead.visible`, `rooms.list` and
-`hub.customisations`. Each optional one is called only while
+`sessions.*`, `harness.settings`, `lead.visible`, `rooms.list`,
+`rooms.create` and `hub.customisations`. Each optional one is called only while
 `ctx.verb(name)` finds it.
 
 ## 1. What a ticket is
@@ -281,6 +281,25 @@ the sessions server knows nothing of it. Only top-level sessions are linked.
   ticket's project with it, links the session, passes the bound verbs in
   `sessions.start`'s `boundVerbs` (so the first turn has them), and renames
   the session `T-12 · <title>`.
+- **In a session or a room (T-97).** `tickets.start` takes `as: "session" |
+  "room"`; left out, the project's `start` customisation decides (Project
+  settings → Tickets → Starting tickets; `session` by default).
+  - `model`, `effort` and `permissionMode` are a session's: with `as` left out
+    they start a session, with `as: "room"` they are refused. A room's members
+    start in the user's start mode.
+  - A room goes through `rooms.create` as the caller. An agent's tool switches
+    are read for the verb it calls, so tickets write is enough: rooms write off
+    doesn't keep it from a room here. A room's own lead still starts none
+    (`as: "session"` works). The room is titled
+    `T-12 · <title>` (cut to 120 characters), with only its own lead, its goal
+    the ticket's brief (`tickets.get`), then the person's message after `---`
+    when there is one. Its lead adds members; the workspace is made or reused
+    as the first one joins.
+  - While the ticket has a room that isn't closed, that room is the answer,
+    with `existing: true`: nothing is started or sent. Room starts on one
+    ticket run one at a time, so two at once make one room.
+  - It refuses, and never falls back to a session, while rooms or the lead is
+    off or the lead can't see the project.
 - **`tickets.link`** with a `sessionId` links a top-level session, running or
   stopped, and binds the two verbs with `sessions.bind`; the session gets them
   from its next turn. Nothing is sent to the session. `ticketId: null`
@@ -350,7 +369,7 @@ A room is one way to work a ticket. A ticket may have several rooms, and a
 room may exist without a ticket. The link points from ticket to room and is
 stored by tickets (`tickets_rooms`); rooms never learns of it. Tickets
 reaches rooms only through `rooms.list`, `rooms.upserted` and
-`rooms.removed`.
+`rooms.removed`, and `rooms.create` to start a ticket in one (4.1).
 
 - **The flow** keeps rooms untouched: get the ticket's `brief` with
   `tickets.get`, propose the room with the brief at the start of its goal and
@@ -423,7 +442,9 @@ its row carries the ticket's badge.
 visible to it, and learns them from the manifest description. It doesn't
 wake on ticket events: a wake on `tickets.upserted` would cost it a turn for
 every write, its own and its sessions' bound writes included. A session it
-starts with `tickets.start` is its own, so the usual wakes apply.
+starts with `tickets.start` is its own, so the usual wakes apply. A room
+it starts there reports to the person and wakes nobody else: the lead follows
+it with `rooms.list` and `rooms.messages`.
 
 ## 6. The first prompt
 
@@ -519,7 +540,7 @@ Every ticket verb has `scope: { project: "projectId" }`; none sets
 | `tickets.setFields` | write       | Sets the named fields and leaves the others; null or blank clears one. Each value is checked against its type and replaces the whole value. Refuses `comments` fields. Bound into a ticket's sessions.              |
 | `tickets.delete`    | **approve** | Deletes a ticket, its links and its comments. Its number is never given again; its sessions keep running.                                                                                                            |
 | `tickets.link`      | write       | Links a top-level session (`sessionId`) or a room (`roomId`, any status) to a ticket, or unlinks it with `ticketId: null`, and binds the bound verbs. Returns the ticket it is on now, or null.                       |
-| `tickets.start`     | write       | Starts a session with the ticket block, links and binds it, and renames it. `prompt`, `model`, `effort` and `permissionMode` (`default` or `plan`) pass on to `sessions.start`. Returns the session (status starting). |
+| `tickets.start`     | write       | In a room (`as`, or the project's setting): creates it on the ticket with only its lead, or returns the open one. In a session: starts it with the ticket block, links and binds it, and renames it. `prompt`, `model`, `effort` and `permissionMode` (`default` or `plan`) pass on to `sessions.start`. Returns the `session` (status starting), or the `room`, with `existing: true` when it was open already. |
 | `tickets.comment`   | write       | Appends one comment to the project's thread, with the caller as author. Bound into a ticket's sessions.                                                                                                              |
 | `tickets.comments`  | read        | A page of a ticket's thread, oldest first: `{ comments, more }`.                                                                                                                                                     |
 
@@ -745,7 +766,8 @@ right).
   - `field.<name>`: a markdown field shown and edited in place, a link as in
     3.1, a text or choice on one line (a choice edited with a select), and a
     `comments` field as the thread;
-  - `sessions`: "New session" and "Link", then the directly linked sessions
+  - `sessions`: a split button that starts more work ("New session" or "New
+    room", the project's default; its menu offers both) and "Link", then the directly linked sessions
     with every level of subsession, then each linked room as a "Room:
     <title>" row with its status ("Needs your OK", "Open", "Paused",
     "Closed"), its menu (Open the room, Unlink from the ticket) and its
@@ -760,8 +782,8 @@ right).
   "You".
 - **Dialogs**, hosted once in the background so the section, page, board and
   palette share them: New ticket (a project, a title, and a box for the
-  project's first markdown field, if it has one), New session (an optional
-  message), Link (a picker of the project's top-level sessions and, while
+  project's first markdown field, if it has one), Start in a session or a room
+  (an optional message; a refusal shows here), Link (a picker of the project's top-level sessions and, while
   rooms runs, a Rooms group; anything already on a ticket shows "on T-n" and
   can't be picked), Rename, and Delete with a confirm.
 
@@ -773,7 +795,7 @@ Description                                         [Edit]
   Where tickets show and how a view is customised ...
 Plan
   docs/plans/ticket-views.md                        [copy]
-Sessions                             [New session] [Link]
+Sessions                          [New session|v] [Link]
   (o) T-12 · Ticket views                Running     ...
       (o) Explore shell                  Running
   Room: Views review                     Open        ...
@@ -962,7 +984,7 @@ conditional tone is two entries, each with its own `when`.
 
 ### 9.3 Tickets' registration
 
-`features/tickets/customisations.ts` registers three:
+`features/tickets/customisations.ts` registers these, and `start` (4.1):
 
 - **`structure`**: `states` (records of `name`, `format: "name"`, and
   `category`, covering `open` and `done`) and `fields` (records of `name`,

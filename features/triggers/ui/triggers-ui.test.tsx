@@ -482,6 +482,23 @@ describe("the form's job and move actions", () => {
     expect(screen.getByDisplayValue("Fix {ticket.title}")).toBeTruthy();
   });
 
+  it("shows a room as yours, without a mode or a model to pick (T-97)", async () => {
+    const job = {
+      id: "a1",
+      type: "startSession",
+      prompt: "Go",
+      permissionMode: "default",
+      bindTicket: true,
+    };
+    withActions([{ ...job, as: "room" }]);
+    render(<TriggersSettings item="a" />);
+    const select = await screen.findByRole("combobox", { name: "Start the ticket in" });
+    expect(select.textContent).toBe("A room");
+    expect(screen.getByText("Yours only")).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Permission mode" })).toBeNull();
+    expect(screen.queryByLabelText("Model")).toBeNull();
+  });
+
   it("has no such warning in default mode, and the Move action warns about loops", async () => {
     withActions([
       {

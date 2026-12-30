@@ -1,7 +1,7 @@
 // What a project may shape of its tickets (P8, spec 8.7 and 9.1): the
 // `structure` (states and fields), the `card` (its layout: rows of aligned
 // items, T-19), the `row` (the same for the sidebar's ticket row, T-12) and
-// the `page` (the ticket page's sections).
+// the `page` (the ticket page's sections), and how work on one starts (`start`).
 // Data only: core checks and serves them, the server reads the structure,
 // the views read all three. The defaults are slice 1's fixed ones, so a
 // project that sets nothing sees tickets exactly as before. Browser-safe.
@@ -103,6 +103,12 @@ const LAYOUT_FIELD = {
   title: TITLE,
   elements: TICKET_ELEMENTS,
 } as const;
+
+/** How a project's tickets start (T-97): in a session of their own, or in a room with its lead. */
+export const START_KINDS = ["session", "room"] as const;
+export type StartAs = (typeof START_KINDS)[number];
+export type StartDoc = { as: StartAs };
+export const DEFAULT_START: StartDoc = { as: "session" };
 
 const LAYOUT_PARTS = {
   fixed: [TITLE, "key", "state", "sessions"],
@@ -471,5 +477,25 @@ export const customisations: Customisation[] = [
     subjects,
     presets: { verb: "tickets.boardPresets" },
     reshape: reshapeBoard,
+  },
+  {
+    name: "start",
+    label: "Starting tickets",
+    description:
+      "How work on a ticket starts: in a session, or in a room whose own lead adds members as " +
+      "the work needs them. Start work does this, and the menu beside it offers the other. The " +
+      "lead follows it too, unless it asks for one of the two or for what only a session has (a " +
+      "model, a permission mode). A trigger says for itself which of the two it starts.",
+    schema: {
+      as: {
+        kind: "enum",
+        values: START_KINDS,
+        valueLabels: { session: "In a session", room: "In a room" },
+        label: "Start a ticket",
+        description:
+          "A room needs the rooms and lead features on, and a lead that sees the project.",
+      },
+    },
+    default: DEFAULT_START,
   },
 ];

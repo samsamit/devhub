@@ -10,6 +10,7 @@ import {
   deriveProjectTickets,
   deriveSessionTickets,
   deriveSummaries,
+  liveWork,
   projectLists,
   ticketSessions,
   type SessionLite,
@@ -235,6 +236,36 @@ describe("the per-ticket summary", () => {
       active: true,
       count: 1,
     });
+  });
+
+  it("finds the live work Start goes to: the most urgent, then the latest live session, then a room (T-97)", () => {
+    const room = (id: string, status: "open" | "paused" | "closed") => ({
+      id,
+      projectId: "p1",
+      title: id,
+      status,
+      sessionIds: [],
+    });
+    const none = fromItems<ReturnType<typeof room>>([], (r) => r.id);
+    const t = ticket("a", 1, { sessionIds: ["s1", "s2", "gone"], roomIds: ["r1", "r2", "off"] });
+    const at = (one: SessionStatus, two: SessionStatus, rooms = none) =>
+      liveWork(t, sessions(session("s1", one), session("s2", two)), rooms)?.id ?? null;
+    for (const live of ["starting", "running", "waiting", "idle"] as const) {
+      expect(at(live, "stopped"), live).toBe("s1");
+    }
+    for (const over of ["stopped", "error"] as const) expect(at(over, over), over).toBeNull();
+    expect(at("idle", "idle")).toBe("s2");
+    // Archiving stops nothing, but the person put it away.
+    const away = { ...session("s1", "idle"), archivedAt: "2026-12-16T10:00:00.000Z" };
+    expect(liveWork(t, sessions(away), none)).toBeNull();
+    // As the summary beside it says: the one that needs the person, though a newer one is live.
+    expect(at("waiting", "running")).toBe("s1");
+    const rooms = fromItems([room("r1", "paused"), room("r2", "closed")], (r) => r.id);
+    expect(at("stopped", "stopped", rooms)).toBe("r1");
+    expect(at("idle", "stopped", rooms)).toBe("s1");
+    const asking = fromItems([{ ...room("r1", "open"), sessionIds: ["m1"] }], (r) => r.id);
+    const member = sessions(session("s1", "running"), session("m1", "waiting"));
+    expect(liveWork(t, member, asking)).toEqual({ kind: "room", id: "r1" });
   });
 
   it("ends on a cycle in parentId, still counting each session in it", () => {

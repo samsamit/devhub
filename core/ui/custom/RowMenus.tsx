@@ -5,7 +5,7 @@
 // ActionsMenu is the "…" alone, always in view, for a page header.
 
 import { MoreHorizontalIcon, type LucideIcon } from "lucide-react";
-import { useRef, type ComponentType, type ReactNode } from "react";
+import { useRef, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { formatShortcut, isMac } from "../../client/keys.ts";
 import { Button } from "../components/button.tsx";
 import {
@@ -161,23 +161,35 @@ export function ContextActionItems({
   return <MenuItems actions={actions} parts={contextParts} defer={defer} />;
 }
 
-/** A "…" button always in view (a page header's), opening an action list. */
+/** A "…" button always in view (a page header's), or a button of the caller's, opening an action list. */
 export function ActionsMenu({
   label,
   actions,
+  trigger,
 }: {
-  /** The button's label, e.g. "Ticket actions". */
-  label: string;
   /** Called when the menu opens. */
   actions: () => readonly RowAction[];
-}) {
+} & (
+  | {
+      /** The button's label, e.g. "Ticket actions". */
+      label: string;
+      trigger?: never;
+    }
+  | {
+      label?: never;
+      /** A Button in place of the "…" (a split button's arrow); it carries its own label. */
+      trigger: ReactElement;
+    }
+)) {
   const { defer, onCloseAutoFocus } = useDeferred();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label={label} className="shrink-0">
-          <MoreHorizontalIcon />
-        </Button>
+        {trigger ?? (
+          <Button variant="ghost" size="icon-sm" aria-label={label} className="shrink-0">
+            <MoreHorizontalIcon />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

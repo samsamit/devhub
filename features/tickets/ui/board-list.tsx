@@ -333,7 +333,7 @@ const CardBody = memo(function CardBody(props: {
   listeners: DraggableSyntheticListeners;
   isDragging: boolean;
 }) {
-  // Other features' entries for a ticket (rooms: Work in a room…).
+  // Other features' entries for a ticket (rooms: New room with members…).
   const others = useItemActions("ticket");
   const { id, run, showState, cards, fixed, setNodeRef, listeners, isDragging } = props;
   const { compact, rowDoc } = useContext(LookContext);

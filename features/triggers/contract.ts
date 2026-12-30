@@ -137,8 +137,22 @@ export const ActionInput = z.discriminatedUnion("type", [
           "true: start it as work on the item's ticket (tickets.start: the ticket block, the " +
             "ticket's tools, the workspace). Default false.",
         ),
+      as: z
+        .enum(["session", "room"])
+        .optional()
+        .describe(
+          "With bindTicket: start the ticket in a session or in a room, whose own lead adds " +
+            "members; they start in the user's start mode, so a room takes no model or " +
+            "permissionMode and needs the all-projects opt-in as a looser mode does. Skipped while the ticket has a " +
+            "room that isn't closed. Omit in triggers.create for what the project's tickets start as then " +
+            "(a session in an all-projects trigger, or with a model or mode); it is " +
+            "stored, so a later change of the project's setting changes no trigger. In triggers.update " +
+            "an action without it stays what it was, a new one is a session.",
+        ),
     })
-    .describe("Start a session with a prompt: one live job per item, three per trigger."),
+    .describe(
+      "Start a session with a prompt, or a room on the ticket: one live job per item, three per trigger.",
+    ),
   z
     .object({
       id: actionId,
@@ -201,6 +215,8 @@ export type Action =
       permissionMode: PermissionMode;
       model?: string;
       bindTicket: boolean;
+      /** Stored only for a room: absent is a session. */
+      as?: "session" | "room";
     }
   | { id: string; type: "moveTicket"; state: string }
   | { id: string; type: "removeWorkspace"; requireMerged: boolean; worktreeOnly: boolean }
@@ -233,7 +249,9 @@ export const ACTION_CLASS: Record<ActionType, ActionClass> = {
 };
 /** An action's class as it is set: a job in a looser mode is the person's own (spec 6). */
 export const classOfAction = (a: Action | ActionInput): ActionClass =>
-  a.type === "startSession" && a.permissionMode && isLoose(a.permissionMode)
+  a.type === "startSession" &&
+  // A room's members start in the person's start mode, which may be a looser one.
+  (a.as === "room" || (a.permissionMode && isLoose(a.permissionMode)))
     ? "yours"
     : ACTION_CLASS[a.type];
 

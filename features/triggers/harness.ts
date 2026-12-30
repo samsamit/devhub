@@ -101,6 +101,8 @@ export function world() {
     reports: [] as Record<string, unknown>[],
     /** The jobs started (the verb, its input, who asked) and the modes set after. */
     starts: [] as { verb: string; input: Record<string, any>; caller?: string; session?: string }[],
+    /** The ticket has a room open already (T-97): tickets.start in a room answers it. */
+    openRoom: false,
     modes: [] as { id: string; mode: string; caller?: string }[],
     moves: [] as { ticketId: string; state: string; from?: string; trigger?: string }[],
     /** pulls: each project's PRs and which ticket shows which. */
@@ -216,6 +218,12 @@ const ticketsCustomisations: Customisation[] = [
         { name: "area", label: "Area", type: "choice", options: "web, api" },
       ],
     },
+  },
+  {
+    name: "start",
+    description: "How tickets start (T-97).",
+    schema: { as: { kind: "enum", values: ["session", "room"] } },
+    default: { as: "session" },
   },
   {
     name: "sidebar",
@@ -357,7 +365,15 @@ export async function boot(options: {
             if (rest.permissionMode && !["default", "plan"].includes(rest.permissionMode)) {
               throw new Error("tickets.start takes default or plan");
             }
+            const inRoom = { id: "r1", title: "T-1 · Review" };
+            if (rest.as === "room" && w.openRoom)
+              return { room: { ...inRoom, members: [] }, existing: true };
             const session = startJob("tickets.start", { ticketId, ...rest }, ctx);
+            if (rest.as === "room") {
+              const members = [{ name: "lead", sessionId: session.id }];
+              w.rooms.push({ id: "r1", projectId: "p1", status: "open", members });
+              return { room: { ...inRoom, members } };
+            }
             w.tickets.find((x) => x.id === ticketId)!.sessionIds.push(session.id);
             upsertTicket(w.tickets.find((x) => x.id === ticketId)!);
             return { session };

@@ -120,6 +120,17 @@ async function startSession(env: ActionEnv, action: Extract<Action, { type: "sta
   const bind = action.bindTicket;
   if (bind && !ticket) return skipped("startSession", "the item has no ticket to bind");
   const jobs = env.store.jobsOf(trigger.id);
+  const rooms =
+    (jobs.length > 0 || item.session) && ctx.verb?.("rooms.list")
+      ? (await call<{ rooms: JobRoom[] }>(ctx, "rooms.list", {})).rooms.map(sessionsOfRoom)
+      : [];
+  // A member of a room a trigger started is a job's, as the lead's session is: jobs start no jobs.
+  if (
+    item.session &&
+    rooms.some((ids) => ids.includes(item.session!.id) && ids.some(env.store.isJob))
+  ) {
+    return skipped("startSession", "the session is in a room a trigger started");
+  }
   if (jobs.length > 0) {
     const { sessions } = await call<{ sessions: { id: string; status: string }[] }>(
       ctx,
@@ -127,7 +138,10 @@ async function startSession(env: ActionEnv, action: Extract<Action, { type: "sta
       {},
     );
     const live = new Set(sessions.filter((s) => LIVE.has(s.status)).map((s) => s.id));
-    const mine = jobs.filter((j) => live.has(j.sessionId));
+    // A room's job is its lead's session: at work while anyone in the room is.
+    const atWork = (id: string) =>
+      live.has(id) || rooms.some((ids) => ids.includes(id) && ids.some((m) => live.has(m)));
+    const mine = jobs.filter((j) => atWork(j.sessionId));
     if (mine.some((j) => j.itemId === item.id)) {
       return skipped("startSession", "its previous job for this item is still at work");
     }
@@ -171,11 +185,21 @@ async function startSession(env: ActionEnv, action: Extract<Action, { type: "sta
     permissionMode: action.permissionMode === "plan" ? "plan" : "default",
   };
   if (bind) env.willTouch([{ kind: "ticket", id: ticket!.id }]);
-  const { session } = await call<{ session: { id: string } }>(
+  const asRoom = bind && action.as === "room";
+  const { session, room, existing } = await call<Started>(
     starter,
     bind ? "tickets.start" : "sessions.start",
-    bind ? { ...asked, ticketId: ticket!.id } : asked,
+    !bind
+      ? asked
+      : asRoom
+        ? { projectId: item.projectId, ticketId: ticket!.id, as: "room", prompt }
+        : { ...asked, ticketId: ticket!.id, as: "session" },
   );
+  if (room && existing) {
+    return skipped("startSession", `${ticket!.key} already has an open room: ${room.title}`);
+  }
+  if (room) return roomStarted(env, room);
+  if (!session) throw new Error("tickets.start answered no session");
   env.willTouch([{ kind: "session", id: session.id }]);
   env.store.addJob(trigger.id, item.id, session.id, Date.parse(env.now()));
   let note = `started session ${session.id}`;
@@ -191,6 +215,27 @@ async function startSession(env: ActionEnv, action: Extract<Action, { type: "sta
     }
   }
   return { ...done("startSession", note, session.id), sessionIds: [session.id] };
+}
+
+type JobRoom = { members: { sessionId: string | null }[] };
+const sessionsOfRoom = (room: JobRoom) =>
+  room.members.flatMap((m) => (m.sessionId ? [m.sessionId] : []));
+
+/** What a start answers: sessions.start a session, tickets.start a session or a room. */
+type Started = {
+  session?: { id: string };
+  room?: { id: string; title: string; members: { name: string; sessionId: string | null }[] };
+  existing?: boolean;
+};
+
+/** A room started on the ticket: its lead's session is the job the caps and the runs know. */
+function roomStarted(env: ActionEnv, room: NonNullable<Started["room"]>): ActionResult {
+  const note = `started room ${room.id}`;
+  const lead = room.members.find((m) => m.name === "lead")?.sessionId;
+  if (!lead) return done("startSession", note);
+  env.willTouch([{ kind: "session", id: lead }]);
+  env.store.addJob(env.trigger.id, env.item.id, lead, Date.parse(env.now()));
+  return { ...done("startSession", note, lead), sessionIds: [lead] };
 }
 
 async function moveTicket(env: ActionEnv, action: Extract<Action, { type: "moveTicket" }>) {

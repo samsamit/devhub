@@ -52,7 +52,9 @@ function would(
       return `Comment as "Trigger: ${t.name}": ${fill(a.text, values, 1_500)}`;
     case "startSession":
       return (
-        `Start a session in ${a.permissionMode} mode${a.bindTicket ? " on the ticket" : ""}: ` +
+        (a.as === "room"
+          ? "Start a room on the ticket, its members in your start mode: "
+          : `Start a session in ${a.permissionMode} mode${a.bindTicket ? " on the ticket" : ""}: `) +
         fill(a.prompt, values, 300)
       );
     case "moveTicket":

@@ -16,6 +16,10 @@ const hub = vi.hoisted(() => ({
   comments: [] as Comment[],
   rooms: [] as object[],
   features: ["tickets", "rooms"],
+  /** Why tickets.start refuses, when a test has it refuse. */
+  refuse: "",
+  /** tickets.start finds a room the page didn't know of. */
+  existing: false,
   calls: [] as { name: string; input: any }[],
   listeners: new Set<(e: HubEvent) => void>(),
   reconnects: new Set<() => void>(),
@@ -30,6 +34,11 @@ vi.mock("@dev-hub/core/client", async (importOriginal) => {
       if (name === "tickets.comments") return { comments: hub.comments, more: false };
       if (name === "tickets.comment") return { comment: hub.comments[0] };
       if (name === "tickets.get") return { links: {} };
+      if (name === "tickets.start") {
+        if (hub.refuse) throw new Error(hub.refuse);
+        if (input.as !== "room") return { session: { id: "s9" } };
+        return { room: { id: "r9" }, ...(hub.existing ? { existing: true } : {}) };
+      }
       if (name === "hub.customisations") throw new Error("not in these tests");
       return {
         tickets: hub.tickets,
@@ -59,8 +68,15 @@ const { layoutFromSlots } = await import("../layouts.ts");
 const { structureFrom } = await import("../structure.ts");
 const { TicketView } = await import("./TicketView.tsx");
 const { TicketDialogs, openDialog } = await import("./dialogs.tsx");
-const { loadState, roomsStore, sessionsStore, summariesStore, threadsStore, ticketsStore } =
-  await import("./data.ts");
+const {
+  loadState,
+  roomsStore,
+  sessionsStore,
+  summariesStore,
+  threadsStore,
+  ticketsStore,
+  workLoaded,
+} = await import("./data.ts");
 const { fromItems } = await import("@dev-hub/core/client");
 const coreTabs = await import("@dev-hub/core/client");
 
@@ -546,7 +562,7 @@ describe("rooms on the ticket page (spec 4.3, 8.4)", () => {
     hub.rooms = [];
     emit({ type: "hub.features", features: [{ name: "tickets" }] });
     expect(screen.queryByText("Views review")).toBeNull();
-    expect(screen.getByText(/No sessions yet/)).toBeTruthy();
+    expect(screen.getByText(/No work yet/)).toBeTruthy();
     expect(ticketsStore.getState().items.get("a")?.roomIds).toEqual(["r1"]);
     // Back on: it shows again.
     hub.rooms = [room("closed")];
@@ -558,7 +574,7 @@ describe("rooms on the ticket page (spec 4.3, 8.4)", () => {
     hub.features = ["tickets"];
     setTickets(ticket("a", 1, { roomIds: ["r1"] }));
     render(<TicketView params={{ id: "a" }} pane="center" />);
-    await screen.findByText(/No sessions yet/);
+    await screen.findByText(/No work yet/);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 10));
     });
@@ -609,7 +625,7 @@ describe("the ticket page's frame (docs/specs/ticket-page.md)", () => {
     });
   });
 
-  it("has the Overview's header with the state, the sessions' status, other features' parts and Start work", async () => {
+  it("has the Overview's header with the state, the sessions' status and other features' parts", async () => {
     act(() =>
       setBadges(
         new Map([["tickets.header", [({ id }: { id: string }) => <span>part of {id}</span>]]]),
@@ -626,8 +642,6 @@ describe("the ticket page's frame (docs/specs/ticket-page.md)", () => {
     expect(screen.getByText("part of a")).toBeTruthy();
     act(() => summariesStore.reset(upsert(summariesStore.getState(), "a", NEEDS_YOU)));
     expect(screen.getByText("Needs you")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Start work" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
   it("puts the tab bar first; the header and the source line scroll with Overview (T-32)", async () => {
@@ -662,7 +676,7 @@ describe("the ticket page's frame (docs/specs/ticket-page.md)", () => {
     // The header (state, parts, Start work) and the source line are in Overview's scroll.
     expect(scroller.contains(screen.getByRole("combobox", { name: "State" }))).toBe(true);
     expect(scroller.contains(screen.getByText("header part"))).toBe(true);
-    expect(scroller.contains(screen.getByRole("button", { name: "Start work" }))).toBe(true);
+    expect(scroller.contains(screen.getByRole("button", { name: "Open session" }))).toBe(true);
     expect(scroller.contains(screen.getByText(/Open in Linear/))).toBe(true);
     // The actions menu stays reachable from every tab, in the tab row.
     expect(within(tabRow).getByRole("button", { name: "Ticket actions" })).toBeTruthy();
@@ -677,7 +691,7 @@ describe("the ticket page's frame (docs/specs/ticket-page.md)", () => {
     act(() => openItemTab("ticket", "a", "work"));
     expect(inColumn(screen.getByRole("heading", { name: "Sessions" }))).toBe(true);
     expect(screen.queryByRole("combobox", { name: "State" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Start work" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open session" })).toBeNull();
     expect(screen.queryByText("header part")).toBeNull();
     expect(screen.queryByText(/Open in Linear/)).toBeNull();
     expect(within(tabRow).getByRole("button", { name: "Ticket actions" })).toBeTruthy();
@@ -817,5 +831,165 @@ describe("deleting a ticket on screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete ticket" }));
     await vi.waitFor(() => expect(layoutStore.getState().views.center).toBeNull());
     expect(layoutStore.getSteps("center").back[0]?.view.kind).toBe("note");
+  });
+});
+
+describe("starting work on a ticket (T-97)", () => {
+  const { layoutStore } = coreTabs;
+  const room = (status: string) => ({
+    id: "r1",
+    projectId: "p1",
+    title: "Crew",
+    status,
+    members: [{ name: "lead", sessionId: "m1" }],
+  });
+  const session = (status: string) =>
+    act(() =>
+      sessionsStore.reset(
+        fromItems(
+          [{ id: "s1", projectId: "p1", parentId: null, title: "Work", status: status as "idle" }],
+          (s) => s.id,
+        ),
+      ),
+    );
+  const button = async (name: string) => {
+    const found = await screen.findByRole("button", { name });
+    // Off until sessions and rooms are in.
+    await vi.waitFor(() => expect((found as HTMLButtonElement).disabled).toBe(false));
+    return found;
+  };
+  const openMenu = async () => {
+    fireEvent.keyDown(await button("Ways to start"), { key: "Enter" });
+    return (await screen.findAllByRole("menuitem")).map((i) => i.textContent);
+  };
+  const page = (extra: Partial<Ticket> = {}) => {
+    setTickets(ticket("a", 1, extra));
+    render(
+      <>
+        <TicketView params={{ id: "a" }} pane="center" />
+        <TicketDialogs />
+      </>,
+    );
+  };
+  const started = () => hub.calls.filter((c) => c.name === "tickets.start").map((c) => c.input);
+
+  beforeEach(() => workLoaded.set(false));
+  afterEach(() => {
+    hub.rooms = [];
+    hub.features = ["tickets", "rooms"];
+    hub.refuse = "";
+    hub.existing = false;
+    customise("start", { as: "session" });
+    act(() => coreTabs.openItemTab("ticket", "a", "overview"));
+  });
+
+  it("does the project's default, the menu offers the other, and a room opens beside the page", async () => {
+    customise("start", { as: "room" });
+    page();
+    fireEvent.click(await button("Start work"));
+    const dialog = await screen.findByRole("dialog", { name: "Start T-1 in a room" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Parser first." } });
+    hub.refuse = "the lead can't see project p1";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    // A refusal shows in the dialog, which keeps the message.
+    expect((await within(dialog).findByRole("alert")).textContent).toContain("can't see project");
+    hub.refuse = "";
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start room" }));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(started().at(-1)).toEqual({
+      projectId: "p1",
+      ticketId: "a",
+      as: "room",
+      prompt: "Parser first.",
+    });
+    expect(layoutStore.getState().views.right).toMatchObject({
+      kind: "room",
+      params: { id: "r9" },
+    });
+    expect(await openMenu()).toEqual(["Start in a session…", "Start in a room…"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Start in a session…" }));
+    expect(await screen.findByRole("dialog", { name: "Start T-1 in a session" })).toBeTruthy();
+  });
+
+  it("goes to the ticket's live session, else its room that isn't closed; the menu still starts more", async () => {
+    hub.rooms = [room("paused")];
+    page({ sessionIds: ["s1"], roomIds: ["r1"] });
+    fireEvent.click(await button("Open session"));
+    expect(layoutStore.getState().views.right).toMatchObject({ kind: "session" });
+    expect(started()).toEqual([]);
+    expect(await openMenu()).toEqual(["Start in a session…", "Open the room"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    session("stopped");
+    fireEvent.click(await button("Open room"));
+    expect(layoutStore.getState().views.right).toMatchObject({
+      kind: "room",
+      params: { id: "r1" },
+    });
+    // One open room at a time: no second one on offer, and the button opens it already.
+    expect(await openMenu()).toEqual(["Start in a session…"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    emit({ type: "rooms.upserted", room: room("closed") });
+    expect(await button("Start work")).toBeTruthy();
+  });
+
+  const roomDialog = async (message: string) => {
+    customise("start", { as: "room" });
+    page();
+    fireEvent.click(await button("Start work"));
+    const dialog = await screen.findByRole("dialog", { name: "Start T-1 in a room" });
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: message } });
+    return within(dialog);
+  };
+
+  it("leads on from a refused room to a session, with the message kept", async () => {
+    const dialog = await roomDialog("Parser first.");
+    hub.refuse = "the lead is off";
+    fireEvent.click(dialog.getByRole("button", { name: "Start room" }));
+    fireEvent.click(await dialog.findByRole("button", { name: "Use a session instead" }));
+    hub.refuse = "";
+    expect(dialog.queryByRole("alert")).toBeNull();
+    fireEvent.click(dialog.getByRole("button", { name: "Start session" }));
+    await vi.waitFor(() =>
+      expect(started().at(-1)).toMatchObject({ as: "session", prompt: "Parser first." }),
+    );
+  });
+
+  it("says so when the ticket had a room already, so the message went nowhere", async () => {
+    const dialog = await roomDialog("Parser first.");
+    hub.existing = true;
+    fireEvent.click(dialog.getByRole("button", { name: "Start room" }));
+    expect((await dialog.findByRole("alert")).textContent).toContain("your message wasn't sent");
+    expect(dialog.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Parser first.");
+    fireEvent.click(dialog.getByRole("button", { name: "Open the room" }));
+    expect(layoutStore.getState().views.right).toMatchObject({ params: { id: "r9" } });
+  });
+
+  it("in the Work tab always starts more: the project's default, a session while a room is open", async () => {
+    customise("start", { as: "room" });
+    act(() => coreTabs.openItemTab("ticket", "a", "work"));
+    page({ sessionIds: ["s1"], roomIds: ["r1"] });
+    expect(await button("New room")).toBeTruthy();
+    emit({ type: "rooms.upserted", room: room("open") });
+    expect(await button("New session")).toBeTruthy();
+  });
+
+  it("with rooms off it is one plain button, unless the project's default is a room", async () => {
+    hub.features = ["tickets"];
+    page();
+    await button("Start work");
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Ways to start" })).toBeNull(),
+    );
+    customise("start", { as: "room" });
+    expect(await openMenu()).toEqual(["Start in a session…"]);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    // The default is a room all the same: the dialog says why it can't, and how to go on.
+    fireEvent.click(await button("Start work"));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByRole("alert").textContent).toContain("Rooms is off");
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Start room" }).disabled).toBe(
+      true,
+    );
+    expect(dialog.getByRole("button", { name: "Use a session instead" })).toBeTruthy();
   });
 });

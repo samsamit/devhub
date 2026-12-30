@@ -10,7 +10,6 @@ import {
   LinkIcon,
   PanelRightIcon,
   PencilIcon,
-  PlusIcon,
   Settings2Icon,
   SquareArrowOutUpRightIcon,
   Trash2Icon,
@@ -20,6 +19,7 @@ import type { Ticket } from "../contract.ts";
 import { moveTicket, projectsStore, ticketsStore } from "./data.ts";
 import { openDialog, ticketView } from "./dialogs.tsx";
 import { liveSource, TicketLayout } from "./layout.tsx";
+import { startActions } from "./start.tsx";
 import { structureNow, useCardDoc, type CardDoc } from "./views.ts";
 
 export {
@@ -104,7 +104,7 @@ export function ticketActions(
     pane: PaneId;
     /** Adds "Customise tickets…" for the ticket's project (the page's menu). */
     customise?: boolean;
-    /** Other features' entries for the ticket (`itemActions` on "ticket"), e.g. Work in a room…. */
+    /** Other features' entries for the ticket (`itemActions` on "ticket"), e.g. New room with members…. */
     extra?: readonly RowAction[];
   },
 ): RowAction[] {
@@ -133,9 +133,7 @@ export function ticketActions(
   ];
   return [
     ...(options.open ? opening : []),
-    dialog("New session…", PlusIcon, () =>
-      openDialog({ kind: "session", ticketId: ticket.id, pane: options.pane }),
-    ),
+    ...startActions(ticket, options.pane),
     dialog("Link session…", LinkIcon, () => openDialog({ kind: "link", ticketId: ticket.id })),
     ...(options.extra ?? []),
     // A synced ticket's title and state are its source's: changed here only where it writes them.

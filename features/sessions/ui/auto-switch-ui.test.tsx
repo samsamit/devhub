@@ -281,7 +281,7 @@ describe("the sidebar's foot and warning: calm while auto-switch covers (T-15)",
       </>,
     );
     const trigger = await screen.findByRole("button", {
-      name: /^New sessions: Claude, every provider at its limit/,
+      name: /^New sessions: Claude, 5-hour 100% used, every provider at its limit/,
     });
     expect(trigger.querySelector(".text-status-danger")).toBeTruthy();
     expect(
@@ -299,7 +299,9 @@ describe("the sidebar's foot and warning: calm while auto-switch covers (T-15)",
       </>,
     );
     expect(
-      await screen.findByRole("button", { name: /^New sessions: Claude, limit reached/ }),
+      await screen.findByRole("button", {
+        name: /^New sessions: Claude, 5-hour 100% used, 5-hour limit reached/,
+      }),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: /^Claude: Usage limit reached/ })).toBeTruthy();
   });
@@ -370,6 +372,22 @@ describe("the sidebar's foot lists every provider in use (T-61)", () => {
       name: "Claude, 5-hour 40% used, new sessions start here; Token B, 5-hour 40% used. Change the default",
     });
     expect(rowsIn(trigger)).toEqual(["Claudenew40%", "Token B40%"]);
+  });
+
+  it("a provider whose week is reached keeps its 5-hour bar, with a red mark (T-104)", async () => {
+    const week = { ...reading(100), status: "rejected" as const };
+    hub.providers = [
+      claude(),
+      { ...tokenB, limits: { fiveHour: reading(3), sevenDay: week, scoped: [] } },
+    ];
+    sessionsStore.reset(fromItems([on("b", "t")], (x) => x.id));
+    await show(<ProviderFoot />);
+    const trigger = await screen.findByRole("button", { name: /Token B, 5-hour 3% used, weekly/ });
+    expect(rowsIn(trigger)).toEqual(["Claudenew40%", "Token B3%"]);
+    expect(within(trigger).getByText("weekly limit reached")).toBeTruthy();
+    const [own, other] = trigger.querySelectorAll("[data-foot-row]");
+    expect(own!.querySelector(".text-status-danger")).toBeNull();
+    expect(other!.querySelector(".text-status-danger")).toBeTruthy();
   });
 
   it("unknown usage: says not read yet, and the menu checks it without a model request", async () => {

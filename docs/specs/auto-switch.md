@@ -526,7 +526,8 @@ reverting this slice; the between-turns rule doesn't depend on it.
 - **The sidebar's foot says where new sessions run** (`footStatus` in
   `ui/providers-view.ts`): the default, quietly; while auto-switch covers it,
   the provider new sessions go to, calm and marked "auto-switched, Claude
-  back at 14:00" ("Claude at 92%" while Claude is only past the threshold);
+  back at 14:00" ("Claude weekly at 92%", the window by name, while Claude is only past the
+  threshold);
   amber when that one is tight or the default is closing with nowhere to go;
   red only when new turns can't run (every provider at its limit, or the
   default full with auto-switch off or unable to move). The top warning's

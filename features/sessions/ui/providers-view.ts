@@ -239,9 +239,18 @@ export function usageAge(p: ProviderSummary, nowMs: number): string | null {
 }
 
 /**
- * The fullest window now, for the one-bar places (the sidebar's foot, the
- * picker): a reached one first, then the highest percent; null when none
- * has a figure.
+ * The five-hour window now, for the sidebar's foot: always that one, however
+ * full the others are (T-104); null when it has no figure.
+ */
+export function fiveHourRow(p: ProviderSummary, nowMs: number): UsageRow | null {
+  const row = usageRows(p, nowMs).find((r) => r.key === "five_hour");
+  return row && (row.percent !== null || row.state === "reached") ? row : null;
+}
+
+/**
+ * The fullest window now, where one labelled bar helps choose a provider (the
+ * foot's menu, the composer's picker): a reached one first, then the highest
+ * percent; null when none has a figure.
  */
 export function fullestRow(p: ProviderSummary, nowMs: number): UsageRow | null {
   const rank = (r: UsageRow) => (r.state === "reached" ? 1000 : (r.percent ?? -1));
@@ -485,7 +494,7 @@ export type FootStatus =
     };
 
 /**
- * One provider in the sidebar foot's compact list (T-61): its fullest window,
+ * One provider in the sidebar foot's compact list (T-61): its 5-hour window,
  * or in a few words why there is none; `target` marks where new sessions
  * start now.
  */
@@ -495,6 +504,8 @@ export type FootRow = {
   row: UsageRow | null;
   /** Why `row` is null, in a few words (`FootEmpty`); null with a row. */
   empty: FootEmpty | null;
+  /** "weekly limit reached": a window other than the bar's that stops new sessions there. */
+  blocked: string | null;
 };
 
 /** Why a provider in the foot shows no bar. */
@@ -503,6 +514,7 @@ export type FootEmpty =
   | "no new reading"
   | "checking…"
   | "none reported"
+  | "no 5-hour figure"
   | "billed per use"
   | "needs a binary"
   | "not signed in"
@@ -523,6 +535,7 @@ const CHECKABLE: ReadonlySet<FootEmpty> = new Set([
   "not read yet",
   "no new reading",
   "none reported",
+  "no 5-hour figure",
   "not signed in",
   "can't read it",
 ]);
@@ -534,7 +547,9 @@ function footEmpty(p: ProviderSummary, nowMs: number, check: UsageCheck | undefi
   if (p.error) return "can't read it";
   if (p.problem === "notSignedIn" || p.signedIn === false) return "not signed in";
   if (usageEmpty(p) !== "Usage not read yet") return "billed per use";
-  if (usageRows(p, nowMs).some((r) => r.state === "reset")) return "no new reading";
+  const rows = usageRows(p, nowMs);
+  if (rows.some((r) => r.state === "reset")) return "no new reading";
+  if (rows.length > 0) return "no 5-hour figure";
   return check === "checked" ? "none reported" : "not read yet";
 }
 
@@ -544,9 +559,17 @@ const footRow = (
   nowMs: number,
   check: UsageCheck | undefined,
 ): FootRow => {
-  const row = fullestRow(p, nowMs);
-  return { provider: p, target, row, empty: row ? null : footEmpty(p, nowMs, check) };
+  const row = fiveHourRow(p, nowMs);
+  const empty = row ? null : footEmpty(p, nowMs, check);
+  return { provider: p, target, row, empty, blocked: blockedText(p, row, nowMs) };
 };
+
+/** The reached window that stops new sessions on a provider, unless the bar itself says it. */
+function blockedText(p: ProviderSummary, row: UsageRow | null, nowMs: number): string | null {
+  if (row?.state === "reached") return null;
+  const hit = closingFor(p, Infinity, nowMs);
+  return hit ? `${hit.label} limit reached` : null;
+}
 
 /**
  * The providers the foot lists: the default first, always; then, in the
@@ -587,29 +610,30 @@ export function meterText(row: UsageRow): string {
   return parts.filter(Boolean).join(", ");
 }
 
-/** A compact row in words: "Claude, Weekly 83% used, near limit". */
+/** A compact row in words: "Claude, 5-hour 83% used, near limit". */
 function footRowText(r: FootRow): string {
+  const blocked = r.blocked ? `, ${r.blocked}` : "";
   if (!r.row) {
-    const usage = r.empty === "billed per use" || FOOT_TROUBLE.has(r.empty!) ? "" : "usage ";
-    return `${r.provider.name}, ${usage}${r.empty}`;
+    const usage =
+      /^(billed|no 5-hour)/.test(r.empty!) || FOOT_TROUBLE.has(r.empty!) ? "" : "usage ";
+    return `${r.provider.name}, ${usage}${r.empty}${blocked}`;
   }
-  return `${r.provider.name}, ${r.row.label} ${meterText(r.row)}`;
+  return `${r.provider.name}, ${r.row.label} ${meterText(r.row)}${blocked}`;
 }
 
 /**
- * The foot button's accessible name. One row: as before. Several: the rows in
- * the order they show, the one new sessions start on said so, then why
- * (after an auto-switch) and what the button does.
+ * The foot button's accessible name. One row: its window, then why (which
+ * says a reached limit, so the window doesn't too). Several: the rows in the
+ * order they show, the one new sessions start on said so, then why (after an
+ * auto-switch) and what the button does.
  */
 export function footLabel(status: FootStatus, rows: readonly FootRow[], nowMs: number): string {
   const detail = footDetail(status, nowMs);
-  const shown = status.provider.name;
-  if (rows.length <= 1) {
-    const row = rows[0]?.row;
-    const fullest = row ? `, ${row.label} ${meterText(row)}` : "";
-    return detail
-      ? `New sessions: ${shown}, ${detail}. Change the default`
-      : `Default provider: ${shown}${fullest}. Change it`;
+  const [only] = rows;
+  if (only && rows.length === 1) {
+    if (!detail) return `Default provider: ${footRowText(only)}. Change it`;
+    const bare = { ...only, row: only.row && { ...only.row, note: null }, blocked: null };
+    return `New sessions: ${footRowText(bare)}, ${detail}. Change the default`;
   }
   const list = rows
     .map((r) => (r.target ? `${footRowText(r)}, new sessions start here` : footRowText(r)))
@@ -663,7 +687,7 @@ export function footStatus(
   }
   const covers = settings.on && settings.order.length > 0;
   if (hit && covers) return { kind: "closing", tone: "warning", provider: chosen, closing: hit };
-  const near = fullestRow(chosen, nowMs)?.state === "near";
+  const near = fiveHourRow(chosen, nowMs)?.state === "near";
   return { kind: "normal", tone: near && !covers ? "warning" : "quiet", provider: chosen };
 }
 
@@ -686,9 +710,10 @@ export function footDetail(status: FootStatus, nowMs: number): string | null {
     case "normal":
       return null;
     case "covered": {
-      // "back at" only when it is out: past the threshold it still runs turns.
+      // "back at" only when it is out: past the threshold it still runs turns. The
+      // window by name: the bar beside it is the 5-hour one, whichever this is.
       const back = !status.because.rejected
-        ? `${status.from.name} at ${pctOf(status.because)}`
+        ? `${status.from.name} ${status.because.label} at ${pctOf(status.because)}`
         : status.because.resetsAt
           ? `${status.from.name} back at ${backTime(status.because.resetsAt, nowMs)}`
           : `from ${status.from.name}`;
@@ -700,7 +725,9 @@ export function footDetail(status: FootStatus, nowMs: number): string | null {
       return `${status.closing.label} at ${pctOf(status.closing)}, nowhere to switch`;
     case "blocked": {
       const back = status.back ? `, back at ${backTime(status.back, nowMs)}` : "";
-      return status.every ? `every provider at its limit${back}` : `limit reached${back}`;
+      return status.every
+        ? `every provider at its limit${back}`
+        : `${status.hit.label} limit reached${back}`;
     }
   }
 }
@@ -719,11 +746,11 @@ export function footSummary(
       return (
         `Auto-switch sends new sessions to ${name}: ${closingText(status.because, (iso) => backTime(iso, nowMs))}.` +
         (status.tight
-          ? ` ${name} is at ${pctOf(status.tight)} too; once it's full, work waits.`
+          ? ` ${name}'s ${status.tight.label} limit is at ${pctOf(status.tight)} too; once it's full, work waits.`
           : "")
       );
     case "closing":
-      return `${name} is at ${pctOf(status.closing)} and no other provider has room, so new sessions still start there.`;
+      return `${name}'s ${status.closing.label} limit is at ${pctOf(status.closing)} and no other provider has room, so new sessions still start there.`;
     case "blocked": {
       const when = status.back ? backTime(status.back, nowMs) : null;
       const back = when ? ` ${status.every ? "The first" : name} is back at ${when}.` : "";

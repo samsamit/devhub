@@ -448,7 +448,7 @@ describe("the default provider at the sidebar's foot", () => {
     expect(container.textContent).toBe("");
   });
 
-  it("names the default with its fuller window, and changes it from its menu", async () => {
+  it("names the default with its 5-hour window, and changes it from its menu", async () => {
     await show(<ProviderFoot />);
     open(screen.getByRole("button", { name: /^Default provider: Claude, 5-hour 42% used/ }));
     const own = await screen.findByRole("menuitemradio", { name: /^Claude/ });
@@ -460,7 +460,7 @@ describe("the default provider at the sidebar's foot", () => {
     expect(hub.calls).toContainEqual(["sessions.setDefaultProvider", { id: "p2" }]);
   });
 
-  it("shows the default's fullest window as a bar, and every provider's in a card on focus", async () => {
+  it("shows the default's 5-hour window as a bar, and every provider's in a card on focus", async () => {
     hub.providers = [
       claude({
         limits: { fiveHour: reading(42, LATER), sevenDay: reading(83, LATER), scoped: [] },
@@ -469,10 +469,10 @@ describe("the default provider at the sidebar's foot", () => {
     ];
     await show(<ProviderFoot />);
     const trigger = await screen.findByRole("button", {
-      name: "Default provider: Claude, Weekly 83% used, near limit. Change it",
+      name: "Default provider: Claude, 5-hour 42% used. Change it",
     });
     expect(within(trigger).getByRole("progressbar")).toBeTruthy();
-    expect(trigger.textContent).toContain("83%");
+    expect(trigger.textContent).toContain("42%");
     act(() => trigger.focus());
     const card = await screen.findByRole("region", { name: "Second" });
     expect(card.textContent).toContain("Usage not read yet");
@@ -484,6 +484,25 @@ describe("the default provider at the sidebar's foot", () => {
     expect(heading.textContent).toContain("as of just now");
     expect(card.textContent).not.toContain("as of");
     expect(own.textContent).toContain("Pace: ");
+  });
+
+  it("keeps the 5-hour bar beside the words when the week's limit is what blocks (T-104)", async () => {
+    hub.providers = [
+      claude({
+        limits: {
+          fiveHour: reading(3, LATER),
+          sevenDay: reading(100, LATER, "rejected"),
+          scoped: [],
+        },
+      }),
+      second(),
+    ];
+    await show(<ProviderFoot />);
+    const foot = screen.getByRole("button", {
+      name: /^New sessions: Claude, 5-hour 3% used, weekly limit reached, back at /,
+    });
+    expect(within(foot).getByRole("progressbar").getAttribute("aria-valuetext")).toBe("3% used");
+    expect(foot.textContent).toMatch(/3%.*weekly limit reached, back at/);
   });
 
   it("opens Providers from Manage providers, and the palette makes another the default", async () => {

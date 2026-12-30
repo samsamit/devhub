@@ -383,6 +383,14 @@ describe("footStatus: what the sidebar's foot says about where work runs (T-15)"
     });
   });
 
+  it("the default's week near its limit: quiet, the foot's bar is the 5-hour one (T-104)", () => {
+    const limits = { fiveHour: win(3, SOON), sevenDay: win(81, LATER), scoped: [] };
+    expect(footStatus([p({ limits }), second], off, NOW)).toMatchObject({
+      kind: "normal",
+      tone: "quiet",
+    });
+  });
+
   it("the default past the threshold with nowhere to go: amber, still running there", () => {
     expect(footStatus(two(92, "allowed", 95, "allowed"), auto, NOW)).toMatchObject({
       kind: "closing",
@@ -440,10 +448,10 @@ describe("footDetail and the session's own provider, past the threshold vs at th
 
   it("says how full the default is, not when it's back, while it still runs turns", () => {
     const all = [
-      p({ limits: at(92) }),
+      p({ limits: { ...at(3), sevenDay: win(92, LATER) } }),
       p({ id: "s", name: "Second", default: false, limits: at(10) }),
     ];
-    expect(footDetail(footStatus(all, auto, NOW), NOW)).toBe("auto-switched, Claude at 92%");
+    expect(footDetail(footStatus(all, auto, NOW), NOW)).toBe("auto-switched, Claude weekly at 92%");
   });
 
   it("a session on a full provider: stuck when nothing can take it, else it moves at its next turn", () => {
@@ -490,6 +498,41 @@ describe("footRows: every provider in use, compactly, in the sidebar's foot (T-6
     expect(ids(rows)).toEqual(["own*"]);
     expect(rows[0]!.row).toMatchObject({ key: "five_hour", percent: 42, state: "ok" });
     expect(rows[0]!.empty).toBeNull();
+  });
+
+  it("shows the 5-hour window however full the week is, and says when another one blocks (T-104)", () => {
+    const week = (utilization: number, status: "allowed" | "rejected") => ({
+      fiveHour: win(3, LATER),
+      sevenDay: win(utilization, LATER, EARLIER, status),
+      scoped: [],
+    });
+    const all = [
+      p({ limits: week(81, "allowed") }),
+      p({ id: "s", name: "Second", default: false, limits: week(100, "rejected") }),
+    ];
+    const rows = rowsOf(all, [["s", 1]]);
+    expect(rows.map((r) => [r.row?.key, r.row?.percent, r.blocked])).toEqual([
+      ["five_hour", 3, null],
+      ["five_hour", 3, "weekly limit reached"],
+    ]);
+    expect(footLabel(footStatus(all, auto, NOW), rows, NOW)).toBe(
+      "Claude, 5-hour 3% used, new sessions start here; " +
+        "Second, 5-hour 3% used, weekly limit reached. Change the default",
+    );
+  });
+
+  it("without a 5-hour figure says so, never another window's (T-104)", () => {
+    const week = win(81, LATER);
+    const labelOf = (fiveHour: ReturnType<typeof win> | null, sevenDay = week) => {
+      const all = [p(), p({ ...second, limits: { fiveHour, sevenDay, scoped: [] } })];
+      return footLabel(footStatus(all, auto, NOW), rowsOf(all, [["s", 1]]), NOW);
+    };
+    expect(labelOf(win(70, EARLIER))).toContain("; Second, usage no new reading. Change");
+    expect(labelOf(null)).toContain("; Second, no 5-hour figure. Change");
+    // A reached week still says so once the 5-hour window has reset.
+    expect(labelOf(win(70, EARLIER), win(100, LATER, EARLIER, "rejected"))).toContain(
+      "; Second, usage no new reading, weekly limit reached. Change",
+    );
   });
 
   it("switched: the default first, then the provider auto-switch sends new sessions to, marked", () => {
@@ -597,11 +640,14 @@ describe("footRows: every provider in use, compactly, in the sidebar's foot (T-6
     );
   });
 
-  it("one row keeps the old labels", () => {
-    const all = [p(), second];
-    const status = footStatus(all, auto, NOW);
-    expect(footLabel(status, footRows(all, status, new Map(), NOW), NOW)).toBe(
-      "Default provider: Claude, 5-hour 42% used. Change it",
+  it("one row: the default and its window, or why it has none", () => {
+    const labelOf = (own: ProviderSummary) => {
+      const all = [own, second];
+      return footLabel(footStatus(all, auto, NOW), rowsOf(all), NOW);
+    };
+    expect(labelOf(p())).toBe("Default provider: Claude, 5-hour 42% used. Change it");
+    expect(labelOf(p({ limits: unread }))).toBe(
+      "Default provider: Claude, usage not read yet. Change it",
     );
   });
 });

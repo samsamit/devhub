@@ -124,8 +124,9 @@ plan's two windows hold the waits (section 6); a scoped window that is
 reached shows, but holds nothing. They show as bars (amber with "near limit"
 from 80%, red with "limit reached"), each with "resets in 2h 14m · Thu 9:00"
 in the local time zone: all windows in the sidebar foot's hover card and in
-Settings › Providers' rows, the fullest one in the foot's line, its menu and
-each option of the composer's picker. How old the figures are ("as of 12 min
+Settings › Providers' rows, the 5-hour one in the foot's line, always (T-104),
+and the fullest one, by its name, in the foot's menu and each option of the
+composer's picker. How old the figures are ("as of 12 min
 ago", from the oldest reading shown) appears once per provider, beside its
 name in the card, the rows, the menu and the picker, not on each window. A
 provider with no reading says "Usage not read yet" (or "No plan limits: billed per
@@ -268,13 +269,17 @@ two columns.
   picker: "Decided by the lead", 9).
 - **The sidebar's foot** names the default provider (once there are two),
   opening a menu to make another the default and "Manage providers…". The
-  palette has "Provider: make … the default". Once another provider is in
-  use (a session runs on it, or auto-switch sends new sessions there), the
-  foot lists each in use compactly: the default first, each with its
-  fullest window's bar and percent, the one new sessions start on marked
-  "new" (T-61). One with no reading says "not read yet" (or "billed per
-  use"), and the menu offers "Check …'s usage": the start-up check of that
-  provider alone, no model request.
+  palette has "Provider: make … the default". Once another provider is in use
+  (a session runs on it, or auto-switch sends new sessions there), the foot
+  lists each in use compactly: the default first, each with its 5-hour window's
+  bar and percent, the one new sessions start on marked "new" (T-61). The bar
+  is the 5-hour window however full the others are (T-104): a weekly limit that
+  is reached shows as words ("weekly limit reached, back at Thu 9:00") and, in
+  the list, a red mark. One only near its limit stays in the hover card, unless
+  auto-switch acts on it or has nowhere to go ("weekly at 92%, nowhere to
+  switch"). One with no reading says "not read yet" (or "billed per use"), and
+  the menu offers "Check …'s usage": the start-up check of that provider alone,
+  no model request.
 - The sidebar warning reads the default provider, as it read the active
   account. The "no provider uses this folder" line shows at the composer.
 

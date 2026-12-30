@@ -1,6 +1,7 @@
 // Where new sessions run, in view once there are two providers
 // (docs/specs/providers.md 7, T-15): one line at the sidebar's foot. Normally
-// the default, quietly, with its fullest usage window as a thin bar (LOCAL-67).
+// the default, quietly, with its 5-hour window as a thin bar (LOCAL-67): always
+// that one, however full the week is (T-104).
 // While auto-switch covers a full default, the provider new sessions go to,
 // calm, marked as switched; amber when that one is past the threshold too or
 // the default is with nowhere to go; red only when new turns can't run
@@ -9,7 +10,7 @@
 // windows with their pace (T-89), status and sessions. The palette gets "Provider: make … the default".
 // Once another provider is in use too (sessions run on it, or auto-switch
 // sends new sessions there), the line lists each compactly, the default
-// first, with its fullest window's bar; the one new sessions start on is
+// first, with its 5-hour window's bar; the one new sessions start on is
 // marked "new" (T-61). One whose usage isn't read yet says so, and the menu
 // offers a check of it: the start-up check, no model request.
 // Changing it moves no session: each keeps its own, switched in its composer.
@@ -87,11 +88,11 @@ export function ProviderFoot() {
   const chosen = all.find((p) => p.default) ?? all[0]!;
   const status = footStatus(all, autoSwitch, now);
   const shown = status.provider;
-  const fullest = fullestRow(shown, now);
   const detail = footDetail(status, now);
   const summary = footSummary(status, autoSwitch, now);
   const rows = footRows(all, status, running, now, checks);
   const many = rows.length > 1;
+  const only = rows[0]!;
   const unread = unreadProviders(rows);
   const mark = (id: string, check: UsageCheck | null) =>
     setChecks((old) => {
@@ -149,7 +150,15 @@ export function ProviderFoot() {
                 {many ? (
                   <span className="flex flex-col gap-1">
                     {rows.map((r) => (
-                      <FootRowLine key={r.provider.id} row={r} status={status} />
+                      <span key={r.provider.id} className="flex flex-col">
+                        <FootRowLine row={r} status={status} />
+                        {r.blocked ? (
+                          <span className="flex gap-1.5">
+                            <span aria-hidden className="size-4 shrink-0" />
+                            <span className="text-status-danger">{r.blocked}</span>
+                          </span>
+                        ) : null}
+                      </span>
                     ))}
                     {detail ? (
                       <span className="flex gap-1.5">
@@ -158,26 +167,36 @@ export function ProviderFoot() {
                       </span>
                     ) : null}
                   </span>
-                ) : detail ? (
-                  <span className="flex flex-wrap items-center gap-x-1.5">
-                    <span className="flex items-center gap-1.5 font-medium text-foreground">
-                      {shown.name}
-                      <ToneIcon status={status} />
-                    </span>
-                    <span className={TONE_TEXT[status.tone]}>{detail}</span>
-                  </span>
                 ) : (
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="min-w-0 truncate">{shown.name}</span>
-                    {fullest ? (
-                      <>
-                        <UsageMeter row={fullest} className="w-10 shrink-0" />
-                        <span className="shrink-0 tabular-nums">
-                          {fullest.percent === null ? "—" : `${fullest.percent}%`}
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className={cn("min-w-0 truncate", detail && "font-medium text-foreground")}
+                        title={shown.name}
+                      >
+                        {shown.name}
+                      </span>
+                      {only.row ? (
+                        <>
+                          <UsageMeter row={only.row} className="w-10 shrink-0" />
+                          <span className="shrink-0 tabular-nums">
+                            {only.row.percent === null ? "—" : `${only.row.percent}%`}
+                          </span>
+                        </>
+                      ) : (
+                        <EmptyText empty={only.empty} />
+                      )}
+                      {detail ? null : <ToneIcon status={status} />}
+                    </span>
+                    {detail ? (
+                      // The mark belongs to the words, not to the 5-hour figure above.
+                      <span className={cn("flex gap-1", TONE_TEXT[status.tone])}>
+                        <span className="flex h-lh shrink-0 items-center">
+                          <ToneIcon status={status} />
                         </span>
-                      </>
+                        <span>{detail}</span>
+                      </span>
                     ) : null}
-                    <ToneIcon status={status} />
                   </span>
                 )}
               </SidebarButton>
@@ -319,12 +338,14 @@ const ROW_TEXT: Record<UsageRow["state"], string> = {
 
 /**
  * One provider in the foot's list: dot, name, a "new" chip where new
- * sessions start, then its fullest window's bar, percent and a warning mark
- * near or at the limit (or why there is no bar), so the bars line up. The
- * button's label says it all in words; this is what the eye reads.
+ * sessions start, then its 5-hour window's bar and percent (or why there is
+ * no bar), so the bars line up, and a warning mark near or at the limit, red
+ * too when another window blocks it (the line under it names that one). The button's label says it all in words;
+ * this is what the eye reads.
  */
 function FootRowLine({ row: r, status }: { row: FootRow; status: FootStatus }) {
-  const warn = r.row?.state === "near" || r.row?.state === "reached";
+  const mark = r.blocked ? "reached" : (r.row?.state ?? "ok");
+  const warn = mark === "near" || mark === "reached";
   return (
     <span data-foot-row className="flex min-w-0 items-center gap-1.5">
       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
@@ -355,18 +376,26 @@ function FootRowLine({ row: r, status }: { row: FootRow; status: FootStatus }) {
           </span>
         </>
       ) : (
-        <span
-          className={cn(
-            "ml-auto shrink-0",
-            r.empty && FOOT_TROUBLE.has(r.empty) && "text-status-warning",
-          )}
-        >
-          {r.empty}
-        </span>
+        <EmptyText empty={r.empty} className="ml-auto" />
       )}
       <span aria-hidden className="flex size-3 shrink-0 items-center">
-        {warn ? <TriangleAlertIcon className={cn("size-3", ROW_TEXT[r.row!.state])} /> : null}
+        {warn ? <TriangleAlertIcon className={cn("size-3", ROW_TEXT[mark])} /> : null}
       </span>
+    </span>
+  );
+}
+
+/** Why a provider has no bar; amber for what a person should notice. */
+function EmptyText({ empty, className }: { empty: FootRow["empty"]; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "shrink-0",
+        empty && FOOT_TROUBLE.has(empty) && "text-status-warning",
+        className,
+      )}
+    >
+      {empty}
     </span>
   );
 }

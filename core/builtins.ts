@@ -58,11 +58,15 @@ export const openView = defineVerb({
 
 /** The event core publishes when the running features change; the browser registers their UI anew. */
 export type FeaturesEvent = { type: "hub.features"; features: FeatureInfo[] };
-export type FeatureInfo = { name: string; description: string };
+export type FeatureInfo = { name: string; summary: string; description: string };
 
-/** The running features as `hub.features` and its event list them. */
+/** The running features as `hub.features` and its event list them; the description sums up one without a summary. */
 export const featureInfo = (features: readonly Feature[]): FeatureInfo[] =>
-  features.map(({ name, description }) => ({ name, description }));
+  features.map(({ name, summary, description }) => ({
+    name,
+    summary: summary ?? description,
+    description,
+  }));
 
 /** `hub.features`: the running features as their manifests describe them. */
 export function featuresVerb(running: () => readonly Feature[]) {
@@ -71,21 +75,31 @@ export function featuresVerb(running: () => readonly Feature[]) {
     scope: "free",
     risk: "read",
     description:
-      "Lists the features enabled in this dev-hub, each with its name and what it adds. A " +
-      "feature's verbs are named `<feature>.<action>`; a feature not listed is turned off and " +
-      "has no verbs. The user can switch features while dev-hub runs, so the list can change.",
-    input: z.object({}),
+      "Lists the features enabled in this dev-hub, each with its name, a one-line summary and " +
+      "its whole description: what it adds and how its verbs work together. Name features to " +
+      "read only those. A feature's verbs are named `<feature>.<action>`; a feature not listed " +
+      "is turned off and has no verbs. The user can switch features while dev-hub runs, so the " +
+      "list can change.",
+    input: z.object({
+      names: z
+        .array(z.string())
+        .optional()
+        .describe('Only these features (e.g. ["<feature>"]); a name not running is left out.'),
+    }),
     output: z.object({
       features: z
         .array(
           z.object({
             name: z.string().describe("The feature's name, the prefix of its verbs."),
-            description: z.string().describe("What the feature adds."),
+            summary: z.string().describe("What the feature adds, in one line."),
+            description: z.string().describe("What the feature adds, in full."),
           }),
         )
         .describe("The enabled features, in the enabled list's order."),
     }),
-    run: async () => ({ features: featureInfo(running()) }),
+    run: async ({ names }) => ({
+      features: featureInfo(running()).filter((f) => !names || names.includes(f.name)),
+    }),
   });
 }
 

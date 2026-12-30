@@ -107,7 +107,7 @@ profile session.
 | Opening views | `hub_openView`, in the right pane | Link lines only |
 | Showing live items | None of its own | `show` draws live cards in the chat |
 | Asking with buttons | **No**: `tools: []` removes AskUserQuestion | `ask`: options, yes/no, short forms |
-| Reading its own docs | Its brief, with a paragraph per enabled feature (`brief.ts`) | `guide`, `source`, `release_notes` |
+| Reading its own docs | Its brief, with a line per enabled feature, whole descriptions through `hub_features { names }` (`brief.ts`) | `guide`, `source`, `release_notes` |
 | Skills | None: a profile session loads no plugins (`host.ts`) | Reads, proposes and runs skills |
 | Cross-project reach | Yes, to the projects the person opts in | None: one project per chat |
 | Risk limits | No approve or `agents: false` verbs; start modes default or plan; scope re-read on every call | Auto or ask mode, tool groups |

@@ -87,6 +87,29 @@ export const defaultLeadDir = () =>
 /** The read verb the lead's session asks for its scope on every tool call. */
 export const SCOPE_VERB = "lead.visible";
 
+/**
+ * The verbs the lead calls most: their tools
+ * load in full at the start; tool search finds every other one.
+ */
+export const LEAD_UP_FRONT = [
+  "tickets.update",
+  "tickets.create",
+  "tickets.get",
+  "tickets.start",
+  "sessions.start",
+  "sessions.send",
+  "sessions.stop",
+  "sessions.search",
+  "sessions.transcript",
+  "lead.notes",
+  "lead.setNotes",
+  "lead.projectNotes",
+  "lead.setProjectNotes",
+  SCOPE_VERB,
+  "hub.openView",
+  "hub.features",
+];
+
 /** The lead as a dev-hub agent whose tools the user switches (every switch on by default). */
 export const LEAD_AGENT: AgentEntry = {
   key: "lead",
@@ -307,6 +330,7 @@ async function leadLaunch(ctx: VerbContext, previousSessionId: string | null) {
     scopeVerb: SCOPE_VERB,
     askUser: true,
     agent: LEAD_AGENT.key,
+    upFront: LEAD_UP_FRONT,
   };
   return { profile, parts };
 }

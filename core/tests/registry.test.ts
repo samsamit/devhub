@@ -42,17 +42,30 @@ describe("createRegistry", () => {
     expect([...registry.verbs.keys()]).toEqual(["demo.ping", ...CORE_VERBS]);
   });
 
-  it("hub.features lists the enabled features with their descriptions, and only those", async () => {
+  it("hub.features lists the enabled features with their summaries and descriptions, and only those", async () => {
     const demo = defineFeature({ name: "demo", description: "A demo.", verbs: [ping] });
-    const registry = createRegistry([demo]);
+    const acme = defineFeature({
+      name: "acme",
+      description: "Acme's widgets, at length.",
+      summary: "Widgets.",
+      verbs: [],
+    });
+    const registry = createRegistry([demo, acme]);
     const ctx = createVerbContext({
       registry,
       db: openDatabase(":memory:"),
       bus: createEventBus(),
     });
     expect(ctx.verb?.("hub.features")?.risk).toBe("read");
+    // A feature without a summary is summed up by its description.
     expect(await ctx.call?.("hub.features", {})).toEqual({
-      features: [{ name: "demo", description: "A demo." }],
+      features: [
+        { name: "demo", summary: "A demo.", description: "A demo." },
+        { name: "acme", summary: "Widgets.", description: "Acme's widgets, at length." },
+      ],
+    });
+    expect(await ctx.call?.("hub.features", { names: ["acme", "gone"] })).toEqual({
+      features: [{ name: "acme", summary: "Widgets.", description: "Acme's widgets, at length." }],
     });
     expect(ctx.verbs?.().map((v) => v.name)).toEqual(["demo.ping", ...CORE_VERBS]);
   });

@@ -1,12 +1,13 @@
 // The lead's brief, appended to its system prompt: what it is, what it can and
-// can't do, how it asks and keeps notes, a paragraph per enabled feature (from
-// `hub.features`, so a disabled feature is neither offered nor described), and
+// can't do, how it asks and keeps notes, a line per enabled feature (from
+// `hub.features`, so a disabled feature is neither offered nor described; the
+// lead reads a whole description there when it needs it), and
 // last its notes and the chat before this one. The system prompt survives
 // compaction, so the notes do too.
 
-import { PROMPT_PART_SEPARATOR } from "@dev-hub/core";
+import { PROMPT_PART_SEPARATOR, type FeatureInfo } from "@dev-hub/core";
 
-export type FeatureInfo = { name: string; description: string };
+export type { FeatureInfo };
 
 /** A project with notes, as the main lead's index lists it. */
 export type ProjectNotesEntry = { id: string; name: string; at: string | null; line: string };
@@ -232,7 +233,12 @@ export function leadBriefParts(
     "",
     "## Features enabled in this dev-hub",
     "",
-    ...features.map((f) => `- **${f.name}**: ${f.description}`),
+    "A line per feature. Before you first work with one in this chat, read its whole " +
+      'description with `hub_features` (`names: ["<feature>"]`): how it works and which ' +
+      "verbs do what. Only the tools you use most are loaded; find any other with " +
+      "`ToolSearch`, by name (`select:mcp__devhub__<feature>_<action>`) or by a few words.",
+    "",
+    ...features.map((f) => `- **${f.name}**: ${f.summary}`),
   ].join("\n");
   const notes =
     (room

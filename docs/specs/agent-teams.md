@@ -351,6 +351,17 @@ there as a subagent.
   role's `tools` and `disallowedTools` map onto the SDK's `tools` and
   `disallowedTools`, which narrow only the built-in tools.
 
+(Amended 2026-12-17, T-99: a role that lists `tools` gets Claude Code's
+`ToolSearch` with them on both paths, unless it disallows it, so dev-hub's
+verbs load only when the member looks one up; those in the role's `upFront`
+load in full, which `memberStart` sets to `rooms.post`, `rooms.messages` and
+`pages.get`, and a role stored without it gets its bound verbs. Under
+`append`, such a role runs on dev-hub's server alone (`strictMcpConfig`), as
+replace's definition already filtered the project's, the user's and plugins'
+MCP servers. One whose list names an outside server's tools keeps every
+server, deferred: the tool name doesn't reliably give the server's registered
+name. A role without `tools` is unchanged on both paths.)
+
 On both paths a role is never mapped onto `allowedTools`, which would
 pre-approve tools.
 

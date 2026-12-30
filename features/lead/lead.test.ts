@@ -267,17 +267,21 @@ describe("lead.start", () => {
     });
   });
 
-  it("describes every enabled feature in its brief and leaves a disabled one out", async () => {
+  it("sums up every enabled feature in a line of its brief and leaves a disabled one out", async () => {
     const extra = defineFeature({
       name: "tickets",
       description: "Tickets the user tracks, with a distinctive description.",
+      summary: "Tickets, in short.",
       verbs: [],
     });
     const on = hub({ extra: [extra] });
     await on.call("lead.start", {});
     const brief = profileOf(on.calls, "sessions.startWithProfile").appendSystemPrompt;
-    for (const feature of on.registry.features.values())
-      expect(brief).toContain(feature.description);
+    expect(brief).toContain("- **tickets**: Tickets, in short.");
+    // The whole description waits for hub_features, the tools for tool search.
+    expect(brief).not.toContain(extra.description);
+    expect(brief).toMatch(/hub_features/);
+    expect(brief).toMatch(/ToolSearch/);
     expect(brief).toMatch(/can't do/);
 
     const off = hub();

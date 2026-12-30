@@ -65,6 +65,9 @@ everyone who hasn't switched it.
   a ticket session's `tickets.get`, `setFields` and `comment` stay tied to its
   own ticket even when tickets write is switched on.
 - Sessions with a profile (the lead) or a role keep their own switches.
+- A profile's or role's `upFront` list (T-99) changes only when a tool loads
+  (in full at the start, or through tool search): it never offers a verb the
+  switches, a ceiling or the scope leave out.
 
 ## 6. Telling the session what is off
 

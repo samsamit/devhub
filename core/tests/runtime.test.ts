@@ -93,8 +93,8 @@ describe("a feature switched while dev-hub runs", () => {
     });
     expect(await h.running()).toEqual(["base", "top"]);
     const features = [
-      { name: "base", description: "The base feature." },
-      { name: "top", description: "The top feature." },
+      { name: "base", summary: "The base feature.", description: "The base feature." },
+      { name: "top", summary: "The top feature.", description: "The top feature." },
     ];
     expect(h.featureEvents().at(-1)).toEqual({ type: "hub.features", features });
     expect(JSON.parse(readFileSync(h.file, "utf8"))).toEqual({ on: ["top"], off: [] });
@@ -111,7 +111,12 @@ describe("a feature switched while dev-hub runs", () => {
     await expect(h.call("solo.ping")).rejects.toThrow(/no verb "solo.ping"/);
     expect(await h.running()).toEqual(["base"]);
     expect(h.featureEvents().slice(before)).toEqual([
-      { type: "hub.features", features: [{ name: "base", description: "The base feature." }] },
+      {
+        type: "hub.features",
+        features: [
+          { name: "base", summary: "The base feature.", description: "The base feature." },
+        ],
+      },
     ]);
   });
 

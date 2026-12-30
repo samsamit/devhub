@@ -308,7 +308,9 @@ describe("a session with a profile", () => {
   });
   const profile = { appendSystemPrompt: "You are the keeper's agent.", scopeVerb: "keeper.scope" };
 
-  async function startProfiled(withProfile: typeof profile & { askUser?: boolean } = profile) {
+  async function startProfiled(
+    withProfile: typeof profile & { askUser?: boolean; upFront?: string[] } = profile,
+  ) {
     scope = [];
     const fake = createFakeQuery();
     const sessions = createSessionsFeature({ query: fake.query, claudePath: () => "/bin/claude" });
@@ -342,6 +344,19 @@ describe("a session with a profile", () => {
     expect(run.options.allowedTools).toBeUndefined();
     for (const builtin of ["Read", "Edit", "Write", "Bash"])
       expect(await run.allows(builtin)).toBe(false);
+  });
+
+  it("loads every tool in full; with up-front verbs, those alone, the rest behind tool search", async () => {
+    const loaded = async (run: { mcpServers: Record<string, unknown> }) => {
+      const { tools } = await (await toolsOf(run)).client.listTools();
+      return tools.filter((t) => t._meta?.["anthropic/alwaysLoad"] === true).map((t) => t.name);
+    };
+    const all = await startProfiled();
+    expect(await loaded(all.run)).toEqual(expect.arrayContaining(["keeper_scope", "keeper_write"]));
+
+    const some = await startProfiled({ ...profile, upFront: ["keeper.write"] });
+    expect(some.run.options.tools).toEqual(["ToolSearch"]);
+    expect(await loaded(some.run)).toEqual(["keeper_write"]);
   });
 
   it("with askUser, offers AskUserQuestion alone and asks the user with it", async () => {

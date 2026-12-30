@@ -336,6 +336,14 @@ export const SessionProfile = z
           "its scope verb and hub.openView); switches narrow within it, never past it. Left " +
           "out, no ceiling. Needs `agent`, so every call is checked against it too.",
       ),
+    upFront: z
+      .array(z.string().min(1))
+      .optional()
+      .describe(
+        "Verbs whose tools load in full when the session starts; the rest wait behind " +
+          "Claude Code's tool search until the agent looks one up. Left out, every tool " +
+          "loads in full and the session has no tool search.",
+      ),
   })
   .refine((p) => !p.tools || p.agent, {
     message: "a profile with a tools ceiling names its agent",
@@ -366,11 +374,22 @@ export const SessionRole = z.object({
   tools: z
     .array(z.string().min(1))
     .optional()
-    .describe("The built-in tools the role may use (e.g. Read, Grep); omit for all of them."),
+    .describe(
+      "The built-in tools the role may use (e.g. Read, Grep); omit for all of them. " +
+        "With a list, ToolSearch is added (unless disallowed) and outside MCP servers stay " +
+        "out, unless the list names one's tools (mcp__acme__get_issue): then all of them stay.",
+    ),
   disallowedTools: z
     .array(z.string().min(1))
     .optional()
     .describe("Built-in tools the role may not use."),
+  upFront: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "Verbs whose dev-hub tools load in full when the session starts (e.g. rooms.post); " +
+        "the rest wait behind Claude Code's tool search until the agent looks one up.",
+    ),
   agent: AgentKey.describe(
     "The dev-hub agent the role is (its key, e.g. <plugin>:<agent>): its dev-hub tools are " +
       "the ones the user's tool switches for it leave on, read on and write off by default.",

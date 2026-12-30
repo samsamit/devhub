@@ -553,11 +553,31 @@ export function renderTranscript(items: readonly ChatItem[]): string {
 /** The prefix of a role's agent name, apart from the library's own `<plugin>:<name>` agents. */
 export const ROLE_AGENT_PREFIX = "role-";
 
+/** Claude Code's tool search: a session that has it loads deferred tools only once it looks them up. */
+const TOOL_SEARCH = "ToolSearch";
+
+/** A role's listed tools with tool search, unless it lists or disallows it already. */
+const withToolSearch = (role: SessionRole): string[] =>
+  role.tools!.includes(TOOL_SEARCH) || role.disallowedTools?.includes(TOOL_SEARCH)
+    ? role.tools!
+    : [...role.tools!, TOOL_SEARCH];
+
+/** Whether a tool name is an outside MCP server's (`mcp__acme__get_issue`, `mcp__acme__*`), not dev-hub's. */
+const isOutsideMcp = (tool: string) => tool.startsWith("mcp__") && !tool.startsWith(HUB_PREFIX);
+
 /**
  * The query options that start a session as a role. replace: the role's
  * definition runs the main thread (`agent` + `agents`), its prompt the whole
  * system prompt; listed tools keep dev-hub's own. append: the prompt goes after
- * Claude Code's, and tools narrow the built-in ones. Never `allowedTools`
+ * Claude Code's, and tools narrow the built-in ones. A role that lists its
+ * tools gets tool search with them (unless it disallows it), so dev-hub's verbs
+ * load only when looked up (its `upFront` ones excepted), and holds no outside
+ * MCP server it doesn't name: replace's definition filters them (plugins'
+ * servers too); append, whose `tools` narrows only the built-in ones, runs on
+ * dev-hub's server alone (`strictMcpConfig`). An appending role whose list
+ * names an outside server's tools keeps every server, deferred: a tool's name
+ * doesn't reliably give the server's registered name (plugins, claude.ai
+ * connectors), so no filter could keep just that one. Never `allowedTools`
  * (that would pre-approve), and never a permission mode, hooks or MCP servers
  * of the role's: the host always sets the mode itself. The session's model and
  * effort are passed as options on both paths; under replace the definition
@@ -575,7 +595,12 @@ export function roleOptions(
         preset: "claude_code",
         append: withBrief(role.prompt, brief),
       },
-      ...(role.tools ? { tools: role.tools } : {}),
+      ...(role.tools
+        ? {
+            tools: withToolSearch(role),
+            ...(role.tools.some(isOutsideMcp) ? {} : { strictMcpConfig: true }),
+          }
+        : {}),
       ...(role.disallowedTools ? { disallowedTools: role.disallowedTools } : {}),
     };
   }
@@ -584,7 +609,7 @@ export function roleOptions(
     description: role.description || role.name,
     // The brief after the role's own prompt, never in its place.
     prompt: withBrief(role.prompt, brief)!,
-    ...(role.tools ? { tools: [...role.tools, `mcp__${HUB_SERVER}__*`] } : {}),
+    ...(role.tools ? { tools: [...withToolSearch(role), `mcp__${HUB_SERVER}__*`] } : {}),
     ...(role.disallowedTools ? { disallowedTools: role.disallowedTools } : {}),
     ...(session.model ? { model: session.model } : {}),
     ...(session.effort ? { effort: session.effort } : {}),
@@ -599,7 +624,8 @@ export function roleOptions(
  * its session is launched with.
  *
  * A profile session works through dev-hub's tools alone: no built-in tools
- * (Read, Edit, Bash...), none of the user's MCP servers. With askUser it may
+ * (Read, Edit, Bash...) but tool search when it names up-front verbs, none of
+ * the user's MCP servers. With askUser it may
  * ask the user with buttons; AskUserQuestion stays out of allowedTools, as
  * pre-allowed it would skip canUseTool and return with no answers. Auto memory
  * is off: it is written with the Write tool, which a profile session lacks.
@@ -620,7 +646,11 @@ export function makeupOptions(
       : {}),
     ...(profile
       ? {
-          tools: profile.askUser ? ["AskUserQuestion"] : [],
+          // With up-front verbs, tool search finds the rest; without, every tool loads.
+          tools: [
+            ...(profile.askUser ? ["AskUserQuestion"] : []),
+            ...(profile.upFront ? [TOOL_SEARCH] : []),
+          ],
           settings: { autoMemoryEnabled: false },
           strictMcpConfig: true,
           systemPrompt: {
@@ -2783,13 +2813,18 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
   /** A session's dev-hub tools as its stored profile, role, bound verbs and switches make them. */
   function toolsFor(session: SessionSummary) {
     const profile = store.getProfile(session.id);
+    const role = store.getRole(session.id);
+    const bound = store.getBoundVerbs(session.id);
+    // A role that names no up-front verbs (one stored before them) keeps its bound ones at hand.
+    const upFront = profile ? profile.upFront : role && (role.upFront ?? bound.map((b) => b.verb));
     return hubTools(
       ctx,
       session,
       (id) => store.getSession(id)?.projectId,
       profile,
-      store.getBoundVerbs(session.id),
-      agentOf(profile, store.getRole(session.id)),
+      bound,
+      agentOf(profile, role),
+      upFront || undefined,
     );
   }
 

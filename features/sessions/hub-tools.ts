@@ -327,7 +327,10 @@ export const toolsMakeup = (specs: readonly HubToolSpec[]): AgentTool[] =>
 /**
  * One session's dev-hub tools: its `devhub` server and the names to pre-allow,
  * or no server when this context can't look verbs up (a bare test context).
- * `projectOfSession` places a session id; a profile widens the tools. A bound
+ * `projectOfSession` places a session id; a profile widens the tools.
+ * `upFront` (a profile's or role's) names the verbs whose tools load in full
+ * at the start, the rest waiting behind tool search; a profile without it
+ * loads every tool. A bound
  * verb replaces that verb's general tool: dev-hub fills in its bound fields,
  * which the tool's schema leaves out.
  */
@@ -338,6 +341,7 @@ export function hubTools(
   profile: SessionProfile | null = null,
   boundVerbs: readonly BoundVerb[] = [],
   agentRef: AgentRef | null = null,
+  upFront?: readonly string[],
 ): HubTools {
   // Claude calls these, so they run as an agent (e.g. a view opens on the right), and
   // as this session: verbs read `ctx.session` to know which session called (startedBy).
@@ -400,14 +404,17 @@ export function hubTools(
           return { content: [{ type: "text" as const, text }], isError: true };
         }
       },
-      { annotations: { readOnlyHint: verb.risk === "read" } },
+      {
+        annotations: { readOnlyHint: verb.risk === "read" },
+        ...(upFront?.includes(verb.name) ? { alwaysLoad: true } : {}),
+      },
     ),
   );
   const server = createSdkMcpServer({
     name: HUB_SERVER,
     version: "0.1.0",
-    // A profile session has no built-in tools (no tool search either): load them all.
-    ...(profile ? { alwaysLoad: true } : {}),
+    // A profile session without up-front verbs has no tool search: load them all.
+    ...(profile && !upFront ? { alwaysLoad: true } : {}),
     instructions: profile
       ? `This conversation is dev-hub session ${session.id}. These tools are dev-hub's verbs, ` +
         "kept to the projects the user lets this session reach. " +

@@ -381,7 +381,7 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       description: "Builds what the plan says",
       // The role's prompt, then the room's brief after it (T-63).
       prompt: expect.stringMatching(/^You are the builder\.\n\n# dev-hub session brief/),
-      tools: ["Read", "Edit", "mcp__devhub__*"],
+      tools: ["Read", "Edit", "ToolSearch", "mcp__devhub__*"],
       // A member asks the lead, never the person (T-81).
       disallowedTools: ["AskUserQuestion"],
       model: "sonnet",
@@ -413,6 +413,9 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     const { client } = await toolsOf(h.runOf(h.session(room, "builder")));
     const { tools } = await client.listTools();
     const post = tools.find((t) => t.name === "rooms_post")!;
+    // What a member uses all the time loads in full; tool search finds the rest.
+    const upFront = tools.filter((t) => t._meta?.["anthropic/alwaysLoad"]).map((t) => t.name);
+    expect(upFront.toSorted()).toEqual(["pages_get", "rooms_messages", "rooms_post"]);
     expect(Object.keys(post.inputSchema.properties ?? {}).toSorted()).toEqual([
       "replyTo",
       "text",
@@ -550,7 +553,10 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       },
       { title: "Session brief", source: expect.stringMatching(/each launch/), text: null },
     ]);
-    expect(builder.builtIn).toEqual({ only: ["Read", "Edit"], except: ["AskUserQuestion"] });
+    expect(builder.builtIn).toEqual({
+      only: ["Read", "Edit", "ToolSearch"],
+      except: ["AskUserQuestion"],
+    });
     expect({ model: builder.model, effort: builder.effort }).toEqual({
       model: run.model,
       effort: run.effort,
@@ -797,8 +803,11 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     const prompt = JSON.stringify(run.options.systemPrompt);
     expect(prompt).toMatch(/lead of the dev-hub room/);
     expect(prompt).toMatch(/Fix the parser/);
-    expect(run.options.tools).toEqual(["AskUserQuestion"]);
+    expect(run.options.tools).toEqual(["AskUserQuestion", "ToolSearch"]);
     const { client, call } = await toolsOf(run);
+    // Each of its 10 up-front verbs (ROOM_LEAD_UP_FRONT) is a tool it gets in full: none misnamed.
+    const listed = (await client.listTools()).tools;
+    expect(listed.filter((t) => t._meta?.["anthropic/alwaysLoad"])).toHaveLength(10);
     const names = (await client.listTools()).tools.map((t) => t.name);
     const post = (await client.listTools()).tools.find((t) => t.name === "rooms_post")!;
     expect(Object.keys(post.inputSchema.properties ?? {}).toSorted()).toEqual([

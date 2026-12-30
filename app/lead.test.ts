@@ -117,16 +117,18 @@ describe.skipIf(!leadInstalled)("the lead", () => {
     expect(h.fake.runs).toHaveLength(1);
     const { options } = h.fake.runs.at(-1)!;
     expect(options.cwd).toBe(join(h.home, "lead"));
-    // Its one built-in tool asks the user with buttons; auto memory is off (its notes are dev-hub's).
-    expect(options.tools).toEqual(["AskUserQuestion"]);
+    // It asks the user with buttons and finds the tools it seldom needs with tool search;
+    // auto memory is off (its notes are dev-hub's).
+    expect(options.tools).toEqual(["AskUserQuestion", "ToolSearch"]);
+    // Each of its 16 up-front verbs (LEAD_UP_FRONT) is a tool it gets in full: none misnamed.
+    const { tools } = await (await toolsOf(h.fake.runs.at(-1)!)).client.listTools();
+    expect(tools.filter((t) => t._meta?.["anthropic/alwaysLoad"])).toHaveLength(16);
     // Pre-allowed, it would skip canUseTool and return with no answers.
     expect(options.allowedTools).toBeUndefined();
     expect(await h.fake.runs.at(-1)!.allows("AskUserQuestion")).toBe(false);
     expect(options.settings).toEqual({ autoMemoryEnabled: false });
     expect(options.strictMcpConfig).toBe(true);
-    const brief = (options.systemPrompt as { append: string }).append;
-    for (const feature of h.registry.features.values())
-      expect(brief).toContain(feature.description);
+    expect((options.systemPrompt as { append: string }).append).toMatch(/# You are the lead/);
     for (const builtin of ["Read", "Edit", "Write", "Bash"])
       expect(await h.fake.runs.at(-1)!.allows(builtin)).toBe(false);
   });

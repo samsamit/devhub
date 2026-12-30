@@ -136,7 +136,8 @@ describe("sessions.start with a role", () => {
       "role-builder": {
         description: ROLE.description,
         prompt: ROLE.prompt,
-        tools: ["Read", "Edit", "mcp__devhub__*"],
+        // Tool search: dev-hub's own tools wait until the agent looks for them.
+        tools: ["Read", "Edit", "ToolSearch", "mcp__devhub__*"],
         disallowedTools: ["WebFetch"],
         model: "sonnet",
         effort: "high",
@@ -167,7 +168,10 @@ describe("sessions.start with a role", () => {
       preset: "claude_code",
       append: ROLE.prompt,
     });
-    expect(options.tools).toEqual(["Read", "Edit"]);
+    expect(options.tools).toEqual(["Read", "Edit", "ToolSearch"]);
+    // Only dev-hub's server: the project's and the user's MCP servers stay out, as under replace.
+    expect(options.strictMcpConfig).toBe(true);
+    expect(options.settings).toBeUndefined();
     expect(options.disallowedTools).toEqual(["WebFetch"]);
     expect(options.agent).toBeUndefined();
     expect(options.effort).toBe("low");
@@ -217,6 +221,56 @@ describe("sessions.start with a role", () => {
     expect(h.fake.runs).toHaveLength(2);
     expect(options.agent).toBe("role-builder");
     expect(options.effort).toBe("medium");
+  });
+
+  it("append: filters no MCP server when the role's tools name an outside one, nor without a list", async () => {
+    const h = hub();
+    // A named server keeps all of them (its registered name can differ from the tool's).
+    const tools = ["Read", "mcp__acme__get_issue", "mcp__devhub__notes_read", "ToolSearch"];
+    await h.call("sessions.start", {
+      projectId: "p1",
+      prompt: "Hi",
+      role: { ...ROLE, systemPrompt: "append", tools },
+    });
+    const { options } = h.fake.runs.at(-1)!;
+    expect(options.strictMcpConfig).toBeUndefined();
+    expect(options.settings).toBeUndefined();
+    // Tool search still defers them all; listed already, it isn't added twice.
+    expect(options.tools).toEqual(tools);
+
+    // A role that names no tools keeps all of them, as under replace: nothing filtered.
+    await h.call("sessions.start", {
+      projectId: "p1",
+      prompt: "Hi",
+      role: { name: "any", prompt: "You do anything.", systemPrompt: "append" },
+    });
+    const all = h.fake.runs.at(-1)!.options;
+    expect(all.tools).toBeUndefined();
+    expect(all.strictMcpConfig).toBeUndefined();
+  });
+
+  it("adds no tool search to a role that disallows it, on either path", async () => {
+    for (const systemPrompt of ["replace", "append"] as const) {
+      const h = hub();
+      const role = { ...ROLE, systemPrompt, disallowedTools: ["ToolSearch"] };
+      await h.call("sessions.start", { projectId: "p1", prompt: "Hi", role });
+      const { options } = h.fake.runs.at(-1)!;
+      const tools = options.agent ? options.agents![options.agent]!.tools : options.tools;
+      expect(tools).not.toContain("ToolSearch");
+    }
+  });
+
+  it("loads the role's up-front verbs in full, or its bound ones when it names none", async () => {
+    const bound = [{ verb: "notes.post", bind: { projectId: "p1", board: "b1", from: "key-1" } }];
+    const loaded = async (role: typeof ROLE & { upFront?: string[] }) => {
+      const h = hub();
+      await h.call("sessions.start", { projectId: "p1", prompt: "Hi", role, boundVerbs: bound });
+      const { tools } = await (await toolsOf(h.fake.runs.at(-1)!)).listTools();
+      return tools.filter((t) => t._meta?.["anthropic/alwaysLoad"] === true).map((t) => t.name);
+    };
+    expect(await loaded({ ...ROLE, upFront: ["projects.list"] })).toEqual(["projects_list"]);
+    // A role stored before up-front lists (a room member) still has its bound tools at hand.
+    expect(await loaded(ROLE)).toEqual(["notes_post"]);
   });
 
   it("refuses role and boundVerbs from agents", async () => {

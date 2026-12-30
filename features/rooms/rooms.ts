@@ -30,6 +30,9 @@ import type { RoomsEvent } from "./contract.ts";
 /** The verb rooms binds into every member's session, and the lead's. */
 export const POST_VERB = "rooms.post";
 
+/** What members call nearly all the time: loaded in full at the start, tool search finds the rest. */
+const MEMBER_UP_FRONT = [POST_VERB, "rooms.messages", "pages.get"];
+
 /** Calls another feature's verb (D8). */
 export async function call<T>(ctx: VerbContext, name: string, input: unknown): Promise<T> {
   if (!ctx.call) throw new Error("rooms needs ctx.call to reach other features");
@@ -230,7 +233,8 @@ export async function readCandidate(
 /**
  * How a member starts as its role: the part of sessions.start's input the
  * role decides (its prompt, systemPrompt, tools, model and effort, and
- * rooms.post bound to the room and the member's key). rooms starts
+ * rooms.post bound to the room and the member's key), with the verbs members
+ * use all the time loaded up front. rooms starts
  * every member with it and a role's make-up describes it, so the two can't
  * drift apart.
  */
@@ -249,6 +253,7 @@ export function memberStart(
       systemPrompt: role.systemPrompt,
       ...(role.tools ? { tools: role.tools } : {}),
       ...(role.disallowedTools ? { disallowedTools: role.disallowedTools } : {}),
+      upFront: MEMBER_UP_FRONT,
       // The role's key: the member gets the tools the user's switches for that role leave on.
       agent: role.name,
     },

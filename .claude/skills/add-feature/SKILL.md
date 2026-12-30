@@ -55,7 +55,7 @@ whether and how to call it (P4), so write:
 - `input` and `output`: zod schemas with `.describe()` on every property,
   saying what the value means and its units or format.
 - The feature's `description`: what the feature adds, for the same reader.
-  Its `summary` is one plain line for people, shown in Settings.
+  Its `summary` is one plain line, shown in Settings and as the feature's line in the lead's brief; the lead reads the whole `description` through `hub.features` when it needs it.
 - `risk` (read, write, approve) and, unless agents may never call it,
   `scope`: how a call relates to projects (`{ project: "projectId" }`,
   `{ session: "id" }`, `"free"` or `"beyond"`; see `VerbScope` in

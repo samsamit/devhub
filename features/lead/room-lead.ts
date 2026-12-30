@@ -26,6 +26,20 @@ export const roomLeadMigration = {
 /** The read verb a room lead's session asks for its scope on every tool call. */
 export const ROOM_SCOPE_VERB = "lead.roomScope";
 
+/** The verbs a room lead calls most, loaded in full at the start; tool search finds the rest. */
+export const ROOM_LEAD_UP_FRONT = [
+  "rooms.post",
+  "rooms.messages",
+  "rooms.addMember",
+  "rooms.removeMember",
+  "rooms.roster",
+  "pages.create",
+  "pages.update",
+  "pages.get",
+  "hub.openView",
+  "hub.features",
+];
+
 export type RoomLead = {
   sessionId: string;
   roomId: string;
@@ -116,6 +130,7 @@ export async function roomLeadProfile(ctx: VerbContext, room: RoomOfLead) {
     scopeVerb: ROOM_SCOPE_VERB,
     askUser: true,
     agent: LEAD_AGENT.key,
+    upFront: ROOM_LEAD_UP_FRONT,
   };
 }
 

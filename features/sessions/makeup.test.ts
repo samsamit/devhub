@@ -228,7 +228,8 @@ describe("sessions.makeup", () => {
     const main = run.options.agents![run.options.agent!]!;
     expect(made.systemPrompt).toEqual({ mode: "replace", text: main.prompt });
     expect(made.systemPrompt.text).toBe("You build.");
-    expect(made.builtIn).toEqual({ only: ["Read", "Edit"], except: ["WebFetch"] });
+    // Tool search comes with a listed set, so dev-hub's own tools load as they are looked up.
+    expect(made.builtIn).toEqual({ only: ["Read", "Edit", "ToolSearch"], except: ["WebFetch"] });
     expect({ model: made.model, effort: made.effort }).toEqual({
       model: run.options.model,
       effort: run.options.effort,

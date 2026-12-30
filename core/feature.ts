@@ -19,7 +19,11 @@ export type Feature = {
   name: string;
   /** What the feature adds, written for the lead agent to read. */
   description: string;
-  /** One short line for people, shown in Settings; the description stands in when absent. */
+  /**
+   * One plain line, shown in Settings and as the feature's line in the lead's
+   * brief (the lead reads `description` through `hub.features` when it needs
+   * it); the description stands in when absent.
+   */
   summary?: string;
   verbs: Verb[];
   /** Names of other features that must be enabled for this one to work. */

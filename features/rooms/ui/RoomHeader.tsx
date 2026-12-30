@@ -29,15 +29,21 @@ import {
   Spinner,
   cn,
 } from "@dev-hub/core/ui";
-import { ChevronDownIcon, EllipsisIcon, TargetIcon, UsersIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  EllipsisIcon,
+  OctagonPauseIcon,
+  TargetIcon,
+  UsersIcon,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { LEAD, type Message, type Room } from "../contract.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { CrewList, useCrew } from "./Crew.tsx";
-import { closeRoom, setPauseAfter, usePauseAfter, useProjectName } from "./data.ts";
+import { closeRoom, setPauseAfter, stopRoom, usePauseAfter, useProjectName } from "./data.ts";
 import { PersonAvatar } from "./MessageCard.tsx";
 import { peopleOf } from "./people.ts";
-import { CLOSE_ROOM } from "./RoomMenus.tsx";
+import { CLOSE_ROOM, showRoomError } from "./RoomMenus.tsx";
 import { ResultsButton } from "./Results.tsx";
 import { RoomCostButton } from "./RoomCost.tsx";
 import { ROW_STATE } from "./RoomRows.tsx";
@@ -85,11 +91,40 @@ export function RoomHeader(props: {
         )}
         {room.status !== "proposed" && <RoomCostButton room={room} />}
         <div className="ms-auto flex shrink-0 items-center gap-1">
+          <StopButton room={room} />
           {room.status !== "proposed" && <CrewButton room={room} store={props.store} />}
           <RoomMenu room={room} everything={props.everything} onEverything={props.onEverything} />
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Stops the room in one click (docs/specs/room-one-chat.md 3.6): no confirmation, as
+ * nothing is lost and the person's next message resumes it. Shown while it runs.
+ */
+function StopButton({ room }: { room: Room }) {
+  const [busy, setBusy] = useState(false);
+  if ((room.status !== "open" && room.status !== "paused") || room.stoppedAt) return null;
+  const stop = () => {
+    setBusy(true);
+    stopRoom(room)
+      .catch(showRoomError)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="shrink-0"
+      disabled={busy}
+      onClick={stop}
+      title="Stop: interrupt every member and the lead, drop waiting messages, and wait for your message"
+    >
+      {busy ? <Spinner /> : <OctagonPauseIcon />}
+      <Word>Stop</Word>
+    </Button>
   );
 }
 

@@ -18,7 +18,8 @@ export const post = defineVerb({
     "In a member's session this tool already knows the room and the sender. `to: all` costs " +
     "every member a turn: use it only for what everyone needs. While the room is paused (the " +
     "loop guard) or Claude's usage limit holds, messages wait and go out in order later. A " +
-    "post from the user resets the loop guard and resumes a paused room. Agents get back " +
+    "post from the user resets the loop guard and resumes a paused room; after rooms.stop it goes out first, " +
+    "with a notice that the user stopped the room. Agents get back " +
     "{ seq, recipients }: the message's number and each recipient's delivery, not the text; " +
     "the UI and the CLI get the whole message.",
   input: z.object({
@@ -98,6 +99,8 @@ export const post = defineVerb({
     const message = store.addMessage(roomId, sender, to, text, recipients, replyTo ?? null);
     emit(ctx, { type: "rooms.message", roomId, projectId, message });
     if (sender === USER) {
+      // The user's first word after a stop goes out ahead of what agents posted meanwhile.
+      if (room.stoppedAt) store.setFirstOut(roomId, message.id);
       personSpoke(ctx, store, room);
     } else if (to === USER) {
       // A message for the person: the room's lastForYou moved (the sidebar marks it).

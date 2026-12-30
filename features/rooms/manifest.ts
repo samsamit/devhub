@@ -32,6 +32,7 @@ import { addMember, removeMember } from "./verbs/members.ts";
 import { post } from "./verbs/post.ts";
 import { resume } from "./verbs/resume.ts";
 import { roster } from "./verbs/roster.ts";
+import { stop } from "./verbs/stop.ts";
 import { sessionBrief } from "./verbs/session-brief.ts";
 import { setPauseAfter, settings } from "./verbs/settings.ts";
 
@@ -58,7 +59,9 @@ export default defineFeature({
     "recipient gets only what is sent to it, as a new turn, because every turn costs usage: " +
     "address one member when one is enough. Post with rooms.post; follow a room with " +
     "rooms.list and rooms.messages. A room pauses after rooms.settings' pauseAfter messages " +
-    "without the user, and deliveries wait while Claude's usage limit holds. rooms.close " +
+    "without the user, and deliveries wait while Claude's usage limit holds. rooms.stop halts a " +
+    "room heading the wrong way: it interrupts every session's turn, drops waiting messages " +
+    "and waits for the user's next post, which everyone addressed hears first. rooms.close " +
     "stops the members and the room's lead and archives their sessions. Rooms proposed before rooms were created at " +
     "once wait for the user to start (rooms.approve) or decline them.",
   summary: "Teams of agents in rooms: a room's lead adds members as the work needs them.",
@@ -74,6 +77,7 @@ export default defineFeature({
     messages,
     post,
     resume,
+    stop,
     close,
     settings,
     setPauseAfter,

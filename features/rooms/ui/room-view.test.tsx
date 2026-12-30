@@ -140,13 +140,19 @@ it("brings a report picked in Results into the chat, its crew line opened", asyn
   await waitFor(() => expect(document.activeElement).toBe(opened));
 });
 
-it("says why messages wait: the pause, with Resume, or Claude's limit", async () => {
+it("says why messages wait: the pause, with Resume, a stop, or Claude's limit", async () => {
   await show({ status: "paused" });
   expect(await screen.findByText(/Paused after 40 messages without you/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));
   await waitFor(() =>
     expect(callVerb).toHaveBeenCalledWith("rooms.resume", { projectId: "p1", roomId: "r1" }),
   );
+  cleanup();
+  await show({ status: "paused", stoppedAt: "2026-12-21T10:00:00Z" });
+  expect(
+    await screen.findByText("Stopped. Waiting messages were dropped; yours goes out first."),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Paused after/)).toBeNull();
   cleanup();
   limits = { fiveHour: { status: "rejected", resetsAt: "2099-01-01T10:00:00Z" } };
   log.push(message(3, "user", "lead", "And?", { recipients: { lead: "waiting" } }));

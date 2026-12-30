@@ -100,14 +100,14 @@ on. Screens never use raw colours, arbitrary values or `dark:` classes (lint:
 Status tones (`text-status-<tone>` on `bg-status-<tone>-soft`), contrast
 checked by `core/ui/tokens.test.ts`:
 
-| Tone      | Means                                                                |
-| --------- | -------------------------------------------------------------------- |
-| `waiting` | needs you: a permission prompt or a question                         |
-| `info`    | running, in progress                                                 |
-| `success` | done, passed                                                         |
-| `warning` | a caution, not blocking: an API key billed, a looser permission mode |
-| `danger`  | failed, error                                                        |
-| `neutral` | idle, stopped, no state                                              |
+| Tone      | Means                                                                    |
+| --------- | ------------------------------------------------------------------------ |
+| `waiting` | needs you: a permission prompt, a question, a room stopped for your word |
+| `info`    | running, in progress                                                     |
+| `success` | done, passed                                                             |
+| `warning` | a caution, not blocking: an API key billed, a looser permission mode     |
+| `danger`  | failed, error                                                            |
+| `neutral` | idle, stopped, no state                                                  |
 
 `destructive` is for destructive buttons only, not status.
 

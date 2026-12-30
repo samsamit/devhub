@@ -53,8 +53,9 @@ export const RoomStatus = z
   .describe(
     "proposed: a proposal from before rooms were created at once (T-67), waiting for the " +
       "user to start it (rooms.approve) or decline it, nothing runs; open: members " +
-      "work and messages are delivered; paused: the loop guard stopped deliveries until " +
-      "the user posts or resumes; closed: members stopped, the log stays.",
+      "work and messages are delivered; paused: deliveries wait until the user posts or " +
+      "resumes, after the loop guard's count or a stop (stoppedAt); closed: members stopped, " +
+      "the log stays.",
   );
 export type RoomStatus = z.infer<typeof RoomStatus>;
 
@@ -115,6 +116,15 @@ export const Room = z.object({
       "Messages delivered since the user last posted; the room pauses when it reaches the " +
         "pauseAfter setting.",
     ),
+  stoppedAt: z
+    .string()
+    .nullable()
+    .optional()
+    .describe(
+      "When the room was stopped (rooms.stop; it is paused then): its sessions' turns were " +
+        "interrupted and what waited was dropped. The user's next post goes out first and " +
+        "resumes it. Null when not stopped.",
+    ),
   members: z
     .array(Member)
     .describe("The members, in the order they joined; removed ones stay, with removedAt."),
@@ -136,7 +146,7 @@ export const Delivery = z
     "delivered: it reached the member as a turn; waiting: held while the room is paused or " +
       "Claude's usage limit holds, sent in order later; not delivered: the member's session " +
       "refused it (e.g. the user put it in a looser permission mode, which takes only the " +
-      "user's messages) or is gone. The user can pass it on by posting it.",
+      "user's messages) or is gone, or the room was stopped before it went out. The user can pass it on by posting it.",
   );
 export type Delivery = z.infer<typeof Delivery>;
 

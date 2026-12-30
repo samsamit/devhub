@@ -15,6 +15,7 @@ import {
 } from "@dev-hub/core/ui";
 import {
   CircleStopIcon,
+  OctagonPauseIcon,
   PanelRightIcon,
   PlayIcon,
   SquareArrowOutUpRightIcon,
@@ -24,13 +25,17 @@ import { useEffect, useSyncExternalStore } from "react";
 import { LEAD, type Room } from "../contract.ts";
 import type { MemberSession } from "./apply.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
-import { closeRoom, resumeRoom, roomsStore } from "./data.ts";
+import { closeRoom, resumeRoom, roomsStore, stopRoom } from "./data.ts";
 import { SESSION_STATUS } from "./status.ts";
 
 type RoomDialog = { kind: "close"; roomId: string } | { kind: "error"; message: string };
 
 const dialog = observable<RoomDialog | null>(null);
 const closeDialog = () => dialog.set(null);
+
+/** Shows why a room didn't change, in the dialog the rows' menus use. */
+export const showRoomError = (error: unknown) =>
+  dialog.set({ kind: "error", message: errorText(error) });
 
 /** What closing a room does, as its confirmation says it. */
 export const CLOSE_ROOM =
@@ -89,6 +94,14 @@ export function roomActions(
       onSelect: () => openView(view, "right"),
     },
   ];
+  if ((room.status === "open" || room.status === "paused") && !room.stoppedAt) {
+    actions.push({
+      type: "item",
+      label: "Stop",
+      icon: OctagonPauseIcon,
+      onSelect: () => void stopRoom(room).catch(showRoomError),
+    });
+  }
   if (room.status === "paused") {
     actions.push({
       type: "item",

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // A room's row in the sidebar (T-43): right-click and its "…" open the same
-// menu (Open, Open on the right, Resume while paused, other features' entries,
+// menu (Open, Open on the right, Stop while it runs unstopped, Resume while paused, other features' entries,
 // Close room… last while it runs), and its actions call rooms' verbs.
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -97,7 +97,7 @@ afterEach(cleanup);
 it("offers an open room's actions behind its … button, Close room… last", async () => {
   draw();
   const menu = await openMenu();
-  expect(labels(menu)).toEqual(["Open", "Open on the right", "Close room…"]);
+  expect(labels(menu)).toEqual(["Open", "Open on the right", "Stop", "Close room…"]);
   expect(within(menu).getByRole("menuitem", { name: "Close room…" }).dataset.variant).toBe(
     "destructive",
   );
@@ -109,12 +109,22 @@ it("opens the same menu on right-click", async () => {
   expect(labels(await screen.findByRole("menu"))).toEqual([
     "Open",
     "Open on the right",
+    "Stop",
     "Close room…",
   ]);
 });
 
-it("offers Resume on a paused room, and neither on a closed room or a proposal", async () => {
+it("offers Resume on a paused room, no Stop once stopped, and neither on a closed room or a proposal", async () => {
   draw({ status: "paused" });
+  expect(labels(await openMenu())).toEqual([
+    "Open",
+    "Open on the right",
+    "Stop",
+    "Resume",
+    "Close room…",
+  ]);
+  cleanup();
+  draw({ status: "paused", stoppedAt: "2026-12-21T10:00:00Z" });
   expect(labels(await openMenu())).toEqual(["Open", "Open on the right", "Resume", "Close room…"]);
   cleanup();
   draw({ status: "closed" });
@@ -143,7 +153,13 @@ it("puts other features' entries for a room before Close room…", async () => {
     ),
   );
   draw();
-  expect(labels(await openMenu())).toEqual(["Open", "Open on the right", "Link r1", "Close room…"]);
+  expect(labels(await openMenu())).toEqual([
+    "Open",
+    "Open on the right",
+    "Stop",
+    "Link r1",
+    "Close room…",
+  ]);
 });
 
 it("lists the crew, the lead first, each with its state, opening its session on the right", async () => {
@@ -181,7 +197,7 @@ it("lists the crew, the lead first, each with its state, opening its session on 
     ],
   });
   const menu = await openMenu();
-  expect(labels(menu)).toEqual(["Open", "Open on the right", "Crew", "Close room…"]);
+  expect(labels(menu)).toEqual(["Open", "Open on the right", "Stop", "Crew", "Close room…"]);
   const crew = within(menu).getByRole("menuitem", { name: "Crew" });
   crew.focus();
   fireEvent.keyDown(crew, { key: "ArrowRight" });
@@ -205,14 +221,16 @@ it("opens the room in the center or on the right", async () => {
   ]);
 });
 
-it("resumes a paused room through rooms.resume", async () => {
+it("stops a room through rooms.stop and resumes it through rooms.resume", async () => {
   draw({ status: "paused" });
+  fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Stop" }));
   fireEvent.click(within(await openMenu()).getByRole("menuitem", { name: "Resume" }));
   await settle();
-  expect(hub.calls.at(-1)).toEqual({
-    name: "rooms.resume",
-    input: { projectId: "p1", roomId: "r1" },
-  });
+  const input = { projectId: "p1", roomId: "r1" };
+  expect(hub.calls).toEqual([
+    { name: "rooms.stop", input },
+    { name: "rooms.resume", input },
+  ]);
 });
 
 it("closes the room only after its confirmation, and shows a refusal there", async () => {

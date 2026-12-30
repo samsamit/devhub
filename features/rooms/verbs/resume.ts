@@ -11,7 +11,7 @@ export const resume = defineVerb({
   // Letting a room run on without a word is the user's call: the loop guard exists for it.
   agents: false,
   description:
-    "Resumes a room the loop guard paused: resets its count of messages delivered without " +
+    "Resumes a room the loop guard paused or rooms.stop stopped: resets its count of messages delivered without " +
     "the user and delivers the waiting messages in order. Only the user may call it.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),

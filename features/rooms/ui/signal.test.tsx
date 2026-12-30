@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // A room's one-line sidebar row (docs/specs/room-one-chat.md 4): its state,
-// the most urgent first (needs you > error > for you > working > paused >
+// the most urgent first (needs you > error > stopped > error > for you > working > paused >
 // quiet), where only the lead's failure is an error and the room is unread
 // when its lead's session is.
 
@@ -63,7 +63,7 @@ const s = (id: string, status: string, unread = false): MemberSession => ({
 const of = (...list: MemberSession[]) => fromItems(list, (x) => x.id).items;
 
 describe("a room's state", () => {
-  it("ranks needs you, the lead's error, for you, working, paused, then quiet", () => {
+  it("ranks needs you, the lead's error, stopped, for you, working, paused, then quiet", () => {
     const paused = { ...room, status: "paused" as const };
     const steps: [MemberSession[], string][] = [
       [[s("s2", "waiting"), s("lead1", "error", true), s("s1", "running")], "waiting"],
@@ -76,6 +76,12 @@ describe("a room's state", () => {
       expect(roomState(paused, of(...sessions)).kind, kind).toBe(kind);
     }
     expect(roomState(room, of(s("lead1", "idle"))).kind).toBe("quiet");
+    // A stop the person made comes after needs you and the lead's error.
+    const stopped = { ...paused, stoppedAt: "2026-12-21T10:00:00Z" };
+    expect(roomState(stopped, of(s("lead1", "error"))).kind).toBe("error");
+    expect(roomState(stopped, of(s("lead1", "idle", true), s("s1", "running"))).kind).toBe(
+      "stopped",
+    );
   });
 
   it("says when the session of one who left waits or is unread, not its work or failure (T-96)", () => {

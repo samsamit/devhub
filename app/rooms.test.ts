@@ -41,6 +41,7 @@ type Room = {
   status: string;
   sincePerson: number;
   lastForYou?: number | null;
+  stoppedAt?: string | null;
   members: {
     name: string;
     role: string;
@@ -1092,6 +1093,63 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     await client.close();
   });
 
+  it("stop interrupts the room's sessions, drops what waited, and the user's next post goes out first", async () => {
+    const h = await roomsHub();
+    await h.call("rooms.setPauseAfter", { pauseAfter: 1 });
+    const room = await h.openRoom();
+    const builderId = h.session(room, "builder");
+    const reviewerId = h.session(room, "reviewer");
+    const roomLead = h.session(room, "lead");
+    for (const id of [builderId, reviewerId, roomLead]) h.runOf(id).push(sdk.init(`claude-${id}`));
+    const { client, call } = await toolsOf(h.runOf(builderId));
+    await call("rooms_post", { to: "reviewer", text: "1" });
+    await call("rooms_post", { to: "reviewer", text: "2" });
+    expect((await h.log(room.id)).at(-1)!.recipients.reviewer).toBe("waiting");
+
+    // Any caller may stop a room: it only quiets it, and the user's word starts it again.
+    const out = await h.agent<{
+      room: Room;
+      interrupted: string[];
+      notInterrupted: unknown[];
+    }>("rooms.stop", {
+      projectId: h.projectId,
+      roomId: room.id,
+    });
+    expect(out.room).toMatchObject({ status: "paused", stoppedAt: expect.any(String) });
+    expect(out.interrupted.toSorted()).toEqual(["builder", "lead", "reviewer"]);
+    expect(out.notInterrupted).toEqual([]);
+    for (const id of [builderId, reviewerId, roomLead]) {
+      await vi.waitFor(() =>
+        expect(h.runOf(id).controls.map((c) => c.name)).toContain("interrupt"),
+      );
+    }
+    expect((await h.log(room.id)).at(-1)!.recipients.reviewer).toBe("not delivered");
+
+    // A post while stopped waits; the user's next message reaches its member before it.
+    await call("rooms_post", { to: "reviewer", text: "3" });
+    await h.call("rooms.post", {
+      projectId: h.projectId,
+      roomId: room.id,
+      to: "reviewer",
+      text: "Listen",
+    });
+    const sent = h.sentTo(reviewerId).slice(-2);
+    expect(sent[0]).toMatch(/stopped the room[\s\S]*Listen/);
+    expect(sent[1]).toMatch(/\n\n3\n\n/);
+    const after = (await h.call<{ rooms: Room[] }>("rooms.list", {})).rooms[0]!;
+    expect(after.stoppedAt).toBeNull();
+
+    // Resume also ends a stop; a closed room can't be stopped.
+    await h.call("rooms.stop", { projectId: h.projectId, roomId: room.id });
+    await h.call("rooms.resume", { projectId: h.projectId, roomId: room.id });
+    expect((await h.call<{ rooms: Room[] }>("rooms.list", {})).rooms[0]!.stoppedAt).toBeNull();
+    await h.call("rooms.close", { projectId: h.projectId, roomId: room.id });
+    await expect(h.call("rooms.stop", { projectId: h.projectId, roomId: room.id })).rejects.toThrow(
+      /closed/,
+    );
+    await client.close();
+  });
+
   it("waits while Claude's usage limit holds and delivers in order after the reset", async () => {
     const h = await roomsHub();
     const room = await h.openRoom();
@@ -1346,6 +1404,14 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       });
       expect(message.recipients).toEqual({ lead: "not delivered" });
       expect(h.sentTo(leadId).length).toBe(sent);
+    });
+
+    it("a stop never interrupts the main lead's chat", async () => {
+      const { h, leadId, ids } = await legacyRoom();
+      h.runOf(leadId).push(sdk.init(`claude-${leadId}`));
+      const out = await h.call<{ interrupted: string[] }>("rooms.stop", ids);
+      expect(out.interrupted).not.toContain("lead");
+      expect(h.runOf(leadId).controls.map((c) => c.name)).not.toContain("interrupt");
     });
 
     it("gets a room lead of its own at start-up, seeded with the log; waiting messages go to it", async () => {

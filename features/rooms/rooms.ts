@@ -595,18 +595,25 @@ export async function moveLeads(ctx: VerbContext): Promise<void> {
  * The text a recipient's session gets: a header, the message, how to answer. The lead
  * answers the person with what it writes (room-one-chat.md 3.5), not with a post.
  */
-function deliveredText(room: Room, message: Message, name: string): string {
+function deliveredText(room: Room, message: Message, name: string, afterStop = false): string {
   const answer =
     name === LEAD && message.from === USER
       ? "What you write as you end this turn reaches the user as your answer."
       : `Answer with rooms_post with replyTo ${message.seq} if needed.`;
   return (
     `[room "${room.title}" · #${message.seq} · from ${message.from} · to ${message.to}]\n\n` +
+    (afterStop ? `${STOP_NOTICE}\n\n` : "") +
     `${message.text}\n\n${answer}`
   );
 }
 
-/** The person's word resets the loop guard and resumes a paused room (flush it then). */
+/** What the user's first message after a stop opens with, for each of its recipients. */
+export const STOP_NOTICE =
+  "[dev-hub] The user stopped the room: every member's turn was interrupted and messages " +
+  "still waiting were dropped. This message is their instruction: follow it before " +
+  "anything you were doing.";
+
+/** The person's word resets the loop guard and resumes a paused or stopped room (flush it then). */
 export function personSpoke(ctx: VerbContext, store: RoomsStore, room: Room): void {
   if (room.sincePerson === 0 && room.status !== "paused") return;
   emit(ctx, {
@@ -752,7 +759,13 @@ async function flushNow(ctx: VerbContext, roomId: string): Promise<void> {
   while (true) {
     const room = store.get(roomId);
     if (!room || room.status !== "open") return;
-    const message = store.nextWaiting(roomId);
+    // The user's first message after a stop goes out ahead of older waiting ones, with
+    // STOP_NOTICE (docs/specs/room-one-chat.md 3.6); kept until nothing of it waits.
+    const firstId = store.firstOut(roomId);
+    const head = firstId === null ? undefined : store.message(firstId);
+    const afterStop = head !== undefined && Object.values(head.recipients).includes("waiting");
+    if (firstId !== null && !afterStop) store.setFirstOut(roomId, null);
+    const message = afterStop ? head : store.nextWaiting(roomId);
     if (!message) return;
     const waiting = Object.entries(message.recipients).filter(([, s]) => s === "waiting");
     const sessions = waiting.map(([name]) => room.members.find((m) => m.name === name)?.sessionId);
@@ -767,7 +780,7 @@ async function flushNow(ctx: VerbContext, roomId: string): Promise<void> {
       // Closed (or paused by the user's settings) meanwhile: the rest waits; a closed room's
       // members stay stopped (sessions.send would resume them).
       if (store.get(roomId)?.status !== "open") break;
-      recipients[name] = await deliverTo(ctx, room, message, name);
+      recipients[name] = await deliverTo(ctx, room, message, name, afterStop);
       if (recipients[name] === "not delivered")
         tellLeadUndelivered(ctx, store, room, message, name);
     }
@@ -856,6 +869,7 @@ async function deliverTo(
   room: Room,
   message: Message,
   name: string,
+  afterStop = false,
 ): Promise<Delivery> {
   const poster = ctx.as?.(message.from === USER ? "user" : "agent") ?? ctx;
   try {
@@ -868,7 +882,7 @@ async function deliverTo(
     const sessionId = member.sessionId;
     await call(poster, "sessions.send", {
       id: sessionId,
-      text: deliveredText(room, message, name),
+      text: deliveredText(room, message, name, afterStop),
       ...steerKeyOf(ctx, room),
     });
     return "delivered";

@@ -60,6 +60,7 @@ import {
   CircleAlertIcon,
   ClockIcon,
   HandIcon,
+  OctagonPauseIcon,
   PauseIcon,
   SquareDashedMousePointerIcon,
 } from "lucide-react";
@@ -532,7 +533,7 @@ export function RoomNotice({ room, store }: { room: Room; store: ItemStore<Messa
     <>
       <LeadFailed room={room} />
       {room.status === "paused" ? (
-        <PausedNotice room={room} />
+        <PausedNotice room={room} stopped={Boolean(room.stoppedAt)} />
       ) : (
         // Only while Claude's limit holds: a message waits for an instant on every post.
         limit && <LimitNotice room={room} store={store} resetsAt={limit.resetsAt} />
@@ -629,7 +630,8 @@ function LeadFailed({ room }: { room: Room }) {
   );
 }
 
-function PausedNotice({ room }: { room: Room }) {
+/** A paused room's line: the loop guard's count, or the person's own stop (T-118). */
+function PausedNotice({ room, stopped }: { room: Room; stopped: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const resume = () => {
@@ -645,12 +647,22 @@ function PausedNotice({ room }: { room: Room }) {
   };
   return (
     <div role="status" className="flex min-w-0 items-center gap-2 text-sm">
-      <PauseIcon aria-hidden className="size-4 shrink-0 text-status-warning" />
+      {stopped ? (
+        <OctagonPauseIcon aria-hidden className="size-4 shrink-0 text-status-waiting" />
+      ) : (
+        <PauseIcon aria-hidden className="size-4 shrink-0 text-status-warning" />
+      )}
       <span
         className="min-w-0 flex-1"
-        title="New messages wait. Resume, or write to the room, and they go out in order."
+        title={
+          stopped
+            ? "Every turn was interrupted. Your message reaches the members you address before anything posted since; Resume goes on without one."
+            : "New messages wait. Resume, or write to the room, and they go out in order."
+        }
       >
-        Paused after {room.sincePerson} messages without you. New ones wait.
+        {stopped
+          ? "Stopped. Waiting messages were dropped; yours goes out first."
+          : `Paused after ${room.sincePerson} messages without you. New ones wait.`}
         {error && <span className="block text-status-danger">{error}</span>}
       </span>
       <Button size="xs" variant="outline" disabled={busy} onClick={resume}>

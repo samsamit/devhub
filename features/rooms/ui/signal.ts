@@ -3,7 +3,8 @@
 // the room's sessions; a subagent's request turns its member waiting), Error
 // (the lead failed: a member's failure is the lead's news), For you (the room
 // is unread: the lead's session, which a message for the person marks), Working
-// (any session runs), Paused (the loop guard), then quiet. A proposal from
+// (any session runs), Paused (the loop guard), then quiet. A room the person
+// stopped (T-118) reads Stopped after Needs you and Error: it waits for their message. A proposal from
 // before T-67 keeps "Proposed". The session of a member who left has no other
 // place in the sidebar (T-96): it waiting or unread shows here, its work doesn't.
 
@@ -13,7 +14,16 @@ import type { MemberSession } from "./apply.ts";
 import { memberSessions } from "./data.ts";
 
 export type RoomState = {
-  kind: "waiting" | "error" | "forYou" | "working" | "paused" | "proposed" | "quiet" | "closed";
+  kind:
+    | "stopped"
+    | "waiting"
+    | "error"
+    | "forYou"
+    | "working"
+    | "paused"
+    | "proposed"
+    | "quiet"
+    | "closed";
 };
 
 /** The room's own lead session, when it has one. */
@@ -52,6 +62,7 @@ export function roomState(
   if (leadId ? lead?.status === "error" : live.some((s) => s.status === "error")) {
     return { kind: "error" };
   }
+  if (room.status === "paused" && room.stoppedAt) return { kind: "stopped" };
   if ((leadId ? lead?.unread === true : forYouFallback) || left.some((s) => s.unread)) {
     return { kind: "forYou" };
   }

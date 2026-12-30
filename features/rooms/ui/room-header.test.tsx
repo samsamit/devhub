@@ -111,6 +111,18 @@ it("shows the room's state in the row's words, and its goal on a click", async (
   expect(await screen.findByText("Ship the plan")).toBeTruthy();
 });
 
+it("stops the room in one click; a stopped room reads Stopped and offers no Stop", async () => {
+  header();
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  await waitFor(() =>
+    expect(callVerb).toHaveBeenCalledWith("rooms.stop", { projectId: "p1", roomId: "r1" }),
+  );
+  cleanup();
+  header({ ...room, status: "paused", stoppedAt: "2026-12-21T10:00:00Z" });
+  expect(screen.getByRole("status").textContent).toBe("Stopped");
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
+
 it("lists the crew, the lead first: each one's status, what it does now and its turns", async () => {
   header(room, [
     msg(1, "user", "investigator"),

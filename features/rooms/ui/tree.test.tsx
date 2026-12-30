@@ -118,6 +118,8 @@ it("rebuilds its nodes only when a room moves, closes, waits or changes members"
   expect(of({ sincePerson: 3, updatedAt: "later" }, "running")).toBe(of());
   expect(of({ status: "closed" })).not.toBe(of());
   expect(of({}, "waiting")).not.toBe(of());
+  // A room the person stopped waits for them: it keeps in view like one that waits.
+  expect(of({ status: "paused", stoppedAt: "x" })).not.toBe(of({ status: "paused" }));
   // An unread one that left keeps the room in view, or it would go loose under a hidden ticket.
   const left = { members: [{ ...member, removedAt: "x" }] };
   expect(of(left, "idle", true)).not.toBe(of(left));

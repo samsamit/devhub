@@ -25,13 +25,19 @@ import {
 import { roomState } from "./signal.ts";
 
 /**
- * Whether the room needs the person now: a session of it waits, failed or is unread, or it
- * is a proposal. Those sessions keep in view themselves: a room that went with a hidden
+ * Whether the room needs the person now: they stopped it, a session of it waits, failed or
+ * is unread, or it is a proposal. Those sessions keep in view themselves: a room that went with a hidden
  * ticket would leave them loose in the project (T-96).
  */
 const needsPerson = (room: Room, sessions: ReadonlyMap<string, MemberSession>) => {
   const kind = roomState(room, sessions).kind;
-  return kind === "waiting" || kind === "proposed" || kind === "error" || kind === "forYou";
+  return (
+    kind === "stopped" ||
+    kind === "waiting" ||
+    kind === "proposed" ||
+    kind === "error" ||
+    kind === "forYou"
+  );
 };
 
 export const CLOSED = "rooms.closed";

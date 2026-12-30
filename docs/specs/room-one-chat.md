@@ -155,6 +155,35 @@ rooms listens to `sessions.item` and logs both sides itself:
 An interrupted or failed turn logs nothing. Words typed in the lead's own session
 stay there; the lead's answer to them is logged like any other.
 
+### 3.6 Stopping a room (T-118)
+
+The loop guard pauses a room only after many messages; Close room ends it. When
+the person sees a room heading the wrong way, they need it to stop now and
+listen. `rooms.stop` (the header's Stop, the row's Stop; agents and the CLI may
+call it too, as it only quiets the room):
+
+- **Pauses the room** and records `stoppedAt`. A stop is a pause, so everything
+  that holds for a paused room holds (members may still post, nothing goes out,
+  the crew can change); `stoppedAt` tells the two apart. Any status but paused
+  clears it.
+- **Interrupts** the current turn of each member and of the room's own lead
+  at once (`sessions.interrupt`, Esc: the process stays, pending requests are
+  denied); one starting in a crew change under way is interrupted once it has
+  joined. The main lead's chat is never touched. An interrupt refused (an agent
+  caller whose sessions write is off) is returned in `notInterrupted`.
+- **Drops what waited**, once the interrupted turns have ended: each delivery
+  still waiting turns "not delivered", so what those turns posted goes too. The
+  messages stay in the log, and the person can pass one on by posting it. A
+  delivery already under way ends with the member it is sending to.
+- **The person's next post goes out first.** It resumes the room (as any word of
+  theirs) and reaches its recipients ahead of what agents posted while it was
+  stopped, opening with a notice (kept in the store as the room's `first_out`
+  until it has gone out, so a usage limit or a delivery already queued doesn't
+  undo it): the user stopped the room, turns were
+  interrupted and waiting messages dropped, and this is the instruction to
+  follow first. Members it doesn't address hear nothing until someone posts to
+  them. Resume, with no message, also ends a stop.
+
 ## 4. The sidebar row
 
 One line, 28px, always: icon, title, crew size. The icon is the room's most
@@ -164,6 +193,7 @@ urgent state:
 | --- | --- | --- |
 | Needs you | the lead asks, or a permission waits in any of its sessions or their subagents | hand, waiting |
 | Error | the lead failed | circled x, danger |
+| Stopped | the person stopped it (3.6); it waits for their message | octagon pause, waiting |
 | For you | the room is unread (3.3), or the session of one who left is (T-96) | dot, info |
 | Working | any session in the room runs | spinner, info |
 | Paused | the loop guard paused it | pause, warning |
@@ -199,7 +229,8 @@ One centred column that reads like a session.
 ### 5.1 Header
 
 One 40px row: the room's state (the words of section 4), project, **Goal**
-(popover), **Results** (popover), **Crew** (popover), "…". The pane's own bar
+(popover), **Results** (popover), **Crew** (popover), **Stop** (while the room
+runs and isn't stopped: one click, no confirmation, 3.6), "…". The pane's own bar
 shows the title. In a narrow pane the buttons keep their icons and lose their
 words.
 
@@ -302,6 +333,8 @@ shows it too. Sessions still doesn't know rooms.
   starting".
 - Loading: a skeleton of the column. A failed load: the message and Retry.
 - Closed: "Closed" in the header, no composer, the log readable.
+- Stopped: "Stopped" in the header and, over the composer, "Stopped. Waiting
+  messages were dropped; yours goes out first", with Resume.
 - 420px wide: the same column, nothing scrolls sideways but code and tables.
 
 ### 5.6 Models and effort (T-103)
@@ -351,6 +384,9 @@ At the verb seam unless said.
   it, and not for a crew change.
 - A failed member gives the lead one message, waits while paused and counts
   toward the guard. A failed lead gives none.
+- `rooms.stop` (end to end): interrupts every member and the room's lead, drops
+  waiting deliveries; the person's next post reaches its member first with the
+  notice and clears the stop; resume clears it too; a closed room refuses it.
 - Tree (pure): folded children draw no rows, count in the project, and stay
   put when waiting. A room that needs the person leaves a hidden ticket; its
   members stay with it.
@@ -369,6 +405,10 @@ At the verb seam unless said.
   for the lead and Paused.
 - Writing inside a member's own session, rather than in the room, works, but
   its answer there marks nothing as unread.
+- A stop can't take back what a member's `claude` already holds: a room message
+  sent to it mid-turn and not yet folded into that turn gets a turn of its own
+  after the interrupt. A member that joins while the room is stopped starts on
+  its join brief, as in a paused room.
 - The room's log keeps an answered question as text (3.5), not its card or the
   options it offered; a declined one leaves no trace.
 

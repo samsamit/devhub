@@ -98,6 +98,13 @@ export const migrations = [
     UPDATE rooms_members SET session_archived = 1 WHERE removed_at IS NULL
       AND room_id IN (SELECT id FROM rooms_rooms WHERE status = 'closed');`,
   },
+  {
+    // When the user stopped a paused room (T-118): it waits for their next message. That
+    // message (first_out) then goes out ahead of the rest, with the stop's notice.
+    id: "007-room-stopped",
+    sql: `ALTER TABLE rooms_rooms ADD COLUMN stopped_at TEXT;
+    ALTER TABLE rooms_rooms ADD COLUMN first_out TEXT;`,
+  },
 ];
 
 export const DEFAULT_PAUSE_AFTER = 40;
@@ -110,6 +117,7 @@ type RoomRow = {
   status: RoomStatus;
   proposed_by: "user" | "agent";
   since_person: number;
+  stopped_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -195,6 +203,7 @@ export function createRoomsStore(db: DatabaseSync) {
     status: row.status,
     proposedBy: row.proposed_by,
     sincePerson: row.since_person,
+    stoppedAt: row.stopped_at ?? null,
     members: members(row.id),
     lastForYou: lastForYou(row.id),
     createdAt: row.created_at,
@@ -273,11 +282,18 @@ export function createRoomsStore(db: DatabaseSync) {
       return rows.map(toRoom);
     },
 
-    update(id: string, patch: { status?: RoomStatus; sincePerson?: number }): Room {
+    /** Changes the room; a status other than paused ends a stop. */
+    update(
+      id: string,
+      patch: { status?: RoomStatus; sincePerson?: number; stoppedAt?: string | null },
+    ): Room {
       const room = this.get(id)!;
+      const status = patch.status ?? room.status;
+      const kept = "stoppedAt" in patch ? patch.stoppedAt : room.stoppedAt;
+      const stoppedAt = status === "paused" ? (kept ?? null) : null;
       db.prepare(
-        "UPDATE rooms_rooms SET status = ?, since_person = ?, updated_at = ? WHERE id = ?",
-      ).run(patch.status ?? room.status, patch.sincePerson ?? room.sincePerson, now(), id);
+        "UPDATE rooms_rooms SET status = ?, since_person = ?, stopped_at = ?, updated_at = ? WHERE id = ?",
+      ).run(status, patch.sincePerson ?? room.sincePerson, stoppedAt, now(), id);
       return this.get(id)!;
     },
 
@@ -507,6 +523,35 @@ export function createRoomsStore(db: DatabaseSync) {
         )
         .all(roomId, name) as MessageRow[];
       return rows.map(toMessage).filter((m) => m.recipients[name] === "waiting");
+    },
+
+    /** The message that goes out ahead of the rest: the user's first after a stop, or null. */
+    firstOut(roomId: string): string | null {
+      const row = db.prepare("SELECT first_out FROM rooms_rooms WHERE id = ?").get(roomId) as
+        | { first_out: string | null }
+        | undefined;
+      return row?.first_out ?? null;
+    },
+
+    setFirstOut(roomId: string, messageId: string | null): void {
+      db.prepare("UPDATE rooms_rooms SET first_out = ? WHERE id = ?").run(messageId, roomId);
+    },
+
+    /** Every delivery still waiting in the room turns "not delivered" (a stop); the messages changed. */
+    dropWaiting(roomId: string): Message[] {
+      const rows = db
+        .prepare(`SELECT * FROM rooms_messages WHERE room_id = ? AND ${WAITING} ORDER BY seq`)
+        .all(roomId) as MessageRow[];
+      return rows.map((row) => {
+        const { id, recipients } = toMessage(row);
+        const dropped = Object.fromEntries(
+          Object.entries(recipients).map(([name, d]) => [
+            name,
+            d === "waiting" ? "not delivered" : d,
+          ]),
+        ) as Record<string, Delivery>;
+        return this.setDelivery(id, dropped);
+      });
     },
 
     /** The first message with a recipient still waiting, oldest first. */

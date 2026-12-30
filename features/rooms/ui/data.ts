@@ -325,6 +325,7 @@ const ids = (room: Room) => ({ projectId: room.projectId, roomId: room.id });
 export const approveRoom = (room: Room) => callVerb("rooms.approve", ids(room));
 export const declineRoom = (room: Room) => callVerb("rooms.decline", ids(room));
 export const resumeRoom = (room: Room) => callVerb("rooms.resume", ids(room));
+export const stopRoom = (room: Room) => callVerb("rooms.stop", ids(room));
 export const closeRoom = (room: Room) => callVerb("rooms.close", ids(room));
 export const addMember = (room: Room, member: { name: string; role: string; part?: string }) =>
   callVerb("rooms.addMember", { ...ids(room), ...member });

@@ -27,6 +27,7 @@ import {
   ChevronRightIcon,
   CircleXIcon,
   HandIcon,
+  OctagonPauseIcon,
   PauseIcon,
   UsersIcon,
   type LucideIcon,
@@ -45,6 +46,13 @@ export const ROW_STATE: Record<
   RoomState["kind"],
   { label: string; tone: string; soft: string; Icon: LucideIcon | null; strong: boolean }
 > = {
+  stopped: {
+    label: "Stopped",
+    tone: "text-status-waiting",
+    soft: "bg-status-waiting-soft",
+    Icon: OctagonPauseIcon,
+    strong: true,
+  },
   waiting: {
     label: "Needs you",
     tone: "text-status-waiting",

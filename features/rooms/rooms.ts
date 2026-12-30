@@ -113,45 +113,111 @@ type HarnessFile = {
   problems: string[];
 };
 
+type ListedFile = HarnessFile & { scope: string };
+type PluginDir = { name: string; path: string };
+
+/** Where a role's agent file lives: dev-hub's library or the project's personal one. */
+type RoleScope = "library" | "personal";
+/** The libraries a role comes from: dev-hub's and the project's personal one, never `.claude`. */
+const ROLE_SCOPES: readonly string[] = ["library", "personal"] satisfies RoleScope[];
+
 /**
- * The library's roles as dev-hub agents whose tools the user switches, keyed
- * by the role's name (rooms.roster's `<plugin>:<agent>`, which a member's
- * session carries): read on and write off by default. Only the names and
- * descriptions are read, with no project.
+ * The key of a role's dev-hub agent, whose tool switches its members get: a
+ * library role's name, the same in every project; a personal role's name with
+ * its project, since every project's personal library names its agents
+ * `personal:<agent>` and each is an agent of its own.
+ */
+export const roleKey = (scope: string, name: string, projectId: string) =>
+  scope === "personal" ? `${name}@${projectId}` : name;
+
+const LIBRARY_GROUP = "dev-hub's library";
+const personalGroup = (project: string) => `Personal library: ${project}`;
+
+/**
+ * The roles as dev-hub agents whose tools the user switches (Settings'
+ * Agents): dev-hub's library's, then each project's personal library's, by
+ * the key a member's session carries (`roleKey`): read on and write off by
+ * default. Only the names and descriptions are read, from the libraries' own
+ * folders.
  */
 export async function roleAgents(ctx: VerbContext): Promise<AgentEntry[]> {
-  if (!ctx.verb?.("harness.pluginFiles")) return [];
-  const { files } = await call<{ files: HarnessFile[] }>(ctx, "harness.pluginFiles", {});
-  return files
-    .filter((f) => f.kind === "agent")
-    .map((f) => ({
-      key: f.name,
-      title: f.name,
-      description: f.description ?? "A role in dev-hub's library.",
-      defaults: "read" as const,
-      makeup: (ctx: VerbContext) => roleMakeup(ctx, f),
-    }));
+  const entry = (file: ListedFile, projectId: string | null, group: string): AgentEntry => ({
+    key: projectId ? roleKey(file.scope, file.name, projectId) : file.name,
+    title: file.name,
+    description: file.description ?? "A role a room's members run as.",
+    group,
+    defaults: "read" as const,
+    makeup: (ctx: VerbContext) => roleMakeup(ctx, file, projectId),
+  });
+  // Each part on its own: one that fails leaves the other listed.
+  const library = async () => {
+    if (!ctx.verb?.("harness.pluginFiles")) return [];
+    const { files } = await call<{ files: HarnessFile[] }>(ctx, "harness.pluginFiles", {});
+    return files
+      .filter((f) => f.kind === "agent")
+      .map((f) => entry({ ...f, scope: "library" }, null, LIBRARY_GROUP));
+  };
+  const personal = async () => {
+    if (!ctx.verb?.("library.plugins") || !ctx.verb("harness.pluginFiles")) return [];
+    const { projects } = await call<{ projects: { id: string; name: string; path: string }[] }>(
+      ctx,
+      "projects.list",
+      { includeHidden: true },
+    );
+    const named = (name: string) => projects.filter((p) => p.name === name).length;
+    const perProject = await Promise.all(
+      projects.map(async (project) => {
+        // Only a personal library already made: listing never creates one. One project that
+        // can't be read (its folder gone) leaves the others listed.
+        try {
+          const { plugins } = await call<{ plugins: (PluginDir & { place: string })[] }>(
+            ctx,
+            "library.plugins",
+            { projectId: project.id, existing: true },
+          );
+          const own = plugins.find((p) => p.place === "personal");
+          if (!own) return [];
+          const { files } = await call<{ files: HarnessFile[] }>(ctx, "harness.pluginFiles", {
+            plugin: { name: own.name, path: own.path },
+          });
+          // Two projects of one name: the folder tells their groups apart.
+          const group = personalGroup(
+            named(project.name) > 1 ? `${project.name} (${project.path})` : project.name,
+          );
+          return files
+            .filter((f) => f.kind === "agent")
+            .map((f) => entry({ ...f, scope: "personal" }, project.id, group));
+        } catch {
+          return [];
+        }
+      }),
+    );
+    return perProject.flat();
+  };
+  const settled = await Promise.allSettled([library(), personal()]);
+  for (const part of settled)
+    if (part.status === "rejected") console.error("rooms: couldn't list some roles", part.reason);
+  const agents = settled.flatMap((part) => (part.status === "fulfilled" ? part.value : []));
+  return agents;
 }
 
-export type RoleFile = Role & { prompt: string };
+export type RoleFile = Role & { prompt: string; key: string };
 
 /** One library agent file as a role, read as a project loads it (harness.read needs one). */
-async function readRole(ctx: VerbContext, projectId: string, file: HarnessFile): Promise<RoleFile> {
+async function readRole(ctx: VerbContext, projectId: string, file: ListedFile): Promise<RoleFile> {
+  const key = roleKey(file.scope, file.name, projectId);
   try {
     const read = await call<{ frontmatter: Record<string, unknown> | null; body: string }>(
       ctx,
       "harness.read",
       { projectId, path: file.path },
     );
-    return roleFromFile(file, read.frontmatter, read.body);
+    return { ...roleFromFile(file, read.frontmatter, read.body), key };
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
-    return roleFromFile({ ...file, problems: [...file.problems, why] }, null, "");
+    return { ...roleFromFile({ ...file, problems: [...file.problems, why] }, null, ""), key };
   }
 }
-
-/** The libraries a role comes from: dev-hub's and the project's personal one, never `.claude`. */
-const ROLE_SCOPES = ["library", "personal"];
 
 /**
  * The agents of dev-hub's library and of the project's personal library as
@@ -160,11 +226,7 @@ const ROLE_SCOPES = ["library", "personal"];
  */
 export async function readRoster(ctx: VerbContext, projectId: string): Promise<RoleFile[]> {
   if (!ctx.verb?.("harness.list") || !ctx.verb("harness.read")) return [];
-  const { files } = await call<{ files: (HarnessFile & { scope: string })[] }>(
-    ctx,
-    "harness.list",
-    { projectId },
-  );
+  const { files } = await call<{ files: ListedFile[] }>(ctx, "harness.list", { projectId });
   const agents = files.filter((f) => f.kind === "agent" && ROLE_SCOPES.includes(f.scope));
   return Promise.all(agents.map((file) => readRole(ctx, projectId, file)));
 }
@@ -255,7 +317,7 @@ export function memberStart(
       ...(role.disallowedTools ? { disallowedTools: role.disallowedTools } : {}),
       upFront: MEMBER_UP_FRONT,
       // The role's key: the member gets the tools the user's switches for that role leave on.
-      agent: role.name,
+      agent: role.key,
     },
     boundVerbs: [{ verb: POST_VERB, bind: binding }],
     // The lead is the person's one contact: a member asks it, never the person (room-one-chat.md).
@@ -266,18 +328,26 @@ export function memberStart(
 /**
  * What a role is made of as a room's member (`hub.agentMakeup`): its file's
  * prompt, and what sessions says a session started with `memberStart` is
- * launched with. The file is read as the first project loads it; the library
- * is the same in every project.
+ * launched with. A personal role's file is read in its project; a library
+ * role's as the first project loads it, since the library is the same in every
+ * project.
  */
-async function roleMakeup(ctx: VerbContext, file: HarnessFile): Promise<AgentMakeup> {
-  const { projects } = await call<{ projects: { id: string }[] }>(ctx, "projects.list", {
-    includeHidden: true,
-  });
-  const project = projects[0];
-  if (!project) {
+async function roleMakeup(
+  ctx: VerbContext,
+  file: ListedFile,
+  projectId: string | null,
+): Promise<AgentMakeup> {
+  let readIn = projectId;
+  if (!readIn) {
+    const { projects } = await call<{ projects: { id: string }[] }>(ctx, "projects.list", {
+      includeHidden: true,
+    });
+    readIn = projects[0]?.id ?? null;
+  }
+  if (!readIn) {
     throw new VerbFailure("a role's file is read as a project loads it: add a project first");
   }
-  const role = await readRole(ctx, project.id, file);
+  const role = await readRole(ctx, readIn, file);
   if (role.prompt === "") {
     throw new VerbFailure(`${file.name} has no prompt to show: ${role.problems.join("; ")}`);
   }

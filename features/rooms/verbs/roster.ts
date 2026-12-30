@@ -1,6 +1,6 @@
 import { defineVerb } from "@dev-hub/core";
 import { z } from "zod";
-import { Role, RosterCandidate } from "../contract.ts";
+import { RosterCandidate, RosterRole } from "../contract.ts";
 import { readCandidates, readRoster } from "../rooms.ts";
 
 export const roster = defineVerb({
@@ -20,7 +20,7 @@ export const roster = defineVerb({
     projectId: z.string().min(1).describe("The project a room would run in."),
   }),
   output: z.object({
-    roles: z.array(Role).describe("The libraries' roles, by library, then name."),
+    roles: z.array(RosterRole).describe("The libraries' roles, by library, then name."),
     candidates: z
       .array(RosterCandidate)
       .describe("Waiting candidates of the project; empty while hiring is off."),
@@ -28,7 +28,7 @@ export const roster = defineVerb({
   run: async ({ projectId }, ctx) => {
     const roles = await readRoster(ctx, projectId);
     return {
-      roles: roles.map(({ prompt: _prompt, ...role }) => role),
+      roles: roles.map(({ prompt: _prompt, key, ...role }) => ({ ...role, agentKey: key })),
       candidates: await readCandidates(ctx, projectId),
     };
   },

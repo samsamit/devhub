@@ -1041,14 +1041,21 @@ history): "everything the user can do in devhub the agents should have a tool
 to do it also". That is P4: whatever you can do in dev-hub, an agent has a
 tool for, within the floor.
 
-- **dev-hub agents** are the lead and every role in dev-hub's library.
+- **dev-hub agents** are the lead, every role in dev-hub's library and in
+  each project's personal library.
   Features name them through the manifest's `agents(ctx)` hook, returning
-  `{ key, title, description, defaults }`: the lead feature returns `lead`
+  `{ key, title, description, defaults, group? }`: the lead feature returns `lead`
   (defaults `all`); rooms returns each library agent file, keyed by its name
-  as `rooms.roster` gives it (defaults `read`). A session knows its agent from
+  as `rooms.roster` gives it, and each agent of every project's personal
+  library that is already made (listing never creates one), keyed
+  `<name>@<projectId>` (`rooms.roster`'s `agentKey`) since every personal
+  library names its agents `personal:<agent>` (defaults `read`; T-122). `group` says where it
+  comes from ("dev-hub's library", "Personal library: <project>"); left out,
+  "Built in". Settings' Agents page groups them by it. A session knows its agent from
   `SessionProfile.agent` (the lead's profile) or `SessionRole.agent` (set by
-  `rooms.approve`). Agent files in a project's or the user's `.claude`,
-  external MCP clients and ordinary sessions have no switches.
+  `rooms.approve`). Agent files in a project's or the user's `.claude` run as
+  subagents inside a session, with its tools, and have no switches; the page
+  says so. External MCP clients have none either.
 - **Groups.** A verb's group is its feature, the prefix of its name. Core's
   own `hub.*` verbs form one more group, shown as "dev-hub". Approve and
   `agents: false` verbs never count, and `hub.openView` is fixed: every
@@ -1059,8 +1066,10 @@ tool for, within the floor.
   feature's switch, and a new feature takes the same defaults.
 - **Storage.** `hub_agent_tools (agent, feature, risk, on)` in core's
   migration list. Only differences from the defaults are stored; setting a
-  switch back deletes its row. Switches are keyed by the agent's name, so a
-  renamed role starts from the defaults (its old rows stay stored, unlisted).
+  switch back deletes its row. Switches are keyed by the agent's name (and,
+  for a personal library's role, its project), so a renamed role, or a
+  personal one moved to another project, starts from the defaults (its old
+  rows stay stored, unlisted).
 - **Verbs**, all `agents: false`: `hub.agents` (read), `hub.agentTools({
   agent })` (read; per running feature, read and write each on, off, or null)
   and `hub.setAgentTool({ agent, feature, risk, on })` (write; `on: null`

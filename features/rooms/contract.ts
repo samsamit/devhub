@@ -231,6 +231,17 @@ export const Role = z.object({
 });
 export type Role = z.infer<typeof Role>;
 
+/** A role as rooms.roster lists it: with the key of the dev-hub agent its members run as. */
+export const RosterRole = Role.extend({
+  agentKey: z
+    .string()
+    .describe(
+      "The key of the dev-hub agent its members run as, whose tool switches they get " +
+        "(hub.setAgentTool's agent): the role's name, or for a personal library's role " +
+        "<name>@<projectId>.",
+    ),
+});
+
 /** A waiting candidate of the project (hiring, docs/specs/hiring.md): hired, it can be added. */
 export const RosterCandidate = z.object({
   id: z.string().describe("The candidate's id (hiring.get)."),

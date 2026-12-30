@@ -68,7 +68,8 @@ export const PROJECT_SESSIONS_PLACE = "Settings → Agents → Project sessions"
  * Every project session (no profile, no role): the person's, the lead's, a
  * ticket's. Read on, write off but for pages (it may write the plan it shows)
  * and settings (it may propose a change for the person to approve, T-58).
- * The key has no colon: a role's key is always `<plugin>:<agent>`, so no
+ * The key has no colon: a role's key always has one (`<plugin>:<agent>`, or
+ * `<plugin>:<agent>@<projectId>` for a personal library's role), so no
  * library agent file takes it (and `agentOf` refuses one that would).
  */
 export const PROJECT_SESSIONS = {

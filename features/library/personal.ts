@@ -2,8 +2,9 @@
 // $DEV_HUB_HOME/project-libraries, loaded only into that project's sessions
 // and never written into its repo (P1: plain .md files in a Claude plugin).
 
+import { access } from "node:fs/promises";
 import { VerbFailure, type VerbContext } from "@dev-hub/core";
-import { ensurePersonal, personalDir, readManifest } from "./library.ts";
+import { ensurePersonal, PERSONAL_NAME, personalDir, readManifest } from "./library.ts";
 
 /** Where the library feature keeps its folders; tests point them at temp folders. */
 export type LibraryDirs = {
@@ -39,11 +40,27 @@ export async function commonPlugin(dirs: LibraryDirs): Promise<LoadedPlugin | nu
  * is asked for, with what is wrong with it and, when nothing is, the plugin to
  * load. One named like the common library is not loaded: Claude Code would
  * mix the two (a skill name goes to the first plugin loaded, an agent name to
- * the last).
+ * the last). With `create: false`, one that isn't there yet stays so, with no
+ * plugin to load.
  */
-export async function personalLibrary(ctx: VerbContext, dirs: LibraryDirs, projectId: string) {
+export async function personalLibrary(
+  ctx: VerbContext,
+  dirs: LibraryDirs,
+  projectId: string,
+  { create = true }: { create?: boolean } = {},
+) {
   const project = await projectPath(ctx, projectId);
   const folder = personalDir(dirs.personalRoot(), project);
+  if (
+    !create &&
+    !(await access(folder).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    const problems = ["it isn't made yet"];
+    return { folder, name: PERSONAL_NAME, problems, plugin: null as LoadedPlugin | null, project };
+  }
   await ensurePersonal(folder, project);
   const { name, problems } = await readManifest(folder);
   const common = await commonPlugin(dirs);

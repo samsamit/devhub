@@ -36,6 +36,11 @@ export type AgentEntry = AgentRef & {
   title: string;
   description: string;
   /**
+   * Where it comes from, for people (a library, a project's personal library):
+   * Settings groups agents by it. Left out, it is one of dev-hub's built-in agents.
+   */
+  group?: string;
+  /**
    * What the agent is made of now, for `hub.agentMakeup`: built by the code
    * that builds its real session's prompt and tools, never a second copy.
    * Left out, the agent has no make-up to show.
@@ -43,7 +48,8 @@ export type AgentEntry = AgentRef & {
   makeup?: (ctx: VerbContext) => Promise<AgentMakeup>;
 };
 /** An agent as `hub.agents` lists it. */
-export type AgentListing = Omit<AgentEntry, "makeup" | "writes" | "only"> & {
+export type AgentListing = Omit<AgentEntry, "makeup" | "writes" | "only" | "group"> & {
+  group: string;
   hasMakeup: boolean;
   writes: string[];
 };
@@ -276,6 +282,8 @@ const Item = z
 const AgentKey = z.string().min(1).describe("The agent's key, as hub.agents lists it.");
 
 const USERS_ONLY = "Only the user may call it, not an agent.";
+/** The group of an agent that names none: one of dev-hub's own. */
+const BUILT_IN = "Built in";
 
 /** `hub.agents`, `hub.agentTools`, `hub.agentMakeup` and `hub.setAgentTool`: the user's alone (`agents: false`). */
 export function agentToolsVerbs(running: () => readonly Feature[]): Verb[] {
@@ -304,8 +312,11 @@ export function agentToolsVerbs(running: () => readonly Feature[]): Verb[] {
     risk: "read",
     agents: false,
     description:
-      "Lists the dev-hub agents whose tools the user switches: the lead and each role the " +
-      `running features offer, with title, description and defaults. ${USERS_ONLY}`,
+      "Lists the dev-hub agents whose tools the user switches: the built-in ones (the lead, " +
+      "project sessions...) and the others the running features offer, with title, " +
+      "description, group (where it comes from) and defaults. Subagents a session runs (a " +
+      "project's or the user's .claude/agents) use that session's tools and aren't listed. " +
+      USERS_ONLY,
     input: z.object({}),
     output: z.object({
       agents: z
@@ -314,20 +325,29 @@ export function agentToolsVerbs(running: () => readonly Feature[]): Verb[] {
             key: AgentKey,
             title: z.string().describe("Its name for people."),
             description: z.string().describe("What it is."),
+            group: z
+              .string()
+              .describe(`Where it comes from, for people: "${BUILT_IN}" or a library's name.`),
             defaults: Defaults,
             writes: Writes,
             hasMakeup: z.boolean().describe("Whether hub.agentMakeup can show what it is made of."),
           }),
         )
-        .describe("The agents, in the running features' order."),
+        .describe("The agents: the built-in ones first, then in the running features' order."),
     }),
-    run: async (_, ctx) => ({
-      agents: (await entries(ctx)).map(({ makeup, ...agent }) => ({
-        ...agent,
-        writes: [...(agent.writes ?? [])],
-        hasMakeup: makeup !== undefined,
-      })),
-    }),
+    run: async (_, ctx) => {
+      const all = await entries(ctx);
+      return {
+        agents: [...all.filter((a) => !a.group), ...all.filter((a) => a.group)].map(
+          ({ makeup, only: _only, ...agent }) => ({
+            ...agent,
+            group: agent.group ?? BUILT_IN,
+            writes: [...(agent.writes ?? [])],
+            hasMakeup: makeup !== undefined,
+          }),
+        ),
+      };
+    },
   });
 
   const makeup = defineVerb({

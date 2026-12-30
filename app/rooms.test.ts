@@ -4,7 +4,15 @@
 // (app/package.json, its folder) keeps the suite green.
 
 import type { McpSdkServerConfigWithInstance } from "@anthropic-ai/claude-agent-sdk";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -1306,6 +1314,67 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     await toggle({ agent: "dev-hub:builder", feature: "harness", risk: "write", on: true });
     await vi.waitFor(async () => expect(await names()).toContain("harness_write"));
     expect(await names()).toContain("rooms_post");
+  });
+
+  it("lists each project's personal roles as agents of their own, grouped, and a member runs as its project's", async () => {
+    const h = await roomsHub();
+    const other = join(h.home, "acme");
+    mkdirSync(other);
+    const { project } = await h.call<{ project: { id: string } }>("projects.add", { path: other });
+    // Listing reads only the personal libraries already made: it makes none.
+    await h.call("hub.agents", {});
+    const made = () => readdirSync(join(h.home, "project-libraries"), { withFileTypes: true });
+    expect(
+      existsSync(join(h.home, "project-libraries")) &&
+        made().some((d) => d.name.startsWith("acme-")),
+    ).toBe(false);
+    const LOCAL = "---\nname: local\ndescription: This project only\n---\n\nYou help here.\n";
+    for (const [projectId, body] of [
+      [h.projectId, LOCAL],
+      [project.id, LOCAL.replace("You help here.", "You help acme.")],
+    ])
+      await h.call("harness.create", {
+        projectId,
+        kind: "agent",
+        scope: "personal",
+        name: "local",
+        content: body,
+      });
+    // A project's own .claude agent runs inside a session, with that session's tools: not listed.
+    mkdirSync(join(other, ".claude", "agents"), { recursive: true });
+    writeFileSync(join(other, ".claude", "agents", "helper.md"), LOCAL.replace("local", "helper"));
+
+    const { agents } = await h.call<{
+      agents: { key: string; title: string; group: string; defaults: string }[];
+    }>("hub.agents", {});
+    const local = agents.filter((a) => a.title === "personal:local");
+    // The same name in two projects is two agents, each with its own switches.
+    expect(local.map((a) => a.group)).toEqual(["Personal library: work", "Personal library: acme"]);
+    expect(new Set(local.map((a) => a.key)).size).toBe(2);
+    expect(agents.find((a) => a.key === "dev-hub:builder")?.group).toBe("dev-hub's library");
+    expect(agents.find((a) => a.key === "lead")?.group).toBe("Built in");
+    expect(agents.some((a) => a.title.includes("helper"))).toBe(false);
+    // Each is read in its own project.
+    const key = local[1]!.key;
+    const { makeup } = await h.call<{ makeup: { prompt: { parts: { text: string | null }[] } } }>(
+      "hub.agentMakeup",
+      { agent: key },
+    );
+    expect(makeup.prompt.parts[0]!.text).toContain("You help acme.");
+
+    // A member of that role gets the tools that agent's switches leave on.
+    await h.call("hub.setAgentTool", { agent: key, feature: "harness", risk: "write", on: true });
+    // A room in acme, whose personal:local is that agent.
+    await h.call("lead.setVisible", { projectIds: [h.projectId, project.id] });
+    const { room } = await h.call<{ room: Room }>("rooms.create", {
+      projectId: project.id,
+      title: "Help",
+      goal: "Help.",
+      members: [{ name: "helper", role: "personal:local" }],
+    });
+    const { client } = await toolsOf(h.runOf(h.session(room, "helper")));
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain("harness_write");
+    await client.close();
   });
 
   it("the lead steers a member of its room: effort, a message, an interrupt; not one the user loosened", async () => {

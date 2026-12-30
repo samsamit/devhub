@@ -3,7 +3,7 @@
 // feature, a mark where a switch differs from the default, and a reset.
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { pickOption } from "@dev-hub/core/ui/testing";
+import { openSelect, pickOption } from "@dev-hub/core/ui/testing";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { agentToolsStore, emptyState, layoutStore, type AgentTools } from "@dev-hub/core/client";
 import { AgentsSettings } from "./Agents.tsx";
@@ -19,6 +19,7 @@ const AGENTS = [
     key: "lead",
     title: "Lead",
     description: "Talks to you first.",
+    group: "Built in",
     defaults: "all",
     writes: [] as string[],
     hasMakeup: true,
@@ -27,6 +28,7 @@ const AGENTS = [
     key: "lib:builder",
     title: "lib:builder",
     description: "Builds.",
+    group: "Personal library: acme",
     defaults: "read",
     writes: [] as string[],
     hasMakeup: true,
@@ -35,6 +37,7 @@ const AGENTS = [
     key: "project-sessions",
     title: "Project sessions",
     description: "Every session dev-hub starts in a project.",
+    group: "Built in",
     defaults: "read",
     writes: ["sessions"],
     hasMakeup: false,
@@ -106,6 +109,30 @@ it("shows the first agent's switches per feature, None where a feature has no su
   expect(screen.getByText(/Off applies at once; on, from the agent's next turn/)).toBeTruthy();
   expect(screen.getByText("Talks to you first.")).toBeTruthy();
   expect(screen.queryByText("changed")).toBeNull();
+});
+
+it("groups the agents by where they come from and says which agents it leaves out, and why", async () => {
+  serve();
+  render(<AgentsSettings />);
+  const list = openSelect(await screen.findByLabelText("Agent"));
+  const groups = within(list)
+    .getAllByRole("group")
+    .map((g) =>
+      within(g)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    );
+  expect(groups).toEqual([["Lead", "Project sessions"], ["lib:builder"]]);
+  expect(within(list).getByText("Personal library: acme")).toBeTruthy();
+  fireEvent.keyDown(list, { key: "Escape" });
+  // Picked, it shows where it comes from: two projects may have agents of one name.
+  pickOption(screen.getByLabelText("Agent"), "lib:builder");
+  expect(screen.getByRole("combobox", { name: "Agent" }).textContent).toContain(
+    "Personal library: acme",
+  );
+  expect(screen.getByText(/\.claude\/agents/).textContent).toMatch(
+    /tools of the session that runs them/,
+  );
 });
 
 it("switches one off at once, marks it changed, and resets every change to the defaults", async () => {

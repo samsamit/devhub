@@ -38,7 +38,13 @@ const notes = defineFeature({
   ],
   agents: async () => [
     { key: "boss", title: "Boss", description: "Like the lead.", defaults: "all" },
-    { key: "lib:helper", title: "lib:helper", description: "A role.", defaults: "read" },
+    {
+      key: "lib:helper",
+      title: "lib:helper",
+      description: "A role.",
+      defaults: "read",
+      group: "A library",
+    },
     {
       key: "x:worker",
       title: "Worker",
@@ -142,10 +148,17 @@ describe("hub.agentTools", () => {
     await expect(h.set("boss", "tasks", "read", false)).rejects.toThrow(/no read verbs/);
   });
 
-  it("lists the agents the running features offer", async () => {
+  it("lists the agents the running features offer, the built-in ones first, with their group", async () => {
     const h = hub();
-    const { agents } = (await h.ctx.call!("hub.agents", {})) as { agents: { key: string }[] };
-    expect(agents.map((a) => a.key)).toEqual(["boss", "lib:helper", "x:worker", "narrow"]);
+    const { agents } = (await h.ctx.call!("hub.agents", {})) as {
+      agents: { key: string; group: string }[];
+    };
+    expect(agents.map((a) => [a.key, a.group])).toEqual([
+      ["boss", "Built in"],
+      ["x:worker", "Built in"],
+      ["narrow", "Built in"],
+      ["lib:helper", "A library"],
+    ]);
   });
 
   it("is the user's alone: agents can call none of the three verbs", async () => {
@@ -364,6 +377,7 @@ describe("hub.agentMakeup", () => {
         key: "boss",
         title: "Boss",
         description: "Appends.",
+        group: "Built in",
         defaults: "all",
         writes: [],
         hasMakeup: true,
@@ -372,6 +386,7 @@ describe("hub.agentMakeup", () => {
         key: "lib:helper",
         title: "Helper",
         description: "Replaces.",
+        group: "Built in",
         defaults: "read",
         writes: [],
         hasMakeup: true,
@@ -380,6 +395,7 @@ describe("hub.agentMakeup", () => {
         key: "bare",
         title: "Bare",
         description: "Shows nothing.",
+        group: "Built in",
         defaults: "read",
         writes: [],
         hasMakeup: false,

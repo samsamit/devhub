@@ -404,7 +404,8 @@ export const SessionRole = z.object({
         "the rest wait behind Claude Code's tool search until the agent looks one up.",
     ),
   agent: AgentKey.describe(
-    "The dev-hub agent the role is (its key, e.g. <plugin>:<agent>): its dev-hub tools are " +
+    "The dev-hub agent the role is (its key, e.g. <plugin>:<agent>, or " +
+      "<plugin>:<agent>@<projectId> for a personal library's role): its dev-hub tools are " +
       "the ones the user's tool switches for it leave on, read on and write off by default.",
   ),
 });

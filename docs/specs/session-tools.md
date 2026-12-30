@@ -22,7 +22,8 @@ Settings, as they do for the lead and the roles.
 ## 3. Where its switches live
 
 - The sessions feature's manifest offers the agent through `agents`: key
-  `project-sessions` (no colon: a role's key is always `<plugin>:<agent>`, so no
+  `project-sessions` (no colon: a role's key always has one, `<plugin>:<agent>` or
+  `<plugin>:<agent>@<projectId>` for a personal library's role, so no
   library agent file takes it; a role naming it anyway gets no switches), title
   "Project sessions", no make-up page (its prompt is Claude Code's own; the
   tools are listed by each session's own make-up).

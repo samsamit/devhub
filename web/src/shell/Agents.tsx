@@ -1,5 +1,6 @@
 // Settings' Agents page (P4 as amended): one dev-hub agent at a time (the
-// agents the running features create, from `hub.agents`), with a Read and a
+// agents the running features create, from `hub.agents`, grouped by where
+// they come from; subagents a session runs are named as left out), with a Read and a
 // Write switch per feature. A switch applies from the agent's next turn; one
 // that differs from the agent's defaults is marked, and "Reset to defaults"
 // puts every one back. The shell names no feature or agent: both come from
@@ -27,10 +28,13 @@ import {
   EmptyHeader,
   EmptyTitle,
   Field,
+  FieldDescription,
   FieldLabel,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
   Skeleton,
@@ -46,6 +50,18 @@ type State =
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const title = (name: string) => name.charAt(0).toUpperCase() + name.slice(1);
+
+/** The agents by group, each group where its first agent is. */
+function byGroup(agents: readonly AgentListing[]): [string, AgentListing[]][] {
+  const groups = new Map<string, AgentListing[]>();
+  for (const a of agents) groups.set(a.group, [...(groups.get(a.group) ?? []), a]);
+  return [...groups];
+}
+
+/** What the page leaves out on purpose, and where those agents are managed. */
+const LEFT_OUT =
+  "Subagents in .claude/agents (a project's or your own) aren't listed: they use the tools " +
+  "of the session that runs them. Manage them as Claude Code files in those folders.";
 
 function Failed({ heading, text, retry }: { heading: string; text: string; retry: () => void }) {
   return (
@@ -105,17 +121,27 @@ export function AgentsSettings({ onShow }: { onShow?: () => void } = {}) {
       <Field className="gap-1.5">
         <FieldLabel htmlFor="settings-agent">Agent</FieldLabel>
         <Select value={agent.key} onValueChange={setChosen}>
-          <SelectTrigger id="settings-agent" className="w-full @md:w-72">
-            <SelectValue />
+          <SelectTrigger id="settings-agent" className="w-full @md:w-96">
+            {/* With its group: two projects' personal libraries may hold agents of one name. */}
+            <SelectValue>
+              <span className="truncate">{agent.title}</span>
+              <span className="truncate text-muted-foreground">{agent.group}</span>
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {agents.map((a) => (
-              <SelectItem key={a.key} value={a.key}>
-                {a.title}
-              </SelectItem>
+            {byGroup(agents).map(([group, members]) => (
+              <SelectGroup key={group}>
+                <SelectLabel>{group}</SelectLabel>
+                {members.map((a) => (
+                  <SelectItem key={a.key} value={a.key}>
+                    {a.title}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
             ))}
           </SelectContent>
         </Select>
+        <FieldDescription>{LEFT_OUT}</FieldDescription>
         <p className="line-clamp-2 text-sm text-muted-foreground" title={agent.description}>
           {agent.description}
         </p>
@@ -187,7 +213,7 @@ function AgentSwitches({ agent }: { agent: AgentListing }) {
   );
 
   return (
-    <section aria-label={`${agent.title}'s tools`} className="flex flex-col gap-3">
+    <section aria-label={`${agent.title}'s tools (${agent.group})`} className="flex flex-col gap-3">
       {failed && (
         <Alert variant="destructive">
           <AlertTitle>Couldn't switch it</AlertTitle>

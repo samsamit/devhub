@@ -164,6 +164,31 @@ async function seed() {
   // in their own folder and the ticket shows its Workspace and Branch.
   if (installedNames().includes("workspaces")) {
     await call("workspaces.setSetting", { projectId: projects["billing-api"], kind: "worktree" });
+    // web-storefront's tickets each get a stack of their own from a custom command, which says
+    // in its status what the stack serves (workspace-app.md): the app chip on its tickets.
+    const stack = join(home, "bin", "acme-stack");
+    write(
+      stack,
+      [
+        "#!/bin/sh",
+        "# A demo workspace command: a folder per ticket; the app state is a file beside it.",
+        'read input; key=$(printf "%s" "$input" | sed -n \'s/.*"key":"\\([^"]*\\)".*/\\1/p\')',
+        'dir="$PWD/.stacks/$key"',
+        'case "$1" in',
+        '  create) mkdir -p "$dir"; printf \'{"path":"%s"}\\n\' "$dir" ;;',
+        '  status) [ -d "$dir" ] || { echo \'{"status":"missing"}\'; exit 0; }',
+        '    app=$(cat "$dir.app" 2>/dev/null || echo null)',
+        '    printf \'{"status":"ok","app":%s}\\n\' "$app" ;;',
+        '  remove) rm -rf "$dir" "$dir.app"; echo \'{}\' ;;',
+        "esac",
+      ].join("\n"),
+    );
+    chmodSync(stack, 0o755);
+    await call("workspaces.setSetting", {
+      projectId: projects["web-storefront"],
+      kind: "custom",
+      custom: [stack],
+    });
   }
   // infra-terraform's main branch is kept in sync (branch-sync.md): its remote has a commit that
   // conflicts with a local one, which waits in Needs you.
@@ -1709,6 +1734,34 @@ async function seed() {
     );
     say(started, "a1", "Three fields have no label; the focus ring is hidden on the pay button.");
     started.push(demoResult("a-done"));
+    // Their stacks (workspace-app.md): one running, one starting, one that failed.
+    if (installedNames().includes("workspaces")) {
+      const stacks = join(home, "projects", "web-storefront", ".stacks");
+      const app = (key: string, state: object) =>
+        write(join(stacks, `${key}.app`), JSON.stringify(state));
+      for (const id of [cart, router]) {
+        await call("workspaces.ensure", { projectId: projects["web-storefront"], ticketId: id });
+      }
+      const keyOf = async (id: string) =>
+        (
+          (await call("tickets.get", { projectId: projects["web-storefront"], ticketId: id })) as {
+            ticket: { key: string };
+          }
+        ).ticket.key;
+      app(await keyOf(cart), {
+        state: "running",
+        detail: "up 2h",
+        urls: [
+          { url: "https://cart-badge.storefront.localhost", label: "Storefront" },
+          { url: "https://api.cart-badge.storefront.localhost", label: "API" },
+        ],
+      });
+      app(await keyOf(router), { state: "starting", detail: "installing for 3m" });
+      app(await keyOf(a11y), {
+        state: "failed",
+        detail: "stopped at seeding: the database didn't answer",
+      });
+    }
 
     // mobile-app shapes its tickets (slice 2): a status choice, a discussion thread, and a
     // card that shows "blocked" in the danger tone only while a ticket is blocked.
@@ -2113,6 +2166,8 @@ async function seed() {
               shown("field.triage"),
               shown("field.reviewplan"),
               shown("field.pr"),
+              // Its stack's app (workspace-app.md 4): nothing while stopped.
+              { part: "workspaces.app", element: "chip" },
               {
                 part: "sessions",
                 element: "icon",

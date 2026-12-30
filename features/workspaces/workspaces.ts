@@ -29,6 +29,7 @@ import {
   takenCommits,
 } from "@dev-hub/core";
 import type { Ask, CheckedWorkspace, Command, Setting, Status, Workspace } from "./contract.ts";
+import { appEra, dropApp, recordApp, recordAppFailure } from "./app.ts";
 import {
   createWorkspacesStore,
   type StoredSetting,
@@ -465,6 +466,8 @@ const StatusAnswer = z.object({
   status: z.enum(["ok", "missing", "broken"]),
   message: z.string().nullish(),
   removeForce: z.boolean().nullish(),
+  /** The workspace's app (workspace-app.md 2), read by app.ts; a malformed one never fails status. */
+  app: z.unknown().optional(),
 });
 const ErrorAnswer = z.object({ error: z.object({ message: z.string() }) });
 
@@ -523,7 +526,7 @@ async function runCustom(
   return parsed;
 }
 
-const customInput = (
+export const customInput = (
   root: string,
   projectId: string,
   ticket: { id: string; key: string; title: string },
@@ -605,7 +608,7 @@ async function ensureNow(
   // custom
   const input = customInput(root, projectId, ticket, held);
   if (held) {
-    const status = await customStatus(s, input);
+    const status = await customStatus(s, input, { ctx, w: held });
     if (status.status === "ok") return strip(held);
     if (status.status === "broken") {
       throw new VerbFailure(
@@ -650,14 +653,38 @@ function strip(w: Workspace & { setupDone?: boolean; startCommit?: string | null
   return rest;
 }
 
-async function customStatus(s: StoredSetting, input: CustomInput) {
-  const answer = StatusAnswer.safeParse(await runCustom(s, "status", input, limits.status));
-  if (!answer.success) {
-    throw new VerbFailure(
-      "the workspace command's answer to status needs a status (ok, missing, broken)",
-    );
+/**
+ * The custom command's status. With the workspace (`of`), what it says of the workspace's app,
+ * or its failure, is recorded too (app.ts).
+ */
+export async function customStatus(
+  s: StoredSetting,
+  input: CustomInput,
+  of?: { ctx: VerbContext; w: { id: string; projectId: string; ticketId: string } },
+) {
+  const since = of && appEra(of.w.projectId);
+  let data;
+  try {
+    const answer = StatusAnswer.safeParse(await runCustom(s, "status", input, limits.status));
+    if (!answer.success) {
+      throw new VerbFailure(
+        "the workspace command's answer to status needs a status (ok, missing, broken)",
+      );
+    }
+    data = answer.data;
+  } catch (error) {
+    if (of) recordAppFailure(of.ctx, of.w, since!, (error as Error).message);
+    throw error;
   }
-  return answer.data;
+  // The app's bookkeeping never fails the status it rides on.
+  if (of) {
+    try {
+      recordApp(of.ctx, of.w, since!, data.app);
+    } catch (error) {
+      console.error("dev-hub: workspaces couldn't record a workspace's app", error);
+    }
+  }
+  return data;
 }
 
 async function makeWorktree(
@@ -845,6 +872,7 @@ export async function checked(
           ticket ?? { id: w.ticketId, key: w.ticketKey, title: "" },
           w,
         ),
+        { ctx, w },
       );
       status = said.status;
       message = said.message ?? null;
@@ -1081,6 +1109,7 @@ async function customStatusOf(ctx: VerbContext, w: StoredWorkspace) {
   return customStatus(
     storeOf(ctx).setting(w.projectId),
     customInput(root, w.projectId, ticket ?? { id: w.ticketId, key: w.ticketKey, title: "" }, w),
+    { ctx, w },
   );
 }
 
@@ -1112,6 +1141,7 @@ async function takeAway(ctx: VerbContext, w: StoredWorkspace, force: boolean) {
 /** Forgets the workspace (and its ask) once it is gone. */
 function forget(ctx: VerbContext, w: StoredWorkspace, how: "withdrawn" | "removed") {
   const open = storeOf(ctx).remove(w.id);
+  dropApp(w.id);
   emit(ctx, {
     type: "workspaces.removed",
     projectId: w.projectId,

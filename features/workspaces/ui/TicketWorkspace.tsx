@@ -24,6 +24,7 @@ import {
 import { FolderGit2Icon, GitBranchIcon, SquarePenIcon } from "lucide-react";
 import { useState } from "react";
 import type { CheckedWorkspace } from "../contract.ts";
+import { AppLine } from "./AppChip.tsx";
 import { removeWorkspace, useTicketWorkspace } from "./data.ts";
 import {
   FILES_SETTINGS,
@@ -156,6 +157,7 @@ function WorkspaceSection({ workspace: w }: { workspace: CheckedWorkspace }) {
       >
         {stateText(w)}
       </p>
+      {w.kind === "custom" && <AppLine ticketId={w.ticketId} />}
       {w.ready && <ReadyLine workspace={w} />}
     </section>
   );

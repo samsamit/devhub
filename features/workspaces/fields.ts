@@ -7,6 +7,8 @@ import type { Contribution, VerbContext } from "@dev-hub/core";
 import { BRANCH_FIELD, PATH_FIELD, type Workspace } from "./contract.ts";
 import { storeOf } from "./workspaces.ts";
 
+const APP_PART = { name: "workspaces.app", label: "Workspace app", type: "drawn" };
+
 export const contributions: Contribution[] = [
   {
     feature: "tickets",
@@ -18,6 +20,15 @@ export const contributions: Contribution[] = [
       ],
     },
   },
+  // A custom workspace's app (workspace-app.md 4): a part for cards and rows, at the card's end
+  // by default; nothing shows while the app is stopped or the command reports none.
+  {
+    feature: "tickets",
+    customisation: "card",
+    parts: [APP_PART],
+    defaults: { rows: [{ part: APP_PART.name, element: "chip" }] },
+  },
+  { feature: "tickets", customisation: "row", parts: [APP_PART] },
   // The ticket page shows them once the ticket has a workspace; a project's saved page wins.
   {
     feature: "tickets",

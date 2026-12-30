@@ -8,6 +8,8 @@ import type { Workspace } from "./contract.ts";
 import { clearOne, contributions, provideAll, provideOne } from "./fields.ts";
 import { migrations } from "./store.ts";
 import { storeOf } from "./workspaces.ts";
+import { dropApp, dropProjectApps, forgetApps } from "./app.ts";
+import { app } from "./verbs/app.ts";
 import { checkout, checkouts, holdCheckout, removeCheckout } from "./verbs/checkouts.ts";
 import { setSetting, setting } from "./verbs/setting.ts";
 import {
@@ -44,7 +46,9 @@ export default defineFeature({
     "(workspaces.openInEditor) or file browser (workspaces.reveal) is theirs too. Apart from those, workspaces.checkout " +
     "puts a commit's files in a folder of their own for reading (a pull request under review, " +
     "pulls.startSession): on no branch, without Claude's own files, no session's folder to run " +
-    "in; workspaces.checkouts lists them and workspaces.removeCheckout is the person's.",
+    "in; workspaces.checkouts lists them and workspaces.removeCheckout is the person's. " +
+    "workspaces.app says what a custom workspace serves (its app's state and URLs), as the " +
+    "workspace command's status reports it.",
   summary: "Each ticket gets its own git worktree or workspace, and its sessions run there.",
   requires: ["projects", "tickets"],
   verbs: [
@@ -64,20 +68,27 @@ export default defineFeature({
     holdCheckout,
     checkouts,
     removeCheckout,
+    app,
   ],
   migrations,
   contributes: contributions,
   start: (ctx) => {
     void provideAll(ctx);
   },
+  // Apps are read live and kept in memory only (workspace-app.md 3): nothing outlives a stop.
+  stop: () => forgetApps(),
   on: {
     "workspaces.upserted": (event, ctx: VerbContext) =>
       provideOne(ctx, event.workspace as Workspace),
-    "workspaces.removed": (event, ctx: VerbContext) =>
-      clearOne(ctx, String(event.projectId), String(event.ticketId)),
+    "workspaces.removed": (event, ctx: VerbContext) => {
+      dropApp(String(event.workspaceId));
+      return clearOne(ctx, String(event.projectId), String(event.ticketId));
+    },
+    "workspaces.setting": (event) => dropProjectApps(String(event.projectId)),
     // A removed project's asks go with it; the browser drops the open ones.
     "projects.removed": (event, ctx: VerbContext) => {
       const projectId = String(event.id);
+      dropProjectApps(projectId);
       for (const workspaceId of storeOf(ctx).dropProjectAsks(projectId)) {
         ctx.emit({ type: "workspaces.askGone", projectId, workspaceId, how: "withdrawn" });
       }

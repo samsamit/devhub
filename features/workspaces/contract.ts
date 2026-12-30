@@ -128,6 +128,32 @@ export const CheckedWorkspace = Workspace.extend({
 });
 export type CheckedWorkspace = z.infer<typeof CheckedWorkspace>;
 
+export const APP_STATES = ["stopped", "starting", "running", "failed"] as const;
+
+/** What a workspace serves for the person to open (workspace-app.md 2): its state and URLs. */
+export const WorkspaceApp = z.object({
+  state: z.enum(APP_STATES).describe("stopped, starting, running or failed."),
+  detail: z.string().nullable().describe("One line the command said about it, or null."),
+  urls: z
+    .array(z.object({ url: z.string(), label: z.string().nullable() }))
+    .describe("Its http(s) URLs, at most 5; the first is the one a click opens."),
+});
+export type WorkspaceApp = z.infer<typeof WorkspaceApp>;
+
+/** A workspace's app as workspaces.app and its event give it. */
+export const AppReading = z.object({
+  projectId: z.string().describe("The project."),
+  workspaceId: z.string().describe("The workspace."),
+  ticketId: z.string().describe("Its ticket."),
+  app: WorkspaceApp.nullable().describe("Its app; null when the command reports none (yet)."),
+  checkedAt: z.string().nullable().describe("When the command was last asked (ISO 8601)."),
+  current: z
+    .boolean()
+    .describe("False when the last ask failed: app is the last state known, error says why."),
+  error: z.string().nullable().describe("Why the last answer gave no current app, or null."),
+});
+export type AppReading = z.infer<typeof AppReading>;
+
 /** A commit's files in a folder of their own, on no branch, for reading (pr-session.md 2). */
 export const Checkout = z.object({
   id: z.string().describe("The checkout's id."),
@@ -195,4 +221,5 @@ export type WorkspacesEvent =
   | { type: "workspaces.removed"; projectId: string; workspaceId: string; ticketId: string }
   | { type: "workspaces.checkoutUpserted"; checkout: Checkout }
   | { type: "workspaces.checkoutRemoved"; projectId: string; checkoutId: string }
-  | { type: "workspaces.setting"; projectId: string; setting: Setting };
+  | { type: "workspaces.setting"; projectId: string; setting: Setting }
+  | ({ type: "workspaces.app" } & AppReading);

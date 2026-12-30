@@ -41,6 +41,7 @@ project) and `workspaces_workspaces` (one row per ticket that has one).
 | `workspaces.diff` | read | yes | The uncommitted changes of one workspace, per file with its patch; a symlink only as its link text |
 | `workspaces.removeAnyway` | **approve** | **no** | The person's answer to an ask: discards the changes (the fingerprint they saw) and removes the workspace; not proposable (ADR 0018) |
 | `workspaces.keep` | write | **no** | The person's answer to an ask: it leaves Needs you and is remembered by its fingerprint, so no ask comes until the changes differ |
+| `workspaces.app` | read | yes | What each custom workspace serves: its app's state, detail and URLs from `status`, kept in memory and asked again only when stale (workspace-app.md) |
 
 `ensure` runs only what the person set: its input names a ticket, nothing
 else. The ticket's text reaches a command only as data (standard input, or a
@@ -73,7 +74,7 @@ standard input, one on standard output.
 | Verb | stdin (besides `protocol: 1`) | stdout | Time |
 | ---- | ----------------------------- | ------ | ---- |
 | `create` | `project {id, path}`, `ticket {id, key, title, slug}` | `{ path, branch? }` | 10 min |
-| `status` | the same, plus `workspace {path, branch}` | `{ status: "ok" \| "missing" \| "broken", message?, removeForce? }` | 30 s |
+| `status` | the same, plus `workspace {path, branch}` | `{ status: "ok" \| "missing" \| "broken", message?, removeForce?, app? }` (`app`: workspace-app.md 2) | 30 s |
 | `remove` | the same as `status`, plus `force: true` only for a person's "Remove anyway" | any object | 5 min |
 
 An error is `{ "error": { "message": "…" } }`, or a non-zero exit (the first

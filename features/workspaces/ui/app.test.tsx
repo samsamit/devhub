@@ -39,7 +39,7 @@ vi.mock("@dev-hub/core/client", async (importOriginal) => {
 });
 
 const { applyApp, appStore, mergeReadings } = await import("./app-data.ts");
-const { AppHeaderChip, AppLine, AppPart } = await import("./AppChip.tsx");
+const { AppHeaderChip, AppLine, AppPart, appActions } = await import("./AppChip.tsx");
 
 function reading(app: Partial<WorkspaceApp> | null, over: Partial<AppReading> = {}): AppReading {
   return {
@@ -68,6 +68,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -165,6 +166,70 @@ it("a card shows nothing while stopped, and its words for the tooltip", async ()
   rerender(<AppPart id="t1" passive form="words" size="xs" tone="auto" />);
   expect(container.textContent).toBe("App failed");
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("a running app's card chip opens its URL in a new tab, never the ticket (T-111)", async () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const card = vi.fn();
+  const keys = vi.fn();
+  const menu = vi.fn();
+  render(
+    <div role="button" onClick={card} onKeyDown={keys} onContextMenu={menu}>
+      <AppPart id="t1" passive form="full" size="xs" tone="auto" />
+    </div>,
+  );
+  await settle();
+  const link = screen.getByRole("link", { name: /App running: open https:\/\/acme-1\.localhost/ });
+  expect(link.tabIndex).toBe(0);
+  expect(link.getAttribute("title")).toMatch(/App running\nApp: https:\/\/acme-1\.localhost/);
+  fireEvent.click(link);
+  expect(open).toHaveBeenCalledWith("https://acme-1.localhost", "_blank", "noopener,noreferrer");
+  fireEvent.keyDown(link, { key: "Enter" });
+  expect(open).toHaveBeenCalledTimes(2);
+  const space = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+  link.dispatchEvent(space);
+  expect(space.defaultPrevented).toBe(true);
+  expect(card).not.toHaveBeenCalled();
+  expect(keys).not.toHaveBeenCalled();
+  // The chip has no menu of its own: right-click opens the row's (the ticket's).
+  fireEvent.contextMenu(link);
+  expect(menu).toHaveBeenCalledTimes(1);
+
+  // Starting or failed has nothing to open: passive, so a click opens the ticket.
+  act(() => {
+    appStore.reset(mergeReadings(appStore.getState(), [reading({ state: "failed" })]));
+  });
+  expect(screen.queryByRole("link")).toBeNull();
+  fireEvent.click(screen.getByText("App failed"));
+  expect(card).toHaveBeenCalledTimes(1);
+  expect(open).toHaveBeenCalledTimes(2);
+});
+
+it("a ticket's menus offer Open app while it runs, for those the chip can't reach (T-111)", () => {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  appStore.reset(mergeReadings(appStore.getState(), [reading(RUNNING)]));
+  const [entry, ...rest] = appActions("t1");
+  expect(rest).toEqual([]);
+  expect(entry).toMatchObject({ type: "item", label: "Open app (https://acme-1.localhost)" });
+  if (entry?.type === "item") entry.onSelect();
+  expect(open).toHaveBeenCalledWith("https://acme-1.localhost", "_blank", "noopener,noreferrer");
+  appStore.reset(mergeReadings(appStore.getState(), [reading({ state: "starting" })]));
+  expect(appActions("t1")).toEqual([]);
+  expect(appActions("t-none")).toEqual([]);
+});
+
+it("a compact card chip stays a link; a running app with no web URL stays passive", async () => {
+  render(<AppPart id="t1" passive form="compact" size="xs" tone="auto" />);
+  await settle();
+  expect(screen.getByRole("link", { name: /App running: open/ })).toBeTruthy();
+  act(() => {
+    appStore.reset(
+      mergeReadings(appStore.getState(), [
+        reading({ state: "running", urls: [{ url: "javascript:alert(1)", label: null }] }),
+      ]),
+    );
+  });
+  expect(screen.queryByRole("link")).toBeNull();
 });
 
 it("polls every minute while a chip is on screen and the page visible, sooner while starting", async () => {

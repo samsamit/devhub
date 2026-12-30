@@ -134,9 +134,16 @@ Its tooltip: the state, the detail, why it isn't current, and the URLs.
   contributes to tickets' `card` and `row` customisations (ADR 0004, like
   pulls' `pulls.pr`) and draws at `tickets.part:workspaces.app`; the card's
   default gets it at its end, and a project places it where it likes. The
-  dot and word only, passive (the card is one button; `words` form for the
-  tooltip, a dot alone in `compact`); nothing while `stopped`, so a quiet
-  board stays quiet.
+  dot and word (`words` form for the tooltip, a dot alone in `compact`);
+  nothing while `stopped`, so a quiet board stays quiet. Running with a URL
+  it is a link, as pulls' PR chip (T-111): a click or Enter opens the first
+  URL in a new tab and never the ticket (the card is one button, so it is a
+  `role="link"` span reached by Tab; Space does nothing there); a right-click
+  reaches the row's menu, the ticket's, since the chip has no actions of its
+  own. Starting or failed it stays passive: a click opens the ticket, whose
+  header checks again. The ticket's menus (right-click and "…") offer
+  "Open app (<URL>)" while it runs, since a screen reader hears the row or
+  card as one button and never the link inside it.
 
 Nothing shows for a ticket without a workspace or whose command reports no
 app.
@@ -166,7 +173,8 @@ the verb table of section 2.
   `ticketId`; a failed run keeps the last state as not current; a `list`
   run feeds the memory; the event only on change.
 - UI: chip per state; running with a URL is a link, others a Check again
-  button; card shows nothing for stopped; polling stops while hidden.
+  button; card shows nothing for stopped; a running card chip opens its
+  URL without reaching the card, right-click does; polling stops while hidden.
 
 ## 8. Decisions (2026-12-18, building agent)
 

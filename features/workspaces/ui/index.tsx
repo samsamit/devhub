@@ -20,7 +20,7 @@ import { FolderGit2Icon } from "lucide-react";
 import { asksKind } from "./needs-you.ts";
 import { OpeningHolder, workspaceActions } from "./open.ts";
 import { ProjectWorkspaces } from "./ProjectWorkspaces.tsx";
-import { AppHeaderChip, AppPart } from "./AppChip.tsx";
+import { AppHeaderChip, AppPart, appActions } from "./AppChip.tsx";
 import { TicketWorkspace, WorkspaceBranch } from "./TicketWorkspace.tsx";
 
 /** tickets' outlet for parts in one ticket's Work tab. */
@@ -53,8 +53,12 @@ export default defineFeatureUi({
       },
     },
   ],
-  // Open a ticket's workspace in the editor or the file browser, from its menus (T-83).
-  itemActions: [{ on: "ticket", order: 30, actions: workspaceActions }],
+  // Open a ticket's workspace in the editor or the file browser, from its menus (T-83),
+  // and a running app's first URL (T-111).
+  itemActions: [
+    { on: "ticket", order: 30, actions: workspaceActions },
+    { on: "ticket", order: 31, actions: appActions },
+  ],
   background: [OpeningHolder],
   badges: [
     { on: TICKET_PAGE, Badge: TicketWorkspace },

@@ -2,16 +2,16 @@
 // and a word. In a ticket page's header (`tickets.header`) a running app's
 // chip opens its first URL in a new tab and any other checks again; in the
 // Work tab an App line adds the detail, each URL while running and Check
-// again; on a card or row (the part `workspaces.app`) the dot and word only,
-// passive, and nothing while stopped. A colour is never the only signal: the
-// word says the state. Nothing for a ticket whose command reports no app.
+// again; on a card or row (the part `workspaces.app`) the dot and word, a
+// running app's a link to its first URL (T-111), and nothing while stopped.
+// A colour is never the only signal: the word says the state. Nothing for a ticket whose command reports no app.
 
 import { errorText } from "@dev-hub/core/client";
-import { Button, Spinner, cn } from "@dev-hub/core/ui";
+import { Button, Spinner, cn, type RowAction } from "@dev-hub/core/ui";
 import { ExternalLinkIcon, RefreshCwIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import type { AppReading, WorkspaceApp } from "../contract.ts";
-import { checkApp, useApp } from "./app-data.ts";
+import { appStore, checkApp, useApp } from "./app-data.ts";
 
 const LOOK: Record<WorkspaceApp["state"], { word: string; tone: string; pulse?: boolean }> = {
   running: { word: "App running", tone: "text-status-success" },
@@ -39,6 +39,12 @@ function tipOf(r: AppReading & { app: WorkspaceApp }): string {
     .join("\n");
 }
 
+/** A running app's first web URL; none in any other state. */
+const urlOf = (r: AppReading & { app: WorkspaceApp }) =>
+  r.app.state === "running" ? r.app.urls.find((u) => safe(u.url)) : undefined;
+
+const openUrl = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
+
 const shown = (r: AppReading | undefined): r is AppReading & { app: WorkspaceApp } => !!r?.app;
 
 function Dot({ r }: { r: AppReading & { app: WorkspaceApp } }) {
@@ -62,7 +68,7 @@ export function AppHeaderChip({ id }: { id: string; passive: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   if (!shown(r)) return null;
-  const url = r.app.state === "running" ? r.app.urls.find((u) => safe(u.url)) : undefined;
+  const url = urlOf(r);
   const tip = tipOf(r);
   const body = (
     <>
@@ -197,22 +203,82 @@ type PartProps = {
   tone?: string;
 };
 
-/** The card's and row's part: the dot and word, passive; nothing while stopped. */
+/**
+ * The card's and row's part: the dot and word; nothing while stopped. Running with a web
+ * URL it is a link (as pulls' PR chip): a click or Enter opens the first URL in a new tab
+ * and stops there, so the card or row (a button) doesn't open the ticket. The chip has no
+ * menu of its own, so a right-click reaches the row's, the ticket's. Any other state has
+ * nothing to open and stays passive: a click opens the ticket, where Check again is.
+ */
 export function AppPart({ id, form = "full" }: PartProps) {
   const r = useApp(id);
   if (!shown(r) || r.app.state === "stopped") return null;
   if (form === "words") return <>{wordOf(r)}</>;
-  return (
-    <span
-      className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-      title={tipOf(r)}
-    >
+  const url = urlOf(r);
+  const body = (
+    <>
       <Dot r={r} />
       {form === "compact" ? (
         <span className="sr-only">{wordOf(r)}</span>
       ) : (
         <span className="truncate">{wordOf(r)}</span>
       )}
+    </>
+  );
+  const chip = "flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground";
+  if (!url) {
+    return (
+      <span className={chip} title={tipOf(r)}>
+        {body}
+      </span>
+    );
+  }
+  const open = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openUrl(url.url);
+  };
+  // The card is a button, so this is no nested <a>. Neither Enter nor Space reaches the
+  // card or row, where they would open the ticket.
+  return (
+    <span
+      role="link"
+      tabIndex={0}
+      title={tipOf(r)}
+      aria-label={`${wordOf(r)}: open ${url.url}`}
+      onClick={open}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") open(e);
+        else if (e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
+      className={cn(
+        chip,
+        // The ring inside its edge: the row's line clips what is drawn outside it.
+        "rounded-sm px-1 outline-none hover:bg-muted hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+      )}
+    >
+      {body}
     </span>
   );
+}
+
+/**
+ * A ticket menu's entry while its app runs: Open app, the chip's link for those who reach the
+ * ticket's row or card as one button (a screen reader hears no link inside it).
+ */
+export function appActions(ticketId: string): RowAction[] {
+  const r = appStore.getState().items.get(ticketId);
+  const url = shown(r) ? urlOf(r) : undefined;
+  if (!url) return [];
+  return [
+    {
+      type: "item",
+      label: `Open app (${url.url})`,
+      icon: ExternalLinkIcon,
+      onSelect: () => void openUrl(url.url),
+    },
+  ];
 }

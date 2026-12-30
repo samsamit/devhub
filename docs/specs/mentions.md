@@ -74,7 +74,8 @@ chip) is a later ticket.
 - Overlaps: the earliest match wins, then the longest.
 - A best-effort match the feature doesn't know (no ticket `UTF-8`, no such
   session, a path that doesn't exist, a ticket key two projects share in a
-  chat of neither) renders as the plain text it was. A link-form mention of something
+  chat of neither) renders as the plain text it was. One exception: `PR #12` in a
+  project's chat is that repo's PR even when pulls doesn't hold it (`code-references.md` 1.1). A link-form mention of something
   gone renders muted with "not found" in its hover card.
 
 ## 3. The kinds in slice 1
@@ -88,7 +89,7 @@ chip) is a later ticket.
 | `file` | projects | a relative path with a folder and an extension, lines optional (`:42`, `:L10-L24`, `:10-24`, `#L10-L24`), in the chat's project | path, project, size, the lines | read-only preview with the lines marked, right pane, with Show in Finder and Open in <editor>; or the editor itself, as Settings → Files says (`file-view.md` 2) |
 | `path` | projects | an absolute path or `~/…` with two or more parts | the path, exists, file or folder | reveal in the file browser |
 | `settings` | shell | `Settings → Page → …` (`→`, `->`, `›` or `>`) whose first part is a page's title | where it goes | Settings at that page; after Projects or Project settings, `<project> → <part>` opens that part on Project settings (T-18) |
-| `pr` | pulls | link only: `devhub:pr/123` (#123's title and state; the PR page) or `devhub:pr/123/src/a.ts:L10-L24?commit=<sha>&side=head\|base&project=<name>` (path, lines, commit, side, state; the `pulls.lines` view) | the PR's title, state, file, lines, side and commit | the PR page, or the lines, right pane (T-64, `code-references.md`) |
+| `pr` | pulls | `PR #123`, a bare `#123` pulls knows (`code-references.md` 1.1), or `devhub:pr/123` (#123's title and state; the PR page) or `devhub:pr/123/src/a.ts:L10-L24?commit=<sha>&side=head\|base&project=<name>` (path, lines, commit, side, state; the `pulls.lines` view) | the PR's title, state, file, lines, side and commit | the PR page, or the lines, right pane (T-64, `code-references.md`) |
 
 "T-6 is waiting for you" is covered by the ticket chip: its status says
 Needs you and its hover card holds the waiting session's request chip with

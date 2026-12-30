@@ -1,12 +1,15 @@
 // The `pr` mention's link form (code-references.md 1): `devhub:pr/123` is a PR's page;
 // `devhub:pr/123/src/a.ts:L10-L24?commit=<sha>&side=head|base&project=<name>` is lines of one
-// file in it. Pure: it reads a target and its params, and writes them back.
+// file in it. Pure: it reads a target and its params, and writes them back; and it finds a PR's
+// number in plain text (code-references.md 1.1).
 
 import {
   formatLineRange,
   formatMention,
+  matchAll,
   splitLineRange,
   type LineRange,
+  type MentionFinder,
 } from "@dev-hub/core/client";
 import { checkPath } from "../path.ts";
 
@@ -95,4 +98,44 @@ export function rangeOfLines(params: Record<string, string>): LineRange | undefi
   if (!from) return undefined;
   const to = num(params.to) || from;
   return { from: Math.min(from, to), to: Math.max(from, to) };
+}
+
+// `PR #12`, `PR 12`, `PR#12`, `pull request 12`, `PRs #12` (a plural needs the `#`: "3 PRs 12
+// hours ago"), not after another repo's name (`acme/api PR #12`); or a bare `#12` of two digits or
+// more (a `#1` is a list's or a heading's far more often). Never after a word, `/`, `&` or `#`
+// (another repo's `acme/shop#12`, an anchor, an entity), nor before a word, `-`, `.5` or `:30` (a
+// colour, a version, a time).
+const PLAIN_PR =
+  /(?<![\w/&#.-])(?:(?<![\w.-]+\/[\w.-]+[ \t]+)(?:(?:PR|pull[ \t]+request)(?:[ \t]+#?|#)([1-9]\d*)|(?:PRs|pull[ \t]+requests)[ \t]*#([1-9]\d*))|(?<!(?:PRs?|requests?)[ \t]*)#([1-9]\d+))(?![\w-]|[.:]\d)/i;
+
+/**
+ * A PR's number written in plain text: its target is the number, its text keeps the words; in a
+ * chat with a project the link names it, so a copied link means the same PR elsewhere.
+ */
+export const findPrs: MentionFinder = (text, scope) =>
+  matchAll(text, PLAIN_PR, (m) => {
+    const number = prNumber(m[1] ?? m[2] ?? m[3]!);
+    return number === null ? null : { target: String(number) };
+  }).map((match) => (scope.project ? { ...match, params: { project: scope.project } } : match));
+
+/** A match that is a bare `#12`, with no words that say it is a PR. */
+export const isBareNumber = (text: string) => /^#\d+$/.test(text.trim());
+
+/**
+ * The repo a PR number found in plain text opens in, or null to leave it as text. In a chat with
+ * a project (`repo`: its repo, or null when it has none) `PR #12` is the repo's, and a bare `#12`
+ * only when pulls knows that PR there (an issue shares the numbers). With no project (`repo`
+ * undefined: the lead's chat, a page) it is the one repo pulls knows the number in.
+ */
+export function plainPrRepo(
+  known: Iterable<{ repo: string; number: number }>,
+  number: number,
+  bare: boolean,
+  repo: string | null | undefined,
+): string | null {
+  const repos = new Set<string>();
+  for (const pr of known) if (pr.number === number) repos.add(pr.repo);
+  if (repo === null) return null;
+  if (repo !== undefined) return !bare || repos.has(repo) ? repo : null;
+  return repos.size === 1 ? [...repos][0]! : null;
 }

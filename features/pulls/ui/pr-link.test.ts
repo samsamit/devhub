@@ -1,7 +1,15 @@
 // The `pr` mention's link form (code-references.md 1): what a target and its params read as.
 
 import { describe, expect, it } from "vite-plus/test";
-import { linesParams, parsePrTarget, prLabel, prLinkOf, rangeOfLines } from "./pr-link.ts";
+import {
+  findPrs,
+  linesParams,
+  parsePrTarget,
+  plainPrRepo,
+  prLabel,
+  prLinkOf,
+  rangeOfLines,
+} from "./pr-link.ts";
 
 const SHA = "abc1234";
 
@@ -110,5 +118,60 @@ describe("the lines view's params", () => {
       side: "head",
     });
     expect(rangeOfLines({})).toBeUndefined();
+  });
+});
+
+describe("a PR number in plain text", () => {
+  const found = (text: string) =>
+    findPrs(text, {}).map((m) => [text.slice(m.index, m.index + m.length), m.target]);
+
+  it("finds PR #12, PR 12, PR#12, pull request #12 and a bare #12, with the words", () => {
+    expect(
+      found("See PR #12, pr 13 and PR#14; pull request 15, Pull requests #16, then #1234."),
+    ).toEqual([
+      ["PR #12", "12"],
+      ["pr 13", "13"],
+      ["PR#14", "14"],
+      ["pull request 15", "15"],
+      ["Pull requests #16", "16"],
+      ["#1234", "1234"],
+    ]);
+  });
+
+  it("names the chat's project in the link it makes", () => {
+    expect(findPrs("PR #12", { project: "p1" })).toEqual([
+      { index: 0, length: 6, target: "12", params: { project: "p1" } },
+    ]);
+  });
+
+  it("leaves a one-digit #N, another repo's, an anchor, an entity, a colour or a version", () => {
+    expect(
+      found(
+        "#1 first, acme/shop#12, page#12, /#12, &#123;, #12abc, #12-a, #12.5, PR-12, PR #0, PR #2147483648, 3 PRs 12 hours ago, acme/api PR #12, PR 12:30",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("which repo a plain PR number links to", () => {
+  const known = [
+    { repo: "acme/shop", number: 12 },
+    { repo: "acme/shop", number: 40 },
+    { repo: "acme/api", number: 40 },
+    { repo: "acme/api", number: 7 },
+  ];
+
+  it("in a project: PR #N in its repo; a bare #N only when pulls knows it there", () => {
+    expect(plainPrRepo(known, 99, false, "acme/shop")).toBe("acme/shop");
+    expect(plainPrRepo(known, 12, true, "acme/shop")).toBe("acme/shop");
+    expect(plainPrRepo(known, 99, true, "acme/shop")).toBeNull();
+    expect(plainPrRepo(known, 7, true, "acme/shop")).toBeNull();
+    expect(plainPrRepo(known, 12, false, null)).toBeNull();
+  });
+
+  it("with no project: the one repo pulls knows the number in, else none", () => {
+    expect(plainPrRepo(known, 12, true, undefined)).toBe("acme/shop");
+    expect(plainPrRepo(known, 40, false, undefined)).toBeNull();
+    expect(plainPrRepo(known, 99, false, undefined)).toBeNull();
   });
 });

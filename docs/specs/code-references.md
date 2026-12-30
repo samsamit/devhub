@@ -12,10 +12,29 @@ How chips work in general: `mentions.md`; lines of a project's own files: `menti
   that file in PR #123 at that commit. The range is core's `splitLineRange` (`:L10`, `:10-24`).
   `side=head` (the default) numbers the lines as in the new file; `side=base` as in the old one,
   the diff's − side. The project is the chat's, or `project=`.
-- It is recognised as a link only, never in plain text. A link the verb would refuse (a number
-  outside 1 to 2^31−1, a path with `..`, `.` or an empty segment, a commit that isn't 7 to 40 hex,
-  another side) renders as the text it was.
+- A link the verb would refuse (a number outside 1 to 2^31−1, a path with `..`, `.` or an empty
+  segment, a commit that isn't 7 to 40 hex, another side) renders as the text it was.
 - Every string that came from GitHub (a title, a file's name) goes through `visible()`.
+
+### 1.1 A PR's number in plain text (T-124)
+
+`findPrs` (`ui/pr-link.ts`) finds `PR #12`, `PR 12`, `PR#12`, `pull request 12`, `PRs #12` (a
+plural needs the `#`; any case)
+and a bare `#12` of two digits or more, in chats and pages alike (core's pass skips code blocks,
+links and URLs; inline code only as a whole span). Never after a word, `/`, `&` or `#`
+(`acme/shop#12`, `page#12`, `&#123;`), nor after another repo's name (`acme/api PR #12`), nor
+before a word, `-`, `.5` or `:30` (`#12abc`, `#12.5`, `PR 12:30`); `PR-12`
+is a ticket key's form. A match is the chip of the PR's page, labelled with the text as written
+(a whole inline code span keeps its code look),
+only where `plainPrRepo` gives it a repo; else it stays the text:
+
+- In a chat with a project (a session, a room, a ticket): `PR #12` is the project's repo's; a bare
+  `#12` only when pulls knows PR #12 there (open, or matched to a ticket or session), since issues
+  share the numbers. A project with no GitHub repo links none.
+- With no project (the lead's chat, a page): the one repo pulls knows the number in; none when two
+  repos know it, or none does.
+- In a chat with a project the link names it (`?project=<id>`), so Copy link means the same PR
+  elsewhere; with no project the copied link names none.
 
 ## 2. `pulls.fileAt` { projectId, number, path, side, commit? }
 

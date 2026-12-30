@@ -196,6 +196,31 @@ describe("the pr chip", () => {
     });
   });
 
+  it("makes PR #N in the chat's project a chip, and a bare #N only one pulls knows", async () => {
+    chat("PR #99 is new and #12 is open; #99 and `#99` aren't known.");
+    const known = await screen.findByRole("button", { name: "Open #12" });
+    expect(known.textContent).toBe("#12");
+    expect(screen.getAllByRole("button", { name: /^Open #/ })).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Open #99" }).textContent).toBe("PR #99");
+    fireEvent.click(known);
+    expect(layoutStore.getState().views.right).toEqual({
+      kind: "pulls.pr",
+      params: { repo: "acme/shop", number: "12" },
+    });
+  });
+
+  it("keeps a whole inline code span's words and code look", async () => {
+    chat("See `PR #12`.");
+    const chip = await screen.findByRole("button", { name: "Open #12" });
+    expect(chip.querySelector("code")?.textContent).toBe("PR #12");
+  });
+
+  it("with no project, links only a number pulls knows in one repo", async () => {
+    render(<Markdown text="PR #12 and pull request 99" />);
+    await screen.findByRole("button", { name: "Open #12" });
+    expect(screen.queryByRole("button", { name: "Open #99" })).toBeNull();
+  });
+
   it("opens the old side as base", async () => {
     chat("[x](devhub:pr/12/src/a.ts:L3?side=base)");
     fireEvent.click(await screen.findByRole("button", { name: /Show lines of/ }));

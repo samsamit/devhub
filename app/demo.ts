@@ -522,7 +522,13 @@ async function seed() {
   // sentence (one batch with a failed call), and two subagents at work, one
   // with a written progress summary, one saying only what its last call does.
   run = await session("billing-api", "Audit the dunning job for double charges");
-  say(run, "d1", "I'll read the job and its tests first.");
+  // PR numbers in plain text (T-124): PR #330 and the known #412 and #405 are chips; #330 and #1 stay text.
+  say(
+    run,
+    "d1",
+    "I'll read the job and its tests first. PR #412 and #405 touch it; PR #330 changed it, " +
+      "but #330 and #1 in the old notes are something else.",
+  );
   tool(run, "d-read1", "Read", { file_path: "src/jobs/dunning.ts" });
   tool(run, "d-read2", "Read", { file_path: "src/jobs/dunning.test.ts" });
   tool(run, "d-grep", "Grep", { pattern: "chargeInvoice", path: "src" });

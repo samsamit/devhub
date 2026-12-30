@@ -168,5 +168,5 @@ export const MENTION_GUIDE =
   "(any absolute path on this machine), [Settings → Projects](devhub:settings/Projects) and " +
   "[it waits for you](devhub:request/<session id>), " +
   "[#12 a.ts:10-24](devhub:pr/12/src/a.ts:L10-L24?commit=<sha>) (lines of PR #12 at the commit " +
-  "you read: pulls.fileAt's commit or headOid; add &side=base for old lines). Plain ticket keys and absolute paths are " +
-  "recognised too, except in code blocks.";
+  "you read: pulls.fileAt's commit or headOid; add &side=base for old lines). Plain ticket keys, PR numbers in a project's chat (PR #12) " +
+  "and absolute paths are recognised too, except in code blocks.";

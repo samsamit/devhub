@@ -41,6 +41,11 @@ Vendored: `hono`, `shadcn`, `vitest`, `react-best-practices`, and
   to the feature it handed the context to, and a verb that takes one names the
   input field in `secret`, which makes the verb the user's alone and keeps the
   value out of outputs, events, errors and logs.
+- Files (`core/files.ts`, `docs/specs/files.md`): server code keeps files for
+  its own items (a page's video) through `ctx.files` (`put`, `list`,
+  `remove`, `removeOwner`), kept to the feature like `ctx.secrets`, at
+  `$DEV_HUB_HOME/files/<feature>/<owner>/<name>`; core's `GET /api/files/:id`
+  serves the images and videos among them by their random id, with ranges.
 - Every feature is installed: a workspace dependency `@dev-hub/feature-<name>`
   of `app/`, the composition root, and the web build holds every feature's UI.
   What runs is the repo's `features.json` (the default set, every name in it

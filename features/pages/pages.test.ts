@@ -3,6 +3,7 @@
 
 import {
   agentAnswer,
+  createFileStore,
   migrate,
   openDatabase,
   VerbFailure,
@@ -10,7 +11,10 @@ import {
   type Verb,
   type VerbContext,
 } from "@dev-hub/core";
-import { beforeEach, describe, expect, it } from "vite-plus/test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { HTML_MAX, type Page } from "./contract.ts";
 import { GUIDE } from "./guide.ts";
 import { createPagesFeature } from "./manifest.ts";
@@ -31,22 +35,38 @@ function harness(options: { tickets?: boolean } = {}) {
   const tickets = options.tickets ?? true;
   let clock = Date.parse("2026-12-03T09:00:00Z");
   let ids = 0;
+  // The project's folder, a stand-in for the OS's temp folder, and core's file store.
+  const folder = mkdtempSync(join(tmpdir(), "acme-"));
+  const temp = mkdtempSync(join(tmpdir(), "acme-temp-"));
+  const root = mkdtempSync(join(tmpdir(), "files-"));
+  made.push(folder, temp, root);
   const feature = createPagesFeature({
     now: () => new Date((clock += 1000)),
     newId: () => `page-${++ids}`,
+    tempFolders: [temp],
+    caps: { file: 5_000, page: 20_000 },
   });
   const db = openDatabase(":memory:");
   migrate(db, [feature]);
+  const files = createFileStore({ root, db });
   const events: HubEvent[] = [];
   const verbs = new Map(feature.verbs.map((v) => [v.name, v]));
   const ctx: VerbContext = {
     db,
+    files: files.of("pages"),
     emit: (e) => events.push(e),
     verb: (name) =>
       verbs.get(name) ?? (tickets && name.startsWith("tickets.") ? ({} as Verb) : undefined),
     call: async (name, input) => {
       const i = input as Record<string, string>;
-      if (name === "projects.list") return { projects: [{ id: "p1" }, { id: "p2" }] };
+      if (name === "projects.list") {
+        return {
+          projects: [
+            { id: "p1", path: folder },
+            { id: "p2", path: "/nowhere" },
+          ],
+        };
+      }
       if (name === "tickets.get" && tickets) {
         const t = TICKETS.find((x) => x.id === i.ticketId || x.key === i.ticketId.toUpperCase());
         if (!t || i.projectId !== "p1") throw new VerbFailure(`no ticket "${i.ticketId}"`);
@@ -66,16 +86,35 @@ function harness(options: { tickets?: boolean } = {}) {
       pages: (Omit<Page, "html"> & { size: number })[];
       id: string;
       guide: string;
+      file: Page["files"][number];
     };
   };
   const create = (input: Record<string, unknown> = {}, as: Partial<VerbContext> = {}) =>
     run("pages.create", { projectId: "p1", title: "Plan", html: "<p>one</p>", ...input }, as);
-  return { feature, db, ctx, events, run, create, verb: (n: string) => verbs.get(n)! };
+  const advance = (ms: number) => void (clock += ms);
+  return {
+    feature,
+    db,
+    ctx,
+    events,
+    run,
+    create,
+    folder,
+    temp,
+    files,
+    advance,
+    verb: (n: string) => verbs.get(n)!,
+  };
 }
 
+/** The folders each test made, removed after it. */
+const made: string[] = [];
 let h: ReturnType<typeof harness>;
 beforeEach(() => {
   h = harness();
+});
+afterEach(() => {
+  for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("pages.create", () => {
@@ -363,5 +402,187 @@ describe("the page's context provider (context-picker.md 4)", () => {
     expect(await read("nope", "p1", "brief")).toBeNull();
     expect(await read(page.id, "p2", "brief")).toBeNull();
     expect(await read(page.id, undefined, "brief")).toBeNull();
+  });
+});
+
+describe("files on a page (T-98)", () => {
+  const PNG = Buffer.concat([Buffer.from([0x89]), Buffer.from("PNG\r\n\u001a\nimage bytes")]);
+  const WEBM = Buffer.concat([
+    Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84]),
+    Buffer.from("webm"),
+    Buffer.alloc(64),
+  ]);
+  /** A file the session made in the project's folder (a worktree's test output). */
+  const make = (name: string, bytes: Buffer, dir = join(h.folder, "test-results")) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), bytes);
+    return join(dir, name);
+  };
+  const attach = (input: Record<string, unknown>, as: Partial<VerbContext> = {}) =>
+    h.run("pages.attach", { projectId: "p1", id: "page-1", ...input }, as);
+
+  it("copies a file from the project's folder, lists it on the page and adds a revision", async () => {
+    await h.create({ html: '<video controls src="files/demo.webm"></video>' });
+    const { page, file } = await attach({ path: make("demo run.webm", WEBM), name: "demo.webm" });
+    expect(file).toMatchObject({
+      name: "demo.webm",
+      type: "video/webm",
+      size: WEBM.length,
+      used: true,
+    });
+    expect(file.url).toMatch(/^\/api\/files\/[0-9a-f-]{36}$/);
+    expect(page.revision).toBe(2);
+    expect(page.files).toEqual([file]);
+    expect(h.events.at(-1)).toEqual({ type: "pages.saved", page });
+    expect((await h.run("pages.get", { projectId: "p1", id: "page-1" })).page.files).toEqual([
+      file,
+    ]);
+    // The page keeps its copy when the worktree goes.
+    expect(h.files.served(file.url.split("/").pop()!)?.size).toBe(WEBM.length);
+    expect(agentAnswer(h.verb("pages.attach"), { page, file }, {})).toEqual({
+      id: "page-1",
+      revision: 2,
+      file: { name: "demo.webm", type: "video/webm", size: WEBM.length, used: true },
+    });
+  });
+
+  it("takes the file's own name made URL-safe, and replaces a file of the same name", async () => {
+    await h.create();
+    const first = (await attach({ path: make("shot 1 (ä).png", PNG) })).file;
+    expect(first).toMatchObject({ name: "shot-1----.png", used: false });
+    const again = (await attach({ path: make("shot 1 (ä).png", PNG) })).page;
+    expect(again.files.map((f) => f.name)).toEqual(["shot-1----.png"]);
+    expect(again.files[0]!.url).not.toBe(first.url);
+  });
+
+  it("takes a file from the temp folder too", async () => {
+    await h.create();
+    expect((await attach({ path: make("shot.png", PNG, h.temp) })).file.type).toBe("image/png");
+  });
+
+  it("refuses a path outside the project's and temp folders, a relative path and a missing file", async () => {
+    await h.create();
+    // A link inside the project is copied from what it points to, when that is inside too.
+    symlinkSync(make("a.png", PNG), join(h.folder, "link.png"));
+    expect((await attach({ path: join(h.folder, "link.png") })).file.name).toBe("link.png");
+    // A link out of the project, and a sibling folder whose name starts like the project's.
+    const outside = mkdtempSync(join(tmpdir(), "elsewhere-"));
+    made.push(outside, `${h.folder}-x`);
+    symlinkSync(make("b.png", PNG, outside), join(h.folder, "out.png"));
+    await expect(attach({ path: join(h.folder, "out.png") })).rejects.toThrow(
+      /project's folder or the temp folder/,
+    );
+    await expect(attach({ path: make("c.png", PNG, `${h.folder}-x`) })).rejects.toThrow(
+      /project's folder or the temp folder/,
+    );
+    await expect(attach({ path: "test-results/a.png" })).rejects.toThrow(/absolute/);
+    await expect(attach({ path: "/etc/hosts" })).rejects.toThrow(
+      /project's folder or the temp folder/,
+    );
+    await expect(attach({ path: join(h.folder, "missing.png") })).rejects.toThrow(/no file at/);
+    // Outside the folders, missing reads the same as present: no telling what exists.
+    await expect(attach({ path: "/etc/no-such-file.png" })).rejects.toThrow(
+      /project's folder or the temp folder/,
+    );
+  });
+
+  it("refuses what isn't an image or video, and files past the caps, changing nothing", async () => {
+    await h.create();
+    const before = h.events.length;
+    await expect(attach({ path: make("notes.png", Buffer.from("<svg/>")) })).rejects.toThrow(
+      /isn't a PNG/,
+    );
+    await expect(attach({ path: make("big.webm", Buffer.alloc(5_001)) })).rejects.toThrow(
+      /larger than/,
+    );
+    expect(h.events.length).toBe(before);
+    expect((await h.run("pages.get", { projectId: "p1", id: "page-1" })).page).toMatchObject({
+      revision: 1,
+      files: [],
+    });
+  });
+
+  it("refuses a file that would take the page past its total", async () => {
+    await h.create();
+    const big = Buffer.concat([WEBM, Buffer.alloc(4_500 - WEBM.length)]);
+    for (const n of [1, 2, 3, 4]) await attach({ path: make(`part${n}.webm`, big) });
+    await expect(attach({ path: make("part5.webm", big) })).rejects.toThrow(
+      /would pass .* together/,
+    );
+    // Replacing one counts its new size, not both.
+    expect((await attach({ path: make("part4.webm", big) })).page.files).toHaveLength(4);
+  });
+
+  it("keeps nothing when the page is deleted while its file is copied", async () => {
+    await h.create();
+    const path = make("shot.png", PNG);
+    // The person deletes the page while attach looks up the project.
+    const call = h.ctx.call!;
+    const ctx = {
+      ...h.ctx,
+      call: async (name: string, input: unknown) => {
+        if (name === "projects.list")
+          await h.run("pages.delete", { projectId: "p1", id: "page-1" });
+        return call(name, input);
+      },
+    };
+    await expect(attach({ path }, ctx)).rejects.toThrow(/deleted meanwhile/);
+    expect(h.files.of("pages").list("page-1")).toEqual([]);
+  });
+
+  it("detaches a file by name", async () => {
+    await h.create();
+    const { file } = await attach({ path: make("shot.png", PNG) });
+    const { page } = await h.run("pages.detach", {
+      projectId: "p1",
+      id: "page-1",
+      name: "shot.png",
+    });
+    expect(page).toMatchObject({ revision: 3, files: [] });
+    expect(h.files.served(file.url.split("/").pop()!)).toBeNull();
+    await expect(
+      h.run("pages.detach", { projectId: "p1", id: "page-1", name: "shot.png" }),
+    ).rejects.toThrow(/no file "shot.png"/);
+  });
+
+  it("keeps an unused file for 24 hours after its attach, then drops it at the next save", async () => {
+    await h.create();
+    const { file } = await attach({ path: make("shot.png", PNG) });
+    await attach({ path: make("kept.png", PNG) });
+    await attach({ path: make("coded.png", PNG) });
+    const update = (html: string) => h.run("pages.update", { projectId: "p1", id: "page-1", html });
+    expect(
+      (
+        await update('<img src="files/kept.png"><img src="files&#x2F;coded&period;png">')
+      ).page.files.map((f) => [f.name, f.used]),
+    ).toEqual([
+      ["shot.png", false],
+      ["kept.png", true],
+      // Written with character references, as the browser reads it.
+      ["coded.png", true],
+    ]);
+    h.advance(24 * 3600_000 + 1);
+    const { page } = await update(
+      '<p>now</p><img src="files/kept.png"><img src="files&#x2F;coded&period;png">',
+    );
+    expect(page.files.map((f) => f.name)).toEqual(["kept.png", "coded.png"]);
+    expect(h.files.served(file.url.split("/").pop()!)).toBeNull();
+  });
+
+  it("removes a page's files when the page or its project is deleted", async () => {
+    await h.create();
+    const { file } = await attach({ path: make("shot.png", PNG) });
+    await h.run("pages.delete", { projectId: "p1", id: "page-1" });
+    expect(h.files.served(file.url.split("/").pop()!)).toBeNull();
+
+    await h.create();
+    const second = (
+      await attach({
+        path: make("shot.png", PNG),
+        id: "page-2",
+      })
+    ).file;
+    await h.feature.on!["projects.removed"]!({ type: "projects.removed", id: "p1" }, h.ctx);
+    expect(h.files.served(second.url.split("/").pop()!)).toBeNull();
   });
 });

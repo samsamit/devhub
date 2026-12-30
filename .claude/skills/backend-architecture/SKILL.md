@@ -27,7 +27,9 @@ guild.
 - A transport (Hono route, CLI command, MCP tool) is generic: look the verb up
   in the registry, parse the input with `verb.input`, call `verb.run`, return
   the output. It adds no behaviour of its own, so every Hono route maps to a
-  verb.
+  verb. The exceptions are core's own byte routes, which a JSON verb can't
+  carry: the bundled fonts and `GET /api/files/:id`, which serves the file
+  store's images and videos by id with ranges (`docs/specs/files.md`).
 - For Hono's API, use the `hono` skill.
 
 Built: the HTTP transport in `core/server.ts` (`GET /api/verbs`,

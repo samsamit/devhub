@@ -20,9 +20,10 @@
 // other call is an agent's: sessions have a shell, so anything else they can
 // send (a header, an input) proves nothing.
 
-import { readdirSync, readFileSync } from "node:fs";
+import { createReadStream, readdirSync, readFileSync } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
@@ -244,6 +245,35 @@ export function createApp({
     });
   });
 
+  // Core's file store (docs/specs/files.md, ADR 0003 item 7): an image or video
+  // a running feature keeps, by its random id, which is the capability. A
+  // page's frame (an opaque origin) loads it with no pairing header and as a
+  // cross-site request, so neither is asked for. Ranges let a video seek. It
+  // never redirects: a CSP checks paths only until a redirect.
+  app.get("/api/files/:id", (c) => {
+    const file = registry.files?.served(c.req.param("id"));
+    if (!file || !registry.features.has(file.feature)) return c.notFound();
+    const range = byteRange(c.req.header("range"), file.size);
+    const headers: Record<string, string> = {
+      "content-type": file.type,
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "content-disposition": "inline",
+      "cache-control": "private, max-age=31536000, immutable",
+      "accept-ranges": "bytes",
+    };
+    if (range === "unsatisfiable") {
+      return c.body(null, 416, { ...headers, "content-range": `bytes */${file.size}` });
+    }
+    const [start, end] = range ?? [0, file.size - 1];
+    headers["content-length"] = String(end - start + 1);
+    if (range) headers["content-range"] = `bytes ${start}-${end}/${file.size}`;
+    const status = range ? 206 : 200;
+    if (c.req.method === "HEAD") return c.body(null, status, headers);
+    const stream = Readable.toWeb(createReadStream(file.path, { start, end }));
+    return c.body(stream as ReadableStream<Uint8Array>, status, headers);
+  });
+
   // Described at each request: the verbs change as the user switches features.
   app.get("/api/verbs", (c) => c.json({ verbs: describeVerbs(registry) }));
 
@@ -281,7 +311,7 @@ export function createApp({
     }
 
     try {
-      const output = await runVerb(registry.secrets, verb, input.data, ctx, hide);
+      const output = await runVerb(registry, verb, input.data, ctx, hide);
       // `devhub mcp` asks for what an agent's tool call gets back; the UI and the CLI get it all.
       const short = c.req.header(REPLY_HEADER) === "agent";
       return c.json<VerbResult>({
@@ -446,4 +476,27 @@ export async function startServer(deps: ServerDeps & { port?: number }): Promise
       );
     },
   };
+}
+
+/**
+ * A request's one byte range (`bytes=a-b`, `bytes=a-`, `bytes=-n`) as inclusive
+ * offsets; null for none or a form it doesn't take (several ranges, an end
+ * before the start: the whole file is sent), "unsatisfiable" for one outside
+ * the file.
+ */
+export function byteRange(
+  header: string | undefined,
+  size: number,
+): [number, number] | null | "unsatisfiable" {
+  const m = header ? /^bytes=(\d*)-(\d*)$/i.exec(header.trim()) : null;
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  if (m[1] === "") {
+    const n = Number(m[2]);
+    return n === 0 || size === 0 ? "unsatisfiable" : [Math.max(0, size - n), size - 1];
+  }
+  const start = Number(m[1]);
+  const end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  // An end before the start isn't a valid range: ignored, so the whole file (RFC 9110 14.2).
+  if (m[2] !== "" && Number(m[2]) < start) return null;
+  return start >= size ? "unsatisfiable" : [start, end];
 }

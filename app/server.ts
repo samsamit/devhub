@@ -40,7 +40,7 @@ const scratch = ![".dev-hub", ".dev-hub-dev"].some(
   (own) => resolve(dataDir) === join(homedir(), own),
 );
 const secrets = openSecretBackend({ home: dataDir, scratch, asked: process.env.DEV_HUB_SECRETS });
-const hub = await createHub({ secrets });
+const hub = await createHub({ secrets, filesRoot: join(dataDir, "files") });
 const port = Number(process.env.DEV_HUB_PORT ?? (dev ? DEFAULT_PORT : DAILY_PORT));
 // Only a paired browser's calls are the person's (ADR 0006); its link goes to this terminal only.
 const pairing = terminalPairing({

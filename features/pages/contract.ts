@@ -30,6 +30,30 @@ export const Chat = z
   .describe("A chat: a session or a room.");
 export type Chat = z.infer<typeof Chat>;
 
+/** Largest file a page takes, in bytes (T-98). */
+export const FILE_MAX = 50_000_000;
+/** Most a page's files take together, in bytes. */
+export const PAGE_FILES_MAX = 200_000_000;
+/** How long a file the HTML doesn't use is kept after its attach, in ms. */
+export const UNUSED_KEPT_MS = 24 * 3600_000;
+
+export const PageFile = z
+  .object({
+    name: z.string().describe("Its name on the page: the HTML refers to it as files/<name>."),
+    type: z.string().describe("Its type, read from its bytes: image/png, video/webm, …"),
+    size: z.number().int().describe("Its size in bytes."),
+    url: z.string().describe("Where dev-hub serves it: /api/files/<id>."),
+    attachedAt: z.string().describe("When it was attached, ISO 8601."),
+    used: z
+      .boolean()
+      .describe(
+        "Whether the page's HTML refers to it. One unused 24 hours after its attach goes at the " +
+          "next save.",
+      ),
+  })
+  .describe("A video or image stored with the page.");
+export type PageFile = z.infer<typeof PageFile>;
+
 const pageFields = {
   id: pageId,
   projectId,
@@ -53,6 +77,9 @@ const pageFields = {
     .string()
     .nullable()
     .describe("The dev-hub session that changed it last, or null (the person, the CLI)."),
+  files: z
+    .array(PageFile)
+    .describe("The videos and images stored with the page (pages.attach), the oldest first."),
   createdAt: z.string().describe("When it was written, ISO 8601."),
   updatedAt: z.string().describe("When it last changed, ISO 8601."),
 };

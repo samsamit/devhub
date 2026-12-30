@@ -41,6 +41,20 @@ const tables = {
         at TEXT NOT NULL
       )`,
     },
+    {
+      // Core's file store (`files.ts`): each file a feature keeps for one of its items.
+      id: "004-create-files",
+      sql: `CREATE TABLE hub_files (
+        id TEXT PRIMARY KEY,
+        feature TEXT NOT NULL,
+        owner TEXT NOT NULL,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        UNIQUE (feature, owner, name)
+      )`,
+    },
   ],
 } satisfies Feature;
 

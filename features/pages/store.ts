@@ -1,7 +1,7 @@
 // Pages in SQLite (docs/specs/pages.md 2): dev-hub's own data, in `pages_pages`.
 
 import type { DatabaseSync } from "@dev-hub/core";
-import type { Chat, Page } from "./contract.ts";
+import type { Chat, Page, PageFile } from "./contract.ts";
 
 export const migrations = [
   {
@@ -36,7 +36,47 @@ export const migrations = [
     );
     CREATE INDEX pages_chats_chat ON pages_chats (chat_kind, chat_id);`,
   },
+  {
+    // T-98: the files stored with a page; their bytes are core's (ctx.files, owner: the page).
+    id: "003-page-files",
+    sql: `CREATE TABLE pages_files (
+      page_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      file_id TEXT NOT NULL,
+      type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      attached_at TEXT NOT NULL,
+      PRIMARY KEY (page_id, name)
+    );`,
+  },
 ];
+
+type FileRow = {
+  page_id: string;
+  name: string;
+  file_id: string;
+  type: string;
+  size: number;
+  attached_at: string;
+};
+
+/** Character references an attribute may write a file's path with (`files&#x2F;a&period;png`). */
+const NAMED: Record<string, string> = { sol: "/", period: ".", lowbar: "_", hyphen: "-", amp: "&" };
+const decoded = (html: string) =>
+  html.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);?/gi, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    const code =
+      ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+    return code > 0 && code < 0x110000 ? String.fromCodePoint(code) : whole;
+  });
+
+/**
+ * Whether the HTML refers to the file (`files/<name>`), as written or through
+ * character references the browser decodes: a false "unused" would delete a
+ * file the page shows.
+ */
+export const usesFile = (html: string, name: string) =>
+  html.includes(`files/${name}`) || decoded(html).includes(`files/${name}`);
 
 type ChatRow = { page_id: string; chat_kind: Chat["kind"]; chat_id: string };
 
@@ -54,7 +94,16 @@ type Row = {
   updated_at: string;
 };
 
-const pageOf = (r: Row, chats: Chat[]): Page => ({
+const fileOf = (r: FileRow, html: string): PageFile => ({
+  name: r.name,
+  type: r.type,
+  size: r.size,
+  url: `/api/files/${r.file_id}`,
+  attachedAt: r.attached_at,
+  used: usesFile(html, r.name),
+});
+
+const pageOf = (r: Row, chats: Chat[], files: FileRow[]): Page => ({
   id: r.id,
   projectId: r.project_id,
   title: r.title,
@@ -62,6 +111,7 @@ const pageOf = (r: Row, chats: Chat[]): Page => ({
   revision: r.revision,
   ticket: r.ticket_id && r.ticket_key ? { id: r.ticket_id, key: r.ticket_key } : null,
   chats,
+  files: files.map((f) => fileOf(f, r.html)),
   createdBy: r.created_by,
   updatedBy: r.updated_by,
   createdAt: r.created_at,
@@ -85,13 +135,28 @@ export function pagesStore(db: DatabaseSync) {
     }
     return out;
   };
+  const filesOf = (pageIds: readonly string[]): Map<string, FileRow[]> => {
+    const out = new Map<string, FileRow[]>();
+    if (pageIds.length === 0) return out;
+    const rows = db
+      .prepare(
+        `SELECT * FROM pages_files WHERE page_id IN (${pageIds.map(() => "?").join(", ")})
+         ORDER BY attached_at, name`,
+      )
+      .all(...pageIds) as FileRow[];
+    for (const r of rows) out.set(r.page_id, [...(out.get(r.page_id) ?? []), r]);
+    return out;
+  };
   const pagesOf = (rows: Row[]): Page[] => {
     const chats = new Map<string, Chat[]>();
+    const files = new Map<string, FileRow[]>();
     // SQLite takes at most a few hundred parameters at once.
     for (let i = 0; i < rows.length; i += 200) {
-      for (const [k, v] of chatsOf(rows.slice(i, i + 200).map((r) => r.id))) chats.set(k, v);
+      const ids = rows.slice(i, i + 200).map((r) => r.id);
+      for (const [k, v] of chatsOf(ids)) chats.set(k, v);
+      for (const [k, v] of filesOf(ids)) files.set(k, v);
     }
-    return rows.map((r) => pageOf(r, chats.get(r.id) ?? []));
+    return rows.map((r) => pageOf(r, chats.get(r.id) ?? [], files.get(r.id) ?? []));
   };
   return {
     insert(page: Page) {
@@ -167,6 +232,25 @@ export function pagesStore(db: DatabaseSync) {
     delete(id: string) {
       db.prepare("DELETE FROM pages_pages WHERE id = ?").run(id);
       db.prepare("DELETE FROM pages_chats WHERE page_id = ?").run(id);
+      db.prepare("DELETE FROM pages_files WHERE page_id = ?").run(id);
+    },
+    /** Notes a stored file on the page, replacing one of that name. */
+    putFile(
+      pageId: string,
+      file: { name: string; id: string; type: string; size: number },
+      at: string,
+    ) {
+      db.prepare(
+        `INSERT OR REPLACE INTO pages_files (page_id, name, file_id, type, size, attached_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      ).run(pageId, file.name, file.id, file.type, file.size, at);
+    },
+    /** Drops a file from the page; false when it had none of that name. */
+    dropFile(pageId: string, name: string): boolean {
+      const r = db
+        .prepare("DELETE FROM pages_files WHERE page_id = ? AND name = ?")
+        .run(pageId, name);
+      return Number(r.changes) > 0;
     },
     /** Links the page to the chat; false when it was linked already. */
     link(pageId: string, chat: Chat, at: string): boolean {
@@ -220,7 +304,10 @@ export function pagesStore(db: DatabaseSync) {
         }[]
       ).map((r) => r.id);
       db.prepare("DELETE FROM pages_pages WHERE project_id = ?").run(projectId);
-      for (const id of ids) db.prepare("DELETE FROM pages_chats WHERE page_id = ?").run(id);
+      for (const id of ids) {
+        db.prepare("DELETE FROM pages_chats WHERE page_id = ?").run(id);
+        db.prepare("DELETE FROM pages_files WHERE page_id = ?").run(id);
+      }
       return ids;
     },
   };

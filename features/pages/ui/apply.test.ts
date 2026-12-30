@@ -14,6 +14,7 @@ const page = (id: string, revision: number, updatedAt: string, html = `<p>${id}<
   revision,
   ticket: null,
   chats: [],
+  files: [],
   createdBy: null,
   updatedBy: null,
   createdAt: "2026-12-03T09:00:00.000Z",

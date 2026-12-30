@@ -15,6 +15,7 @@ const item = (id: string, projectId: string, ticket: string | null = null): Page
   size: 1,
   ticket: ticket ? { id: ticket, key: "T-1" } : null,
   chats: [],
+  files: [],
   createdBy: null,
   updatedBy: null,
   createdAt: "2026-12-03T09:00:00Z",

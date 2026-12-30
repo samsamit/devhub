@@ -50,9 +50,11 @@ its projects.
 | `pages.delete`  | approve | `{ projectId, id }` → `{ id }`; the person's alone                                 |
 | `pages.reveal`  | write   | `{ projectId, id }` → `{ path }`; writes the page's file and reveals it; the person's alone (`agents: false`) |
 | `pages.guide`   | read    | `{ projectId }` → `{ guide }`: the base's reference, with an example               |
+| `pages.attach`  | write   | `{ projectId, id, path, name? }` → `{ page, file }`: stores a video or image with the page (T-98, section 7) |
+| `pages.detach`  | write   | `{ projectId, id, name }` → `{ page }`: removes one                                 |
 
 - A page: `{ id, projectId, title, html, revision, ticket: { id, key } | null,
-  chats: { kind: "session" | "room", id }[], createdBy, updatedBy, createdAt, updatedAt }`. `createdBy` and `updatedBy`
+  chats: { kind: "session" | "room", id }[], files: { name, type, size, url, attachedAt, used }[], createdBy, updatedBy, createdAt, updatedAt }`. `createdBy` and `updatedBy`
   are the dev-hub session that made the call, or null (the person, the CLI).
 - The title is one line of 1 to 200 characters; the HTML at most 500,000
   characters. The HTML is a body fragment and is stored as written (ADR 0003:
@@ -123,3 +125,24 @@ agents the reference and an example.
 Page scripts and chart libraries, answers on a page, a page's history, export
 to a file, pages in the plan field, ordinary sessions writing pages (that is a
 core change to propose).
+
+## 7. Files on a page (T-98)
+
+Videos and images stored with a page, in core's file store (`docs/specs/files.md`)
+under the page's id, so the page keeps them when the worktree they were made in goes.
+
+- `pages.attach` copies a file from an absolute path. After `realpath`, the path must
+  be inside the project's folder, `os.tmpdir()` or `/tmp`. dev-hub reads it on the
+  server, outside the session's own permission rules. That is on purpose: only
+  images and videos are ever copied, and an agent could inline the same bytes as
+  `data:` today. Accepted types: PNG, JPEG, GIF, WebP, MP4 and WebM, read from the
+  bytes. At most 50 MB a file and 200 MB for a page's files together. The name is
+  URL-safe (anything outside `[A-Za-z0-9._-]` becomes `-`), and the same name
+  replaces the file. Like `pages.link`, it adds one to the revision.
+- Pages keeps `pages_files` (page, name, file id, type, size, attached at); the
+  bytes and the id are core's. A file is `used` while the HTML contains
+  `files/<name>`. At each save, a file that isn't used and was attached more than
+  24 hours ago is removed. Deleting the page, or removing its project, removes all
+  its files.
+- The view resolves `src` and `poster` = `files/<name>` to the file's
+  `/api/files/<id>` (ADR 0003, decision 7).

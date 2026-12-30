@@ -7,6 +7,7 @@ import { defineFeature, type HubEvent, type VerbContext } from "@dev-hub/core";
 import { removeExport } from "./export.ts";
 import { realDeps, saveRevision, type Deps } from "./pages.ts";
 import { migrations, pagesStore } from "./store.ts";
+import { attachVerb, detachVerb } from "./verbs/attach.ts";
 import { createVerb } from "./verbs/create.ts";
 import { remove } from "./verbs/delete.ts";
 import { get } from "./verbs/get.ts";
@@ -44,13 +45,13 @@ function chatRemoved(kind: "session" | "room", deps: Deps) {
 }
 
 /** A project left dev-hub's list: its pages go with it. */
-function projectRemoved(event: HubEvent, ctx: VerbContext) {
+async function projectRemoved(event: HubEvent, ctx: VerbContext) {
   const { id } = event as { id?: string };
   if (!id) return;
-  for (const pageId of pagesStore(ctx.db).deleteProject(id)) {
-    ctx.emit({ type: "pages.removed", projectId: id, id: pageId });
-  }
+  const pageIds = pagesStore(ctx.db).deleteProject(id);
+  for (const pageId of pageIds) ctx.emit({ type: "pages.removed", projectId: id, id: pageId });
   removeExport(id);
+  for (const pageId of pageIds) await ctx.files?.removeOwner(pageId).catch(() => {});
 }
 
 export function createPagesFeature(deps: Deps = realDeps) {
@@ -62,7 +63,7 @@ export function createPagesFeature(deps: Deps = realDeps) {
       "and on the page of the ticket they are linked to. Use a page when structure, a table or " +
       "a diagram explains better than chat, and keep the same page current through the " +
       "conversation. Read pages.guide before the first page; write with pages.create, change " +
-      "with pages.update (edits for small changes), show with hub.openView { kind: " +
+      "with pages.update (edits for small changes), store a video or image with a page by pages.attach (the HTML shows it as files/<name>), show with hub.openView { kind: " +
       '"pages.page", params: { projectId, id } }, link to a ticket with pages.link. A page ' +
       "is linked to the session (or room) that wrote it and goes with every message the user " +
       "sends there; pages.linkChat links or unlinks one. Pages are " +
@@ -84,6 +85,8 @@ export function createPagesFeature(deps: Deps = realDeps) {
       linkChatVerb(deps),
       remove,
       reveal,
+      attachVerb(deps),
+      detachVerb(deps),
     ],
     on: {
       "tickets.removed": ticketRemoved(deps),

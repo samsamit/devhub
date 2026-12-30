@@ -2,7 +2,7 @@
 // (docs/specs/pages.md 5). Every class named here is in PAGE_BASE_CSS
 // (guide.test.ts).
 
-import { HTML_MAX } from "./contract.ts";
+import { FILE_MAX, HTML_MAX, PAGE_FILES_MAX } from "./contract.ts";
 
 export const GUIDE = `# Writing a dev-hub page
 
@@ -13,10 +13,23 @@ right: write content, not styling.
 ## What runs and what doesn't
 - No scripts: \`<script>\`, \`onclick=\` and \`javascript:\` links never run. No forms.
 - Nothing loads from the network: no remote images, fonts, stylesheets or iframes. Images are
-  inline \`<svg>\` or \`data:\` URLs.
+  inline \`<svg>\`, \`data:\` URLs, or files stored with the page (below).
 - Links open in a new browser tab; \`#id\` links scroll to that element.
 - A \`<style>\` of your own is fine; use the variables below rather than fixed colours.
 - At most ${HTML_MAX.toLocaleString("en")} characters.
+
+## Video and images stored with the page
+For a recording (a Playwright webm of a demo) or a screenshot, store the file with the page:
+\`pages.attach { projectId, id, path }\`, where \`path\` is the file's absolute path in the
+project's folder (worktrees included) or the temp folder. PNG, JPEG, GIF, WebP, MP4 and WebM,
+read from the bytes; at most ${FILE_MAX / 1_000_000} MB a file and ${PAGE_FILES_MAX / 1_000_000} MB for a page's files. The page
+keeps its copy when the worktree goes. Then refer to it by name:
+\`<video controls muted poster="files/demo.png" src="files/demo.webm"></video>\` or
+\`<img src="files/shot.png" alt="…">\` (also \`<source src>\`). Native controls play without
+scripts; \`autoplay\` is kept only with \`muted\`. Names keep letters, digits, \`.\`, \`_\` and
+\`-\` (attach answers with the name it stored); the same name replaces the file. \`page.files\`
+lists them with \`used\`: one the HTML doesn't use goes at the first save 24 hours after its
+attach; \`pages.detach\` removes one now.
 
 ## Elements
 \`h1\` (the page's own title, once), \`h2\` sections (with a rule under them), \`h3\`, \`h4\` (small caps

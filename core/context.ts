@@ -6,6 +6,7 @@ import { switchRefusal } from "./agent-tools.ts";
 import { HUB } from "./builtins.ts";
 import { reofferEvent } from "./customisations.ts";
 import type { EventBus } from "./events.ts";
+import type { FileStore } from "./files.ts";
 import type { Registry } from "./registry.ts";
 import { redact, REDACTED, scopedSecrets, secretValues, type SecretBackend } from "./secrets.ts";
 import type { DatabaseSync } from "./storage.ts";
@@ -34,7 +35,7 @@ const hiding = new AsyncLocalStorage<readonly string[]>();
  * output. What it throws goes through `redactError` at the caller.
  */
 export async function runVerb(
-  backend: SecretBackend,
+  stores: { secrets: SecretBackend; files?: FileStore },
   verb: Verb,
   input: unknown,
   ctx: VerbContext,
@@ -43,7 +44,8 @@ export async function runVerb(
   const owner = verb.name.slice(0, verb.name.indexOf("."));
   const runIn: VerbContext = {
     ...ctx,
-    secrets: owner === HUB ? undefined : scopedSecrets(backend, owner),
+    secrets: owner === HUB ? undefined : scopedSecrets(stores.secrets, owner),
+    files: owner === HUB ? undefined : stores.files?.of(owner),
   };
   // A verb called by a verb that took a secret hides that one too.
   const all = [...(hiding.getStore() ?? []), ...hide];
@@ -98,6 +100,7 @@ export function createVerbContext(deps: {
     ...(feature
       ? {
           secrets: scopedSecrets(deps.registry.secrets, feature),
+          ...(deps.registry.files ? { files: deps.registry.files.of(feature) } : {}),
           reoffer: (name: string, project: string) => {
             const running = [...deps.registry.features.values()];
             const event = reofferEvent(deps.db, running, feature, name, project);
@@ -124,7 +127,7 @@ export function createVerbContext(deps: {
       try {
         const parsed = verb.input.parse(input);
         hide = secretValues(verb, input, parsed);
-        return await runVerb(deps.registry.secrets, verb, parsed, runIn, hide);
+        return await runVerb(deps.registry, verb, parsed, runIn, hide);
       } catch (error) {
         throw redactError(error, hide);
       }

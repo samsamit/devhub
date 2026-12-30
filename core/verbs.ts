@@ -4,6 +4,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 import type { HubEvent } from "./events.ts";
+import type { Files } from "./files.ts";
 import type { Secrets } from "./secrets.ts";
 
 /**
@@ -54,6 +55,11 @@ export type VerbContext = {
    * from `as` (it is for calling verbs) and in one made by hand without it.
    */
   secrets?: Secrets;
+  /**
+   * The files of the feature this context was handed to (`files.ts`), kept to
+   * it like `secrets`. Unset where `secrets` is, and when the hub has no store.
+   */
+  files?: Files;
   /**
    * Calls another verb by name with the same context, parsing its input and
    * output like a transport does. This is how one feature uses another (D8):

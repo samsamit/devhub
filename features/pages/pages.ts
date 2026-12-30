@@ -2,12 +2,19 @@
 // page links to, read through tickets' own verb (D8).
 
 import { VerbFailure, type VerbContext } from "@dev-hub/core";
-import { HTML_MAX, TITLE_MAX, type Chat, type Page } from "./contract.ts";
+import { HTML_MAX, TITLE_MAX, UNUSED_KEPT_MS, type Chat, type Page } from "./contract.ts";
 import { pageText } from "./context.ts";
 import { syncExport } from "./export.ts";
-import { pagesStore } from "./store.ts";
+import { pagesStore, usesFile } from "./store.ts";
 
-export type Deps = { now: () => Date; newId: () => string };
+export type Deps = {
+  now: () => Date;
+  newId: () => string;
+  /** Where pages.attach also takes files from besides the project (default: the OS's temp folders). */
+  tempFolders?: readonly string[];
+  /** pages.attach's caps in bytes (default: FILE_MAX and PAGE_FILES_MAX). */
+  caps?: { file: number; page: number };
+};
 export const realDeps: Deps = { now: () => new Date(), newId: () => crypto.randomUUID() };
 
 export function checkTitle(title: string): string {
@@ -93,14 +100,25 @@ export function saveRevision(
   page: Page,
   change: Partial<Page>,
 ): Page {
-  const next: Page = {
+  const now = deps.now();
+  const store = pagesStore(ctx.db);
+  // A file the new HTML doesn't use goes 24 hours after its attach (T-98).
+  const html = change.html ?? page.html;
+  for (const file of page.files) {
+    if (usesFile(html, file.name)) continue;
+    if (now.getTime() - Date.parse(file.attachedAt) <= UNUSED_KEPT_MS) continue;
+    store.dropFile(page.id, file.name);
+    // The store forgets it at once; only the file's removal on disk is awaited later.
+    void ctx.files?.remove(page.id, file.name).catch(() => {});
+  }
+  store.save({
     ...page,
     ...change,
     revision: page.revision + 1,
     updatedBy: ctx.session ?? null,
-    updatedAt: deps.now().toISOString(),
-  };
-  pagesStore(ctx.db).save(next);
+    updatedAt: now.toISOString(),
+  });
+  const next = store.byId(page.id)!;
   syncExport(next);
   ctx.emit({ type: "pages.saved", page: next });
   return next;

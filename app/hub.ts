@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createEventBus,
+  createFileStore,
   createFeatureRuntime,
   createFeatureSwitches,
   createRegistry,
@@ -72,6 +73,8 @@ export async function createHub(
      * stress scenario never touch the Keychain; the real server (server.ts) opens its own.
      */
     secrets?: SecretBackend;
+    /** The file store's folder (`core/files.ts`). Default: none, so only the real server keeps files. */
+    filesRoot?: string;
   } = {},
 ) {
   const installed = options.installed ?? (await loadFeatures(installedNames()));
@@ -90,7 +93,9 @@ export async function createHub(
     file: enabledFile,
     apply: (wanted) => runtime.apply(wanted),
   });
-  const registry = createRegistry([], { switches, secrets: options.secrets });
+  const files = options.filesRoot ? createFileStore({ root: options.filesRoot, db }) : undefined;
+  await files?.check();
+  const registry = createRegistry([], { switches, secrets: options.secrets, files });
   const runtime = createFeatureRuntime({ registry, db, bus });
   await runtime.apply(features);
   return { features, registry, db, bus, stop: runtime.stop };

@@ -73,6 +73,7 @@ export const createVerb = (deps: Deps) =>
         revision: 1,
         ticket,
         chats: chat ? [chat] : [],
+        files: [],
         createdBy: ctx.session ?? null,
         updatedBy: ctx.session ?? null,
         createdAt: at,

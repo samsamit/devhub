@@ -37,6 +37,16 @@ export {
 } from "./context-block.ts";
 export { type ContextChat, type ContextProvider, type ContextRef } from "./context-verb.ts";
 export { memorySecrets, REDACTED, Secret, type Secrets } from "./secrets.ts";
+export {
+  createFileStore,
+  MEDIA_TYPES,
+  safeFileName,
+  sniffMedia,
+  type Files,
+  type FileStore,
+  type MediaType,
+  type StoredFile,
+} from "./files.ts";
 export { createRegistry, type Registry } from "./registry.ts";
 export {
   HUB,

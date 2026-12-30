@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
   createEventBus,
+  createFileStore,
   createRegistry,
   defineFeature,
   defineVerb,
@@ -14,6 +15,7 @@ import {
   VerbFailure,
 } from "../index.ts";
 import {
+  byteRange,
   createApp,
   createPairing,
   PERSON_HEADER,
@@ -106,6 +108,88 @@ describe("GET /api/appearance.css", () => {
     expect((await asked("same-site")).status).toBe(403);
     expect((await asked("same-origin")).status).toBe(200);
     expect((await asked("none")).status).toBe(200);
+  });
+});
+
+describe("GET /api/files/:id (core's file store)", () => {
+  const VIDEO = Buffer.concat([
+    Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84]),
+    Buffer.from("webm"),
+    Buffer.alloc(100, 7),
+  ]);
+  async function served() {
+    const d = deps();
+    const files = createFileStore({ root: mkdtempSync(join(tmpdir(), "route-")), db: d.db });
+    const registry = createRegistry(
+      [defineFeature({ name: "demo", description: "A demo.", verbs: [] })],
+      {
+        files,
+      },
+    );
+    const app = createApp({ ...d, registry }).app;
+    const video = await files
+      .of("demo")
+      .put("o", "clip.webm", { bytes: VIDEO }, { maxBytes: 1000 });
+    const notes = await files
+      .of("demo")
+      .put("o", "notes.txt", { bytes: Buffer.from("hi") }, { maxBytes: 9 });
+    const off = await files.of("gone").put("o", "clip.webm", { bytes: VIDEO }, { maxBytes: 1000 });
+    return { app, video, notes, off };
+  }
+
+  it("serves a running feature's video by id, whole or by range, with headers that run nothing", async () => {
+    const { app, video } = await served();
+    const whole = await app.request(`/api/files/${video.id}`);
+    expect(whole.status).toBe(200);
+    expect(Buffer.from(await whole.arrayBuffer())).toEqual(VIDEO);
+    expect(Object.fromEntries(whole.headers)).toMatchObject({
+      "content-type": "video/webm",
+      "content-length": String(VIDEO.length),
+      "accept-ranges": "bytes",
+      "x-content-type-options": "nosniff",
+      "content-security-policy": "default-src 'none'; sandbox",
+      "content-disposition": "inline",
+      "cache-control": "private, max-age=31536000, immutable",
+    });
+
+    const part = await app.request(`/api/files/${video.id}`, { headers: { range: "bytes=4-11" } });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe(`bytes 4-11/${VIDEO.length}`);
+    expect(Buffer.from(await part.arrayBuffer())).toEqual(VIDEO.subarray(4, 12));
+    const past = await app.request(`/api/files/${video.id}`, { headers: { range: "bytes=999-" } });
+    expect(past.status).toBe(416);
+    expect(past.headers.get("content-range")).toBe(`bytes */${VIDEO.length}`);
+
+    const head = await app.request(`/api/files/${video.id}`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-length")).toBe(String(VIDEO.length));
+  });
+
+  it("is a 404 for anything else: not media, a feature that isn't running, an unknown id", async () => {
+    const { app, notes, off } = await served();
+    for (const id of [notes.id, off.id, "00000000-0000-0000-0000-000000000000", "..%2Fx"]) {
+      expect((await app.request(`/api/files/${id}`)).status).toBe(404);
+    }
+  });
+});
+
+describe("byteRange", () => {
+  it.each([
+    ["bytes=0-", [0, 99]],
+    ["bytes=4-11", [4, 11]],
+    ["bytes=90-9999", [90, 99]],
+    ["bytes=-3", [97, 99]],
+    ["bytes=-999", [0, 99]],
+    ["bytes=100-", "unsatisfiable"],
+    ["bytes=5-2", null],
+    ["BYTES=1-2", [1, 2]],
+    ["bytes=-0", "unsatisfiable"],
+    ["bytes=0-1,4-5", null],
+    ["items=0-1", null],
+    ["bytes=-", null],
+    [undefined, null],
+  ] as const)("%s of 100 bytes is %j", (header, want) => {
+    expect(byteRange(header, 100)).toEqual(want);
   });
 });
 

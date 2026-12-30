@@ -8,6 +8,7 @@ import { z } from "zod";
 import { builtinVerbs, HUB } from "./builtins.ts";
 import { checkRegistrations } from "./customisation.ts";
 import type { Feature } from "./feature.ts";
+import type { FileStore } from "./files.ts";
 import { memorySecretBackend, type SecretBackend } from "./secrets.ts";
 import type { FeatureSwitches } from "./switches.ts";
 import type { Verb } from "./verbs.ts";
@@ -22,6 +23,8 @@ export type Registry = {
    * as `ctx.secrets`; nothing else reads it.
    */
   secrets: SecretBackend;
+  /** The hub's file store (`files.ts`), when it has one; core hands each feature its part as `ctx.files`. */
+  files?: FileStore;
   /**
    * Adds these features and their verbs, all or none; throws when one doesn't
    * fit. `order` (feature names) puts the running features in that order, as
@@ -43,6 +46,8 @@ export function createRegistry(
     switches?: FeatureSwitches;
     /** Where secrets are kept (default: in memory, so only the real server touches the Keychain or a file). */
     secrets?: SecretBackend;
+    /** The file store (default: none, so only a hub given a folder writes files). */
+    files?: FileStore;
   } = {},
 ): Registry {
   const byName = new Map<string, Feature>();
@@ -124,7 +129,7 @@ export function createRegistry(
   const builtins = builtinVerbs(() => [...byName.values()], options.switches);
   add(features);
   const secrets = options.secrets ?? memorySecretBackend();
-  return { features: byName, verbs, add, remove, secrets };
+  return { features: byName, verbs, add, remove, secrets, files: options.files };
 }
 
 /**

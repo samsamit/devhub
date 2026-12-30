@@ -19,6 +19,7 @@ const plan: Page = {
   revision: 3,
   ticket: { id: "t2", key: "T-2" },
   chats: [],
+  files: [],
   createdBy: null,
   updatedBy: null,
   createdAt: "2026-12-01T00:00:00Z",

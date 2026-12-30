@@ -50,6 +50,7 @@ function page(id: string, over: Partial<Page> = {}): Page {
     revision: 1,
     ticket: null,
     chats: [],
+    files: [],
     createdBy: "s1",
     updatedBy: "s1",
     createdAt: "2026-12-03T09:00:00.000Z",

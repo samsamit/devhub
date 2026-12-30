@@ -323,6 +323,7 @@ export {
   type RequestEntry,
   type RequestProps,
 } from "./requests.ts";
+export { setControls, useItemControl, type ControlProps, type ItemControl } from "./controls.ts";
 export { itemActionsFor, setItemActions, useItemActions } from "./item-actions.ts";
 export { openItemTab, setTabs, useItemTab, useTabs } from "./tabs.ts";
 export {

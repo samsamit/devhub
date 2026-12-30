@@ -6,6 +6,7 @@ import {
   createLayoutStore,
   defineFeatureUi,
   useBadges,
+  useItemControl,
   useItemRequests,
   useToolViews,
   type FeatureUi,
@@ -263,6 +264,30 @@ it("adds and drops what shows an item's requests as its feature is switched on a
       features: [{ name: "fake-requests", description: "Again." }],
     });
     expect(renders).toBe(before);
+    hub.send({ type: "hub.features", features: [] });
+    expect(screen.getByText("none")).toBeTruthy();
+    stop();
+  } finally {
+    delete installedUis[fake];
+  }
+});
+
+it("adds and drops the control for an item as its feature is switched on and off", () => {
+  const fake = "../../features/fake-control/ui/index.tsx";
+  installedUis[fake] = defineFeatureUi({
+    controls: [{ on: "session", Control: ({ id }) => <span>runs {id}</span> }],
+  });
+  try {
+    const hub = fakeHub();
+    function Outlet() {
+      const Control = useItemControl("session");
+      return Control ? <Control id="s1" /> : <p>none</p>;
+    }
+    render(<Outlet />);
+    expect(screen.getByText("none")).toBeTruthy();
+    const stop = followFeatureUis(hub.listen, createLayoutStore(null));
+    hub.send({ type: "hub.features", features: [{ name: "fake-control", description: "On." }] });
+    expect(screen.getByText("runs s1")).toBeTruthy();
     hub.send({ type: "hub.features", features: [] });
     expect(screen.getByText("none")).toBeTruthy();
     stop();

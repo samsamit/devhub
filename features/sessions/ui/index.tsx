@@ -29,6 +29,7 @@ import { projectNamesStore, sessionsStore } from "./data.ts";
 import { NeedsYouDialog, QueueCount } from "./NeedsYou.tsx";
 import { ProjectUnread } from "./ProjectUnread.tsx";
 import { SearchRow } from "./SearchRow.tsx";
+import { sessionModel } from "./SessionModel.tsx";
 import { SessionView } from "./SessionView.tsx";
 import { treeKeyHints } from "./tree-nav.ts";
 import { sessionsTree } from "./tree-part.ts";
@@ -55,6 +56,8 @@ export default defineFeatureUi({
   badges: [{ on: "project", Badge: ProjectUnread }],
   // What waits in a session, for a view that shows it as part of something (a room's chat).
   requests: [sessionRequests],
+  // What it runs on and the way to change that, for the same views (a room's composer and crew).
+  controls: [sessionModel],
   settings: [
     {
       id: PROVIDERS_SETTINGS,

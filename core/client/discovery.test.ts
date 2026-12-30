@@ -89,18 +89,20 @@ it("collects the enabled features' badges by the item kind they go on", () => {
   expect(collectFeatureUis({}, []).badges.size).toBe(0);
 });
 
-it("collects what waits on items by their kind; the first running feature naming one wins", () => {
+it("collects items' requests and control by their kind; the first running feature naming one wins", () => {
   const entry = { on: "session", read: () => [], subscribe: () => () => {}, Request: () => null };
+  const control = { on: "session", Control: () => null };
   const ui = collectFeatureUis(
     {
-      [path("off")]: defineFeatureUi({ requests: [{ ...entry }] }),
-      [path("a")]: defineFeatureUi({ requests: [entry] }),
-      [path("b")]: defineFeatureUi({ requests: [{ ...entry }] }),
+      [path("off")]: defineFeatureUi({ requests: [{ ...entry }], controls: [{ ...control }] }),
+      [path("a")]: defineFeatureUi({ requests: [entry], controls: [control] }),
+      [path("b")]: defineFeatureUi({ requests: [{ ...entry }], controls: [{ ...control }] }),
     },
     ["a", "b"],
   );
   expect(ui.requests.get("session")).toBe(entry);
   expect(ui.requests.size).toBe(1);
+  expect(ui.controls.get("session")).toBe(control);
 });
 
 it("collects the enabled features' item menu entries by kind and order (T-38)", () => {

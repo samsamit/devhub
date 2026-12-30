@@ -1,8 +1,14 @@
 // The room's crew (docs/specs/room-one-chat.md 5.1), in its header's popover:
-// each member's status, what it is doing now and its turns, Add member, Remove,
+// each member's status, what it is doing now and its turns, its model and effort, Add member, Remove,
 // and those who left. A click opens a member's session on the right.
 
-import { openView, useItem, useItemState, type ItemStore } from "@dev-hub/core/client";
+import {
+  openView,
+  useItem,
+  useItemControl,
+  useItemState,
+  type ItemStore,
+} from "@dev-hub/core/client";
 import { Button, RowMenus, cn, type RowAction } from "@dev-hub/core/ui";
 import { SquareArrowOutUpRightIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
 import { useMemo, useState, useSyncExternalStore } from "react";
@@ -80,6 +86,7 @@ export function CrewList(props: {
       person={who(m.name)}
       progress={p}
       onOpened={props.onOpened}
+      configurable={room.status !== "closed" && !m.removedAt}
       onRemove={
         changeable && m.name !== LEAD && !m.removedAt ? () => props.onRemove(m.name) : undefined
       }
@@ -119,10 +126,13 @@ function MemberRow(props: {
   person: Person;
   progress: MemberProgress;
   onOpened: () => void;
+  /** It still works in the room: its model and effort can change. */
+  configurable: boolean;
   /** The person's Remove, for a member they may remove now. */
   onRemove?: () => void;
 }) {
   const { member, person, progress } = props;
+  const ModelControl = useItemControl("session");
   const open = () => {
     if (!member.sessionId) return;
     openView({ kind: "session", params: { id: member.sessionId } }, "right");
@@ -205,6 +215,15 @@ function MemberRow(props: {
           <span className="text-status-warning">
             {session.permissionMode} mode: takes only your messages
           </span>
+        )}
+        {ModelControl && props.configurable && member.sessionId && (
+          // Its icon stands under the name's first letter, its label after it.
+          <div className="-ms-2 flex min-w-0 flex-wrap items-center">
+            <ModelControl
+              id={member.sessionId}
+              whose={member.name === LEAD ? "The lead" : member.name}
+            />
+          </div>
         )}
       </div>
     </div>

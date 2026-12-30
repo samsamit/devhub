@@ -4,6 +4,7 @@
 
 import type { ProposalEditor } from "./proposal-editors.ts";
 import type { NeedsYouKind } from "./needs-you.ts";
+import type { ItemControl } from "./controls.ts";
 import type { ItemRequests } from "./requests.ts";
 import type { ComponentType, ReactNode } from "react";
 import { collectCommands } from "./commands.ts";
@@ -65,6 +66,8 @@ export type ShellUi = {
   badges: ReadonlyMap<string, readonly BadgeComponent[]>;
   /** What waits on items, by their kind; the first feature naming a kind wins. */
   requests: ReadonlyMap<string, ItemRequests>;
+  /** Controls for items, by their kind; the first feature naming a kind wins. */
+  controls: ReadonlyMap<string, ItemControl>;
   /** Menu entries by the item kind they go on, by `order` (then the enabled list's order). */
   itemActions: ReadonlyMap<string, readonly ItemActions[]>;
   /** Tabs by the item kind they go on, by `order` (then the enabled list's order); ids unique per kind. */
@@ -154,6 +157,10 @@ export function collectFeatureUis(
   for (const entry of uis.flatMap(({ ui }) => ui.requests ?? [])) {
     if (!requests.has(entry.on)) requests.set(entry.on, entry);
   }
+  const controls = new Map<string, ItemControl>();
+  for (const entry of uis.flatMap(({ ui }) => ui.controls ?? [])) {
+    if (!controls.has(entry.on)) controls.set(entry.on, entry);
+  }
   const itemActions = new Map<string, ItemActions[]>();
   for (const entry of uis.flatMap(({ ui }) => ui.itemActions ?? [])) {
     itemActions.set(entry.on, [...(itemActions.get(entry.on) ?? []), entry]);
@@ -226,6 +233,7 @@ export function collectFeatureUis(
     startView,
     badges,
     requests,
+    controls,
     itemActions,
     tabs,
     toolViews,

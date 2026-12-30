@@ -33,7 +33,7 @@ import {
   sessionRowShows,
 } from "./section-state.ts";
 import { nodeId } from "./sidebar.ts";
-import { canStopSession, isWorking } from "./status.tsx";
+import { canStopSession, hasOwnQuery, isWorking } from "./status.tsx";
 
 /** ⌘⇧O / Ctrl+Shift+O: free in Chrome, Safari and Firefox pages (⌘N and ⌘T belong to the browser). */
 export const NEW_SESSION_SHORTCUT = "mod+shift+o";
@@ -45,9 +45,6 @@ function current(ctx: CommandContext) {
   if (ctx.view?.kind !== "session") return undefined;
   return sessionsStore.getState().items.get(ctx.view.params.id ?? "");
 }
-
-const ownQuery = (s: { kind: string; claudeSessionId: string | null }) =>
-  s.kind === "session" || s.claudeSessionId !== null;
 
 export function newSession() {
   openView({ kind: "sessions.new", params: {} }, "center");
@@ -153,7 +150,7 @@ export const sessionCommands: FeatureCommand[] = [
     shortcut: "s i",
     when: (ctx) => {
       const s = current(ctx);
-      return s !== undefined && isWorking(s.status) && ownQuery(s);
+      return s !== undefined && isWorking(s.status) && hasOwnQuery(s);
     },
     run: (ctx) => {
       const s = current(ctx);
@@ -184,7 +181,8 @@ export const sessionCommands: FeatureCommand[] = [
     keywords: ["opus", "sonnet", "haiku"],
     shortcut: "s m",
     when: (ctx) =>
-      ctx.view?.kind === "sessions.new" || (current(ctx) !== undefined && ownQuery(current(ctx)!)),
+      ctx.view?.kind === "sessions.new" ||
+      (current(ctx) !== undefined && hasOwnQuery(current(ctx)!)),
     run: (ctx) => pickerRequest.set({ pane: ctx.pane, which: "model" }),
   },
   {
@@ -195,7 +193,8 @@ export const sessionCommands: FeatureCommand[] = [
     keywords: ["thinking", "reasoning"],
     shortcut: "s e",
     when: (ctx) =>
-      ctx.view?.kind === "sessions.new" || (current(ctx) !== undefined && ownQuery(current(ctx)!)),
+      ctx.view?.kind === "sessions.new" ||
+      (current(ctx) !== undefined && hasOwnQuery(current(ctx)!)),
     run: (ctx) => pickerRequest.set({ pane: ctx.pane, which: "effort" }),
   },
 ];

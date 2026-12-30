@@ -500,27 +500,35 @@ export function useCatalog(projectId: string): CatalogLoad {
   return useSyncExternalStore(entry.load.subscribe, entry.load.get, entry.load.get);
 }
 
+type RunsOn = Pick<SessionSummary, "id" | "model" | "effort" | "status" | "live">;
+
 /**
- * What a running session reports it runs on (sessions.applied), asked again
- * whenever `key` changes (its model, effort or status); null until it answers,
- * and for a session that isn't running.
+ * What a running session reports its next turn runs on (sessions.applied), asked
+ * again whenever its model, effort, status or process changes; null until it
+ * answers, and for a session that isn't running.
  */
-export function useApplied(sessionId: string | undefined, key: string): CatalogDefaults | null {
-  const asked = `${sessionId}|${key}`;
-  const [answer, setAnswer] = useState<{ asked: string; applied: CatalogDefaults | null }>();
+export function useApplied(session: RunsOn | undefined): CatalogDefaults | null {
+  const sessionId = session?.id;
+  const choice = `${sessionId}|${session?.model}|${session?.effort}`;
+  const asked = `${choice}|${session?.status}|${session?.live === true}`;
+  const [answer, setAnswer] = useState<{
+    choice: string;
+    applied: CatalogDefaults | null;
+  }>();
   useEffect(() => {
     if (!sessionId) return;
     let live = true;
     callVerb<{ applied: CatalogDefaults | null }>("sessions.applied", { id: sessionId }).then(
-      (r) => live && setAnswer({ asked, applied: r.applied }),
-      () => live && setAnswer({ asked, applied: null }),
+      (r) => live && setAnswer({ choice, applied: r.applied }),
+      () => live && setAnswer({ choice, applied: null }),
     );
     return () => {
       live = false;
     };
-  }, [sessionId, asked]);
-  // An answer to an earlier question may name what was just changed.
-  return answer?.asked === asked ? answer.applied : null;
+  }, [sessionId, choice, asked]);
+  // An answer from before a change of model or effort may name what was just changed; one from
+  // before a change of status stands until the next is in.
+  return answer?.choice === choice ? answer.applied : null;
 }
 
 /** Files and folders in a project matching `query` (projects.files), for @-mentions. */

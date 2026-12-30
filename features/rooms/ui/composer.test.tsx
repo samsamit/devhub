@@ -7,6 +7,7 @@ import {
   pickable,
   resetChatDrafts,
   setContextKinds,
+  setControls,
   type ContextOption,
 } from "@dev-hub/core/client";
 import { Button, TooltipProvider } from "@dev-hub/core/ui";
@@ -72,6 +73,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   setContextKinds([]);
+  setControls(new Map());
   callVerb.mockReset();
 });
 
@@ -294,6 +296,31 @@ it("gives the text and recipient back when the post fails, and drops one who lef
 it("goes to everyone in a room with no lead of its own", () => {
   setup({ ...room, members: room.members.filter((m) => m.name !== "lead") } as Room);
   expect(recipient().textContent).toContain("To everyone");
+});
+
+it("offers the lead's model while the message goes to the lead", () => {
+  setControls(
+    new Map([
+      [
+        "session",
+        {
+          on: "session",
+          Control: (p) => (
+            <Button onClick={() => p.onError!("refused")}>{`${p.whose} runs ${p.id}`}</Button>
+          ),
+        },
+      ],
+    ]),
+  );
+  const { type } = setup();
+  fireEvent.click(screen.getByText("The lead runs s0"));
+  // Outside the box, which is dimmed while it is empty.
+  const alert = screen.getByRole("alert");
+  expect(alert.textContent).toContain("refused");
+  expect(alert.closest("[data-slot=input-group]")).toBeNull();
+  type("@planner hi");
+  expect(screen.queryByText(/runs/)).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("records attached context as sent for the lead and everyone, not for one member", async () => {

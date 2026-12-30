@@ -16,6 +16,7 @@ import {
   useContextDraft,
   useContextSearch,
   useItem,
+  useItemControl,
   useItemState,
   useKeptState,
   type ItemStore,
@@ -118,6 +119,10 @@ export function RoomComposer({ room }: { room: Room }) {
   const [picked, setPicked] = useKeptState<string | null>(chatKey(chat), "to", null);
   const to = picked !== null && (picked === ALL || people.includes(picked)) ? picked : usual;
   const setTo = (name: string) => setPicked(name === usual ? null : name);
+  // The lead's model and effort, where a session has its own; a member's is in the crew.
+  const ModelControl = useItemControl("session");
+  const leadSession = to === LEAD ? leadSessionOf(room) : null;
+  const [modelError, setModelError] = useState<string>();
   const toLabel = to === ALL ? "everyone" : who(to).label;
   const [caret, setCaret] = useState(text.length);
   const [busy, setBusy] = useState(false);
@@ -399,6 +404,14 @@ export function RoomComposer({ room }: { room: Room }) {
                     : "Pick context: click tickets, sessions, rooms, pages or files to attach them (or type @)"}
                 </TooltipContent>
               </Tooltip>
+              {ModelControl && leadSession && (
+                <ModelControl
+                  key={leadSession}
+                  id={leadSession}
+                  whose="The lead"
+                  onError={setModelError}
+                />
+              )}
               <InputGroupButton
                 variant="default"
                 size="icon-xs"
@@ -471,6 +484,12 @@ export function RoomComposer({ room }: { room: Room }) {
           onSend={() => send(true)}
           onCancel={() => setAsking(false)}
         />
+      )}
+      {/* Under the box, not in its toolbar: an empty box is dimmed, and the reason with it. */}
+      {modelError && leadSession && (
+        <p role="alert" className="text-sm text-status-danger">
+          The lead's model and effort didn't change: {modelError}
+        </p>
       )}
       {error && (
         <p role="alert" className="text-sm text-status-danger">

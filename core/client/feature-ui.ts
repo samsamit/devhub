@@ -8,6 +8,7 @@
 
 import type { ProposalEditor } from "./proposal-editors.ts";
 import type { NeedsYouKind } from "./needs-you.ts";
+import type { ItemControl } from "./controls.ts";
 import type { ItemRequests } from "./requests.ts";
 import type { ComponentType, ReactNode } from "react";
 import type { RowAction } from "../ui/custom/RowMenus.tsx";
@@ -410,6 +411,11 @@ export type FeatureUi = {
    * other features' views of them; those read it with `useItemRequests(on)`.
    */
   requests?: ItemRequests[];
+  /**
+   * A compact control for the feature's own items (a session's model and
+   * effort), for other features' views of them; those draw it with `useItemControl(on)`.
+   */
+  controls?: ItemControl[];
   /** Menu entries on other features' items; their menus read them with `useItemActions(on)`. */
   itemActions?: ItemActions[];
   /** Tabs on other features' views of items; those views read them with `useTabs(on)`. */

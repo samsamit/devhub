@@ -184,7 +184,9 @@ request that needs it and never shown again (ADR 0001).
   render, and shows what waits for the person on its own items in another
   feature's view through `requests` (`{ on: "session", read, subscribe,
   Request }`, `useItemRequests`; a room's chat,
-  `docs/specs/room-one-chat.md` 5.4), and adds a tab to another feature's view
+  `docs/specs/room-one-chat.md` 5.4), offers the control for what its items run
+  on there through `controls` (`{ on: "session", Control }`, `useItemControl`;
+  a session's model and effort in its room, 5.6), and adds a tab to another feature's view
   through `tabs` (`{ on: "ticket", id, Panel, useShown }`, `openItemTab`; the
   ticket page's Pull request tab, `docs/specs/ticket-page.md`), and adds what waits only for the
   person to Needs you through `needsYou` (a kind of item with its own card:

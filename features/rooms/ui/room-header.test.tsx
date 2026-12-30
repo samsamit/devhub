@@ -2,7 +2,7 @@
 // The room's header: its state, goal, crew (each member's status, now and turns,
 // add and remove) and "…" (docs/specs/room-one-chat.md 5.1).
 
-import { createItemStore, fromItems, setMentions } from "@dev-hub/core/client";
+import { createItemStore, fromItems, setControls, setMentions } from "@dev-hub/core/client";
 import { Button } from "@dev-hub/core/ui";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -42,7 +42,10 @@ beforeEach(() => {
     fromItems([{ id: "s2", line: "Read policy.ts", at: "2026-12-11T09:00:00Z" }], (a) => a.id),
   );
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  setControls(new Map());
+});
 
 const room = {
   id: "r1",
@@ -134,6 +137,26 @@ it("lists the crew, the lead first: each one's status, what it does now and its 
   fireEvent.click(within(crew).getByRole("button", { name: "planner" }));
   expect(hub.opened).toEqual([[{ kind: "session", params: { id: "s2" } }, "right"]]);
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Crew" })).toBeNull());
+});
+
+it("offers the model of each one at work in the room, not of those who left or a closed room", async () => {
+  setControls(
+    new Map([
+      ["session", { on: "session", Control: (p) => <span>{`${p.whose} runs ${p.id}`}</span> }],
+    ]),
+  );
+  const left = { name: "old", role: "r", sessionId: "s3", removedAt: "2026-12-15T09:00:00Z" };
+  const of = { ...room, members: [...room.members, left] } as Room;
+  const offered = async () =>
+    within(await crewPopover())
+      .queryAllByText(/ runs /)
+      .map((e) => e.textContent);
+  header(of);
+  // critic's session hasn't started.
+  expect(await offered()).toEqual(["The lead runs s9", "investigator runs s1", "planner runs s2"]);
+  cleanup();
+  header({ ...of, status: "closed" });
+  expect(await offered()).toEqual([]);
 });
 
 it("says a running member is working before its first tool call reaches the view", async () => {

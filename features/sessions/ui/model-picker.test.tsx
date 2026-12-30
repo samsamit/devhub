@@ -118,7 +118,7 @@ describe("ModelPicker", () => {
   });
 
   it("names what a running session reports it runs on", async () => {
-    renderPicker({ session: { id: "s1", key: "a" } });
+    renderPicker({ session: { id: "s1", model: null, effort: null, status: "idle" } });
     await waitFor(() => expect(button().textContent).toBe("Sonnet 5.5 · Max"));
   });
 

@@ -67,7 +67,7 @@ import { ModelPicker } from "./ModelPicker.tsx";
 import { nextInCycle } from "./permission-mode.ts";
 import { PermissionPicker } from "./PermissionPicker.tsx";
 import { SubagentProgressLine } from "./progress.tsx";
-import { StatusBadge, canStop, canStopSession } from "./status.tsx";
+import { StatusBadge, canStop, canStopSession, hasOwnQuery } from "./status.tsx";
 import { ContextMeter } from "./visibility.tsx";
 import { WaitingSubsessions } from "./WaitingSubsessions.tsx";
 
@@ -360,8 +360,7 @@ export function SessionComposer({
   const chat = useMemo(() => ({ kind: "session" as const, id: session.id }), [session.id]);
   const waiting = session.status === "waiting";
   const working = canStop(session.status);
-  // A subagent running inside its parent has no query of its own to configure or interrupt.
-  const ownQuery = session.kind === "session" || session.claudeSessionId !== null;
+  const ownQuery = hasOwnQuery(session);
   // A session with dev-hub's tools only (a profile) edits nothing: no mode to pick, unless it
   // somehow left the default one and needs a way back.
   const hasMode = ownQuery && (!session.hubToolsOnly || session.permissionMode !== "default");
@@ -405,10 +404,7 @@ export function SessionComposer({
               effort={session.effort}
               note={working ? "Applies from the next turn" : undefined}
               pane={pane}
-              session={{
-                id: session.id,
-                key: `${session.model}|${session.effort}|${session.status}`,
-              }}
+              session={session}
               onChange={(patch) => act(() => configureSession(session.id, patch))}
             />
           </>

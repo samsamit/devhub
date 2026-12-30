@@ -303,6 +303,23 @@ shows it too. Sessions still doesn't know rooms.
 - Closed: "Closed" in the header, no composer, the log readable.
 - 420px wide: the same column, nothing scrolls sideways but code and tables.
 
+### 5.6 Models and effort (T-103)
+
+- The composer has the model and effort picker a session's has, for the lead's
+  session, while the message goes to the lead. With another recipient it goes:
+  beside "To critic" the lead's model would read as critic's.
+- **Crew** shows the same picker on each member still in an open room, the lead
+  included. A role's file gives a member's starting values; a change here stays
+  with the session.
+- It is `sessions.configure`, from the session's next turn, and it names what
+  that turn runs on as Claude Code reports it (`sessions.applied`), a `/model`
+  typed in the session's chat included; a turn under way keeps its model.
+  The "Choose model" and "Choose effort" commands stay with a session's own view. Who may call the verb is as
+  before: this adds the person's way to it, none for agents.
+- Sessions draws it through a core contribution next to `requests`:
+  `controls: { on: "session", Control }`, read with `useItemControl("session")`.
+  With the `sessions` feature off there is no picker.
+
 ## 6. Build order
 
 Each slice is usable alone. The whole is well over 300 lines, so each gets the

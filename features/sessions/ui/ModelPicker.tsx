@@ -46,18 +46,21 @@ export function ModelPicker({
   onChange,
   disabled = false,
   note,
+  whose,
   pane,
   session,
 }: ModelChoice & {
   projectId: string;
-  /** The running session it configures, asked what it runs on; `key` changes ask again. */
-  session?: { id: string; key: string };
+  /** The running session it configures, asked what it runs on. */
+  session?: Parameters<typeof useApplied>[0];
   /** The pane it is in, so the "Choose model" and "Choose effort" commands can open it. */
   pane?: PaneId;
   onChange: (patch: Partial<ModelChoice>) => void;
   disabled?: boolean;
   /** Said at the top of the menu, e.g. "Applies from the next turn". */
   note?: string;
+  /** Whose it is, where that isn't plain from the view: "critic", "The lead". */
+  whose?: string;
 }) {
   const load = useCatalog(projectId);
   const catalog = load.state === "ready" ? load.catalog : undefined;
@@ -78,12 +81,14 @@ export function ModelPicker({
       : EFFORTS;
   const showEffort = efforts.length > 0 || effort !== null;
 
-  const applied = useApplied(session?.id, session?.key ?? "");
+  const applied = useApplied(session);
   const labels = choiceLabels({ model, effort }, catalog, applied);
   const own = choiceLabels({ model: null, effort: null }, catalog);
   const ownEffort = choiceLabels({ model, effort: null }, catalog).effort;
   const short = labels.model ?? (load.state === "error" ? "Model" : "Model…");
   const text = labels.effort ? `${short} · ${labels.effort}` : short;
+
+  const what = whose ? `${whose}'s model and effort` : "Model and effort";
 
   const [open, setOpen] = useState(false);
   const content = useRef<HTMLDivElement>(null);
@@ -124,7 +129,7 @@ export function ModelPicker({
           <DropdownMenuTrigger asChild disabled={disabled}>
             <InputGroupButton
               size="xs"
-              aria-label={`Model and effort: ${labels.detail.join(". ") || short}`}
+              aria-label={`${what}: ${labels.detail.join(". ") || short}`}
               className="min-w-0 max-w-48 text-xs"
             >
               <SlidersHorizontalIcon />
@@ -133,11 +138,10 @@ export function ModelPicker({
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent className="flex flex-col items-start">
-          {labels.detail.length > 0 ? (
-            labels.detail.map((line) => <span key={line}>{line}</span>)
-          ) : (
-            <span>Model and effort</span>
-          )}
+          {(whose || labels.detail.length === 0) && <span>{what}</span>}
+          {labels.detail.map((line) => (
+            <span key={line}>{line}</span>
+          ))}
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent
@@ -152,9 +156,10 @@ export function ModelPicker({
           focusPane(pane);
         }}
       >
-        {note ? (
-          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            {note}
+        {whose || note ? (
+          <DropdownMenuLabel className="flex flex-col text-xs font-normal text-muted-foreground">
+            {whose && <span className="text-foreground">{what}</span>}
+            {note && <span>{note}</span>}
           </DropdownMenuLabel>
         ) : null}
         <DropdownMenuGroup>

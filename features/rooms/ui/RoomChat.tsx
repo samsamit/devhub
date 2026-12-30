@@ -246,8 +246,9 @@ export function RoomChat(props: {
             );
           })}
         </div>
-        {/* Outside the virtualized rows: an answer half typed stays while the person scrolls. */}
-        <div ref={foot} data-log-foot className="mx-auto w-full max-w-content px-4">
+        {/* Outside the virtualized rows: an answer half typed stays while the person scrolls.
+            `relative` keeps the cards' sr-only labels inside the scroller. */}
+        <div ref={foot} data-log-foot className="relative mx-auto w-full max-w-content px-4">
           <RoomRequests asks={asks} who={who} log={viewport} />
         </div>
       </div>

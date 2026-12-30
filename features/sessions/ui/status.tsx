@@ -39,6 +39,10 @@ export const canStopSession = (session: { status: Status; live?: boolean }) =>
   canStop(session.status) ||
   (session.live === true && (session.status === "idle" || session.status === "error"));
 
+/** Whether it has a query of its own to configure or interrupt: not a subagent inside its parent. */
+export const hasOwnQuery = (session: { kind: string; claudeSessionId: string | null }) =>
+  session.kind === "session" || session.claudeSessionId !== null;
+
 export function StatusBadge({ status, className }: { status: Status; className?: string }) {
   return <Badge className={cn(badgeTone[status], className)}>{label[status]}</Badge>;
 }

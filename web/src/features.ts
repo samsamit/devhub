@@ -16,6 +16,7 @@ import {
   setMentions,
   setNeedsYouKinds,
   setProposalEditors,
+  setControls,
   setRequests,
   setTabs,
   setToolViews,
@@ -59,6 +60,7 @@ export function registerFeatureUis(running: readonly string[]): void {
   shellUi = collectFeatureUis(installedUis, running);
   setBadges(shellUi.badges);
   setRequests(shellUi.requests);
+  setControls(shellUi.controls);
   setItemActions(shellUi.itemActions);
   setTabs(shellUi.tabs);
   setToolViews(shellUi.toolViews);

@@ -155,14 +155,18 @@ afterEach(() => {
   act(() => closeSettings({ discard: true }));
 });
 
-it("registers Providers, Notifications, Permissions and Compaction as settings pages, and the default at the foot", () => {
+it("registers Providers, Notifications, Permissions, Compaction and MCP servers as settings pages, and the default at the foot", () => {
   expect(ui.settings?.map((p) => [p.id, p.title, p.group])).toEqual([
     ["sessions.account", "Providers", "General"],
     ["sessions.notifications", "Notifications", "General"],
     ["sessions.permissions", "Permissions", "General"],
     ["sessions.compaction", "Compaction", "Agents"],
+    ["sessions.mcp", "MCP servers", "Agents"],
   ]);
   expect(ui.sidebarFoot?.map((r) => r.id)).toEqual(["sessions.defaultProvider"]);
+  expect(ui.projectSettings?.map((p) => [p.id, p.title])).toEqual([
+    ["sessions.mcp", "MCP servers"],
+  ]);
   expect(ui.palette?.map((p) => p.id)).toContain("sessions.providers");
 });
 

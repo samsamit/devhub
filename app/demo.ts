@@ -17,7 +17,7 @@
 //                  seeded again (stop that demo first); never ~/.dev-hub.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -396,6 +396,59 @@ async function seed() {
     })) as { provider: { id: string } };
     fallbackOrder = [personal.provider.id, work.provider.id];
   }
+
+  // --- MCP servers (docs/specs/mcp-servers.md): what the fake Claude Code lists, with a
+  // switched-off one in billing-api. Names are made up.
+  fake.mcp.servers = [
+    {
+      name: "acme-docs",
+      source: "user",
+      scope: "user",
+      config: { type: "stdio", command: "/usr/local/bin/acme-docs-mcp", args: ["--stdio"] },
+      tools: ["search", "read_page", "list_spaces"].map((name) => ({ name })),
+    },
+    {
+      name: "acme-tracker",
+      source: "user",
+      scope: "user",
+      status: "needs-auth",
+      config: { type: "http", url: "https://mcp.acme-tracker.example/v1" },
+    },
+    {
+      name: "acme-connector",
+      source: "claudeai",
+      scope: "claudeai",
+      status: "needs-auth",
+      config: { type: "claudeai-proxy", url: "https://mcp.acme-connector.example/v1", id: "c1" },
+    },
+    {
+      name: "acme-metrics",
+      source: "local",
+      scope: "local",
+      status: "failed",
+      error: "Connection closed before the server answered: spawn acme-metrics-mcp ENOENT",
+      config: { type: "stdio", command: "acme-metrics-mcp" },
+    },
+    {
+      name: "acme-staging",
+      source: "project",
+      scope: "project",
+      config: { type: "sse", url: "https://staging.acme.example/sse" },
+      tools: [{ name: "deploy_preview" }],
+    },
+    {
+      name: "acme-reviewer",
+      source: "plugin",
+      scope: "dynamic",
+      config: { type: "stdio", command: "node", args: ["reviewer.js"] },
+      tools: [{ name: "review_diff" }, { name: "explain_diff" }],
+    },
+  ];
+  // Keyed by the real path: the project list holds it (/tmp is a link on macOS).
+  fake.mcp.disabled.set(
+    realpathSync(join(home, "projects", "billing-api")),
+    new Set(["acme-staging"]),
+  );
 
   // Waiting on a permission: an edit with a diff.
   let run = await session("billing-api", "Add idempotency keys to POST /invoices");

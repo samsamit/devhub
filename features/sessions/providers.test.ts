@@ -675,7 +675,12 @@ describe("agents and providers", () => {
     expect(of("sessions.providers").agents).toBeUndefined();
     expect(of("sessions.removeProvider")).toMatchObject({ risk: "approve", agents: false });
     for (const name of Object.keys(CHANGING)) expect(of(name).agents, name).toBe(false);
-    expect(feature.verbs.some((v) => v.name.endsWith("Account") || v.secret)).toBe(false);
+    // No verb takes a credential for a provider; only an MCP sign-in's pasted address and a server's config are secrets.
+    expect(
+      feature.verbs.some(
+        (v) => v.name.endsWith("Account") || (v.secret && !v.name.startsWith("sessions.mcp")),
+      ),
+    ).toBe(false);
   });
 
   it("refuses every agent caller changing a provider or moving a session", async () => {

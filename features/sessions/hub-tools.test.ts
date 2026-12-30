@@ -144,6 +144,7 @@ describe("dev-hub tools in a session", () => {
       "mcp__devhub__sessions_external",
       "mcp__devhub__sessions_externalTranscript",
       "mcp__devhub__sessions_list",
+      "mcp__devhub__sessions_mcpServers",
       "mcp__devhub__sessions_pending",
       "mcp__devhub__sessions_search",
       "mcp__devhub__sessions_tokenUse",

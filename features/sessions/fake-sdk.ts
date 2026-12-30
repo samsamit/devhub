@@ -5,6 +5,7 @@
 import type {
   AccountInfo,
   CanUseTool,
+  McpServerStatus,
   ModelInfo,
   Options,
   SlashCommand,
@@ -52,6 +53,10 @@ export type FakeRun = {
   usageAsked: unknown[];
   /** What getContextUsage() answers; it fails while unset. */
   contextUsage?: { totalTokens: number; maxTokens: number };
+  /** The servers this run has switched off (its own state, from what was saved at its start). */
+  mcpDisabled: Set<string>;
+  /** A session's own view of the sign-ins, from its start and its reconnects; a probe reads the shared one. */
+  mcpAuth: Map<string, boolean>;
   /** Servers setMcpServers reports it couldn't connect (it still resolves). */
   mcpErrors?: Record<string, string>;
   /**
@@ -77,6 +82,47 @@ export type FakeRun = {
     input: Record<string, unknown>,
     extra?: { agentID?: string },
   ) => Promise<PermissionResult>;
+};
+
+/** An MCP server the fake Claude Code holds: its status as `mcpServerStatus` reports it once settled. */
+export type FakeMcpServer = Omit<McpServerStatus, "status"> & {
+  status?: McpServerStatus["status"];
+};
+
+/**
+ * The fake's MCP world, shared by every run like the config folder it stands
+ * for: the servers, how many status calls answer "pending" first (a run's own
+ * count), and the disabled names Claude Code saves per project folder.
+ */
+export type FakeMcp = {
+  servers: FakeMcpServer[];
+  pendingCalls: number;
+  disabled: Map<string, Set<string>>;
+  /** Servers whose switching on fails after it was saved (they can't start). */
+  connectFails: Set<string>;
+  /** Every switch fails before it is saved. */
+  refuseToggle: boolean;
+  /** Reconnecting fails with this message. */
+  refuseReconnect: string | null;
+  /** The status request never answers. */
+  hang: boolean;
+  /**
+   * The sign-in state per server (true: signed in, false: signed out), kept in the config
+   * folder like the real token: a probe sees it at once, a session only after it reconnects.
+   */
+  auth: Map<string, boolean>;
+  /** The Claude Code has no sign-in methods (they are untyped in the SDK). */
+  noAuthMethods: boolean;
+  /** `mcpAuthenticate` says the person has nothing to do (already signed in). */
+  authNeedsNoAction: boolean;
+  /** The address `mcpAuthenticate` gives. */
+  authUrl: string;
+  /** Handing over a pasted address fails with an error that holds it, as a careless one could. */
+  submitFails: boolean;
+  /** The status request fails with this message. */
+  breakStatus: string | null;
+  /** The person finished the sign-in in the browser: the server connects. */
+  completeSignIn: (name: string) => void;
 };
 
 /** What the fake Claude Code reports at start-up: two commands and two models. */
@@ -106,6 +152,22 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
   const runs: FakeRun[] = [];
   /** While set, setMcpServers answers only once this settles (to test what waits for it). */
   const hold: { mcp?: Promise<void> } = {};
+  const mcp: FakeMcp = {
+    servers: [],
+    pendingCalls: 0,
+    disabled: new Map(),
+    connectFails: new Set(),
+    refuseToggle: false,
+    refuseReconnect: null,
+    hang: false,
+    auth: new Map(),
+    noAuthMethods: false,
+    authNeedsNoAction: false,
+    authUrl: "http://127.0.0.1:9/acme-sign-in",
+    submitFails: false,
+    breakStatus: null,
+    completeSignIn: (name) => void mcp.auth.set(name, true),
+  };
   /**
    * What getSettings() reports for runs without their own `applied`, and what
    * the usage request answers for runs without their own `usage` (by the
@@ -146,6 +208,8 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
       stoppedTasks: [],
       usageAsked: [],
       mcpServers: {},
+      mcpDisabled: new Set(mcp.disabled.get(options.cwd ?? "") ?? []),
+      mcpAuth: new Map(mcp.auth),
       controls: [],
       refuse: new Set(),
       push: deliver,
@@ -158,6 +222,7 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
           ...extra,
         }) as Promise<PermissionResult>,
     };
+    let statusCalls = 0;
     let mode = options.permissionMode ?? "default";
     /** The PreToolUse hooks' decision: a deny wins over an allow; undefined when none decides. */
     const hooksDecide = async (
@@ -261,6 +326,66 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
         run.mcpServers = servers;
         return { added: Object.keys(servers), removed: [], errors: run.mcpErrors ?? {} };
       },
+      async mcpServerStatus() {
+        if (mcp.hang) await new Promise<never>(() => {});
+        if (mcp.breakStatus) throw new Error(mcp.breakStatus);
+        const settled = (statusCalls += 1) > mcp.pendingCalls;
+        const auth = options.persistSession === false ? mcp.auth : run.mcpAuth;
+        return mcp.servers.map((server) => {
+          const signed = auth.get(server.name);
+          return {
+            ...server,
+            status: run.mcpDisabled.has(server.name)
+              ? ("disabled" as const)
+              : !settled
+                ? ("pending" as const)
+                : signed === undefined
+                  ? (server.status ?? "connected")
+                  : signed
+                    ? ("connected" as const)
+                    : ("needs-auth" as const),
+          };
+        });
+      },
+      async toggleMcpServer(name: string, enabled: boolean) {
+        if (mcp.refuseToggle) throw new Error("not now");
+        run.controls.push({ name: "toggleMcpServer", arg: [name, enabled] });
+        if (enabled) run.mcpDisabled.delete(name);
+        else run.mcpDisabled.add(name);
+        mcp.disabled.set(options.cwd ?? "", new Set(run.mcpDisabled));
+        // Switching on connects the server: one that can't start fails the request, saved or not.
+        if (enabled && mcp.connectFails.has(name)) throw new Error("spawn failed");
+      },
+      async reconnectMcpServer(name: string) {
+        if (mcp.refuseReconnect) throw new Error(mcp.refuseReconnect);
+        if (run.mcpDisabled.has(name)) throw new Error(`enable ${name} before reconnecting`);
+        run.controls.push({ name: "reconnectMcpServer", arg: name });
+        const signed = mcp.auth.get(name);
+        if (signed !== undefined) run.mcpAuth.set(name, signed);
+      },
+      ...(mcp.noAuthMethods
+        ? {}
+        : {
+            async mcpAuthenticate(name: string) {
+              run.controls.push({ name: "mcpAuthenticate", arg: name });
+              if (mcp.authNeedsNoAction) mcp.completeSignIn(name);
+              return {
+                authUrl: mcp.authUrl,
+                requiresUserAction: !mcp.authNeedsNoAction,
+                callbackExpected: true,
+                callbackPort: 9,
+              };
+            },
+            async mcpSubmitOAuthCallbackUrl(name: string, url: string) {
+              if (mcp.submitFails) throw new Error(`could not use ${url}`);
+              run.controls.push({ name: "mcpSubmitOAuthCallbackUrl", arg: [name, url] });
+              mcp.completeSignIn(name);
+            },
+            async mcpClearAuth(name: string) {
+              run.controls.push({ name: "mcpClearAuth", arg: name });
+              mcp.auth.set(name, false);
+            },
+          }),
       initializationResult: () => initialized,
       supportedCommands: async () => catalog.commands,
       async reloadSkills() {
@@ -294,7 +419,7 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
       },
     });
   };
-  return { query, runs, hold, settings };
+  return { query, runs, hold, settings, mcp };
 }
 
 const msg = (value: Record<string, unknown>) => value as unknown as SDKMessage;

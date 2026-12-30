@@ -8,7 +8,13 @@
 
 import { sessionsContext } from "./context.ts";
 import { defineFeatureUi, SETTINGS_GROUPS, useItem } from "@dev-hub/core/client";
-import { BellIcon, CircleUserIcon, FoldVerticalIcon, ShieldCheckIcon } from "lucide-react";
+import {
+  BellIcon,
+  CircleUserIcon,
+  FoldVerticalIcon,
+  PlugIcon,
+  ShieldCheckIcon,
+} from "lucide-react";
 import { PROVIDERS_SETTINGS, AccountWarning } from "./Account.tsx";
 import { ProviderFoot, providersPalette } from "./ProviderFoot.tsx";
 import { ProvidersSettings } from "./ProvidersPage.tsx";
@@ -16,6 +22,13 @@ import { composerKeyHints } from "./composer.ts";
 import { externalStore } from "./external-data.ts";
 import { ExternalView } from "./ExternalView.tsx";
 import { sessionCommands, sessionsPalette } from "./commands.ts";
+import {
+  MCP_KEYWORDS,
+  MCP_PART,
+  MCP_SETTINGS,
+  McpServersSettings,
+  ProjectMcpServers,
+} from "./McpServers.tsx";
 import { NewSessionView } from "./NewSessionView.tsx";
 import { COMPACTION_SETTINGS, CompactionSettings } from "./CompactionSettings.tsx";
 import { PERMISSIONS_SETTINGS, PermissionsSettings } from "./PermissionsSettings.tsx";
@@ -134,6 +147,26 @@ export default defineFeatureUi({
         "summary",
       ],
       Page: CompactionSettings,
+    },
+    {
+      id: MCP_SETTINGS,
+      title: "MCP servers",
+      description: "The MCP servers Claude Code sees for you, with their scope and status.",
+      group: SETTINGS_GROUPS.agents,
+      order: 220,
+      icon: PlugIcon,
+      keywords: MCP_KEYWORDS,
+      Page: McpServersSettings,
+    },
+  ],
+  projectSettings: [
+    {
+      id: MCP_PART,
+      title: "MCP servers",
+      group: "Agents",
+      order: 40,
+      icon: PlugIcon,
+      Part: ProjectMcpServers,
     },
   ],
   views: [

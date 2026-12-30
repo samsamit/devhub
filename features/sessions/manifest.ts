@@ -21,6 +21,17 @@ import { providerMigrations } from "./providers.ts";
 import { folderSessionInfo } from "./transcript-branch.ts";
 import { autoSwitchMigrations } from "./auto-switch.ts";
 import { idleCompactionMigrations } from "./idle-compaction.ts";
+import {
+  mcpAdd,
+  mcpReconnect,
+  mcpRemove,
+  mcpServers,
+  mcpSetEnabled,
+  mcpSignIn,
+  mcpSignInCallback,
+  mcpSignInCancel,
+  mcpSignOut,
+} from "./mcp/verbs.ts";
 import { account } from "./verbs/account.ts";
 import {
   addProvider,
@@ -107,7 +118,7 @@ export function createSessionsFeature(
       "environment, no credential), which one new sessions start on, each one's account and " +
       "usage limits, and which one each session runs on; only the user adds, changes or " +
       "removes one, or moves a session to another, and only the user sets auto-switch (moving a " +
-      "session off a provider closing on a usage limit by itself, at its next turn). Shows each session's context window usage, and its tokens and estimated cost by kind (sessions.tokenUse), and, as the user sets it, compacts a dev-hub agent's idle session (a lead's, a room member's) before its prompt cache expires. Rename, delete (from dev-hub only) and search sessions, and sort them into the " +
+      "session off a provider closing on a usage limit by itself, at its next turn). Lists the MCP servers Claude Code sees per project or user-wide with their status, and the user switches one on or off per project and reconnects one, signs in to or out of a remote one, and adds or removes one (sessions.mcpServers; the new server reaches new sessions). Shows each session's context window usage, and its tokens and estimated cost by kind (sessions.tokenUse), and, as the user sets it, compacts a dev-hub agent's idle session (a lead's, a room member's) before its prompt cache expires. Rename, delete (from dev-hub only) and search sessions, and sort them into the " +
       "user's sidebar groups. Sessions started outside dev-hub in a project's folder are " +
       "listed and readable, and continue in dev-hub as a copy (fork). The user can also run " +
       "a session that works only through dev-hub's verbs, kept to chosen projects (a profile). " +
@@ -145,6 +156,15 @@ export function createSessionsFeature(
         removeProvider,
         setProvider,
         setAutoSwitch,
+        mcpServers,
+        mcpSetEnabled,
+        mcpReconnect,
+        mcpSignIn,
+        mcpSignInCallback,
+        mcpSignInCancel,
+        mcpSignOut,
+        mcpAdd,
+        mcpRemove,
         startWithProfile,
         setProfile,
         bind,

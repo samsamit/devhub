@@ -11,7 +11,15 @@
 
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { accessSync, constants, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import type {
@@ -22,6 +30,7 @@ import type {
   ModelInfo,
   Options,
   PermissionResult,
+  McpServerStatus,
   SDKControlInitializeResponse,
   SDKMessage,
   SDKRateLimitInfo,
@@ -30,9 +39,12 @@ import type {
   SlashCommand,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  runPersonCommand,
   splitContext,
   VerbFailure,
   type AgentTool,
+  type CommandResult,
+  type CommandRun,
   type BuiltInTools,
   type VerbContext,
 } from "@dev-hub/core";
@@ -42,6 +54,7 @@ import {
   progressSummariesOn,
   toolCallSummariesOn,
 } from "./customisations.ts";
+import type { McpHost, McpQuery } from "./mcp/seam.ts";
 import { z } from "zod";
 import {
   EFFORTS,
@@ -188,6 +201,12 @@ export type QueryFn = (params: {
   applyFlagSettings?(settings: { effortLevel?: Effort | null }): Promise<void>;
   /** The permission mode from now on, the running turn included. */
   setPermissionMode?(mode: PermissionMode): Promise<unknown>;
+  /** The MCP servers the CLI holds and their state (typed in the SDK; no model turn). */
+  mcpServerStatus?(): Promise<McpServerStatus[]>;
+  /** Switches a server on or off; the CLI saves it per project in its config folder. */
+  toggleMcpServer?(serverName: string, enabled: boolean): Promise<void>;
+  /** Connects a failed or signed-out server again; refused for a disabled one. */
+  reconnectMcpServer?(serverName: string): Promise<void>;
   /** The commands and skills available now (they can change mid-session). */
   supportedCommands?(): Promise<SlashCommand[]>;
   /** Re-reads skills from disk and lists them: the commands Claude can load by name (its Skill tool). */
@@ -281,6 +300,18 @@ export type HostOptions = {
   sdkVersion?: string;
   /** How long after start-up sessions a restart cut off resume; default RESUME_DELAY_MS. */
   resumeDelayMs?: number;
+  /** An empty folder a user-wide MCP check runs in; default `${DEV_HUB_HOME}/mcp-probe`. */
+  mcpProbeDir?: string;
+  /** How often an MCP check looks for servers still starting, and how long it waits; tests shorten them. */
+  mcpPollMs?: number;
+  mcpWaitMs?: number;
+  /** How long past the wait a check may take altogether before it is given up. */
+  mcpMarginMs?: number;
+  /** How long a sign-in waits for the person, and how often it looks meanwhile. */
+  mcpFlowMs?: number;
+  mcpFlowPollMs?: number;
+  /** Runs `claude mcp add-json` and `remove` (a test's stand-in); default core's `runPersonCommand`. */
+  mcpCommand?: (run: CommandRun) => Promise<CommandResult>;
   /** A minute's length for idle compaction's timers (idle-compaction.ts); tests shorten it. */
   minuteMs?: number;
   /**
@@ -337,6 +368,8 @@ type Live = {
   query?: ReturnType<QueryFn>;
   done?: Promise<void>;
   stopping: boolean;
+  /** It runs on dev-hub's MCP server alone (a profile's): the user's servers aren't its own. */
+  strictMcp: boolean;
   /** A forked subagent's seed went out with this query's first message. */
   seeded: boolean;
   /** The user interrupted the current turn: a query that ends now ended for that. */
@@ -1651,6 +1684,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       }),
       pending: new Map(),
       stopping: false,
+      strictMcp: false,
       seeded: false,
       interrupted: false,
       droppedResult: null,
@@ -1685,6 +1719,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     const profile = store.getProfile(session.id);
     const role = store.getRole(session.id);
     const tools = toolsFor(session);
+    const makeup = withoutQuestions(makeupOptions(profile, role, session, brief), session.contact);
+    l.strictMcp = makeup.strictMcpConfig === true;
     const query = options.query({
       prompt: l.inbox.messages,
       options: {
@@ -1726,7 +1762,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         // with, and a plugin folder may grow hooks or MCP servers it must not run.
         ...(plugins.length > 0 ? { plugins } : {}),
         // Its profile's or role's prompt and built-in tools, its model and effort.
-        ...withoutQuestions(makeupOptions(profile, role, session, brief), session.contact),
+        ...makeup,
         ...(session.claudeSessionId ? { resume: session.claudeSessionId } : {}),
         // Always given, so the user's terminal defaultMode doesn't apply: dev-hub asks in
         // its own UI. Bypass is allowed as an option so the user can switch to it live;
@@ -1816,29 +1852,26 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
   }
 
   /**
-   * Starts a short `claude` just to read its answer to initialize: no prompt,
-   * hooks, tools or MCP servers, no transcript. stopAll ends it.
+   * Starts a short `claude` with no prompt, hooks or tools and no transcript,
+   * hands its query to `use` and closes it after; stopAll ends it. It runs
+   * on dev-hub's MCP server alone (none of the user's), unless `mcp` asks for
+   * the user's own MCP config: those servers then start, as in a real launch.
    */
-  async function probeInit(
+  async function withProbe<T>(
     cwd: string,
     settingSources: NonNullable<Options["settingSources"]>,
-    plugins: SdkPluginConfig[] = [],
-    provider: StoredProvider | undefined = providers.byDefault(),
-    withUsage = false,
-  ): Promise<
-    Pick<SDKControlInitializeResponse, "account" | "commands" | "models"> & {
-      defaults: CatalogDefaults;
-      skills: ReadonlySet<string> | null;
-    }
-  > {
+    plugins: SdkPluginConfig[],
+    provider: StoredProvider | undefined,
+    mcp: boolean,
+    use: (query: ReturnType<QueryFn>, abort: AbortController) => Promise<T>,
+  ): Promise<T> {
     const abort = new AbortController();
     probes.add(abort);
     let query: ReturnType<QueryFn> | undefined;
-    let timer: NodeJS.Timeout | undefined;
     try {
       if (!provider) throw new VerbFailure("dev-hub has no Claude provider to run on");
       const { claude, env, extraArgs } = startOf(provider);
-      if (abort.signal.aborted) throw new Error("dev-hub is stopping");
+      if (closing || abort.signal.aborted) throw new VerbFailure("dev-hub is stopping");
       // No message ever goes in; the input ends with the probe.
       const idle = createInbox();
       abort.signal.addEventListener("abort", () => idle.close());
@@ -1854,8 +1887,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           settingSources,
           ...(plugins.length > 0 ? { plugins } : {}),
           settings: { disableAllHooks: true },
-          strictMcpConfig: true,
-          mcpServers: {},
+          ...(mcp ? {} : { strictMcpConfig: true, mcpServers: {} }),
           tools: [],
         },
       });
@@ -1867,33 +1899,56 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           // Closed below; nothing to report.
         }
       })();
-      if (!query.initializationResult) throw new Error("this Agent SDK can't read its start-up");
-      const init = await Promise.race([
-        query.initializationResult(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("Claude Code didn't answer in time")),
-            PROBE_WAIT_MS,
-          );
-          abort.signal.addEventListener("abort", () => reject(new Error("dev-hub is stopping")));
-        }),
-      ]);
-      noteInit(provider.id, init);
-      // A provider probe also reads its usage windows, so they show before any turn.
-      // readUsage gives up after USAGE_WAIT_MS on its own.
-      if (withUsage) await readUsage(provider.id, query, true);
-      // Asked of a query with no model or effort of its own: Claude Code's defaults.
-      const applied = await appliedOf(query, PROBE_WAIT_MS);
-      // DEV_HUB_MODEL stands in for the model, as in new sessions; the effort
-      // Claude Code reported was for its own model, so it isn't claimed for this one.
-      const defaults = options.model ? { model: options.model, effort: null } : applied;
-      return { ...init, defaults, skills: await skillsOf(query) };
+      return await use(query, abort);
     } finally {
-      clearTimeout(timer);
       probes.delete(abort);
       abort.abort();
       query?.close();
     }
+  }
+
+  /** Starts a short `claude` just to read its answer to initialize (see `withProbe`). */
+  function probeInit(
+    cwd: string,
+    settingSources: NonNullable<Options["settingSources"]>,
+    plugins: SdkPluginConfig[] = [],
+    provider: StoredProvider | undefined = providers.byDefault(),
+    withUsage = false,
+  ): Promise<
+    Pick<SDKControlInitializeResponse, "account" | "commands" | "models"> & {
+      defaults: CatalogDefaults;
+      skills: ReadonlySet<string> | null;
+    }
+  > {
+    return withProbe(cwd, settingSources, plugins, provider, false, async (query, abort) => {
+      let timer: NodeJS.Timeout | undefined;
+      try {
+        if (!query.initializationResult) throw new Error("this Agent SDK can't read its start-up");
+        const init = await Promise.race([
+          query.initializationResult(),
+          new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => reject(new Error("Claude Code didn't answer in time")),
+              PROBE_WAIT_MS,
+            );
+            abort.signal.addEventListener("abort", () => reject(new Error("dev-hub is stopping")));
+          }),
+        ]);
+        const id = provider!.id;
+        noteInit(id, init);
+        // A provider probe also reads its usage windows, so they show before any turn.
+        // readUsage gives up after USAGE_WAIT_MS on its own.
+        if (withUsage) await readUsage(id, query, true);
+        // Asked of a query with no model or effort of its own: Claude Code's defaults.
+        const applied = await appliedOf(query, PROBE_WAIT_MS);
+        // DEV_HUB_MODEL stands in for the model, as in new sessions; the effort
+        // Claude Code reported was for its own model, so it isn't claimed for this one.
+        const defaults = options.model ? { model: options.model, effort: null } : applied;
+        return { ...init, defaults, skills: await skillsOf(query) };
+      } finally {
+        clearTimeout(timer);
+      }
+    });
   }
 
   /** The commands and models of a project, from a probe there. */
@@ -1912,6 +1967,134 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       );
     }
   }
+
+  /** The MCP module's view of the host (mcp/seam.ts). */
+  const mcpHost: McpHost = {
+    place(providerId) {
+      const provider = providerId ? mustGetProvider(providerId) : providers.byDefault();
+      if (!provider) throw new VerbFailure("dev-hub has no Claude provider to run on");
+      const folder = folderKey(provider);
+      return {
+        providerId: provider.id,
+        folder,
+        sharing: providers
+          .all()
+          .filter((p) => folderKey(p) === folder)
+          .map((p) => p.id),
+      };
+    },
+    async probe(providerId, projectId, use, hold) {
+      if (closing) throw new VerbFailure("dev-hub is stopping");
+      const provider = mustGetProvider(providerId);
+      let cwd: string;
+      let plugins: SdkPluginConfig[] = [];
+      if (projectId) {
+        cwd = await projectPath(projectId);
+        plugins = await sessionPlugins(projectId);
+      } else {
+        cwd =
+          options.mcpProbeDir ??
+          join(process.env.DEV_HUB_HOME ?? join(homedir(), ".dev-hub"), "mcp-probe");
+        mkdirSync(cwd, { recursive: true });
+      }
+      return await withProbe(
+        cwd,
+        ["user", "project", "local"],
+        plugins,
+        provider,
+        true,
+        async (query, abort) => {
+          if (!query.mcpServerStatus || !query.toggleMcpServer || !query.reconnectMcpServer) {
+            throw new VerbFailure("this Agent SDK can't list MCP servers");
+          }
+          // A request that never answers must not hold a list forever.
+          let timer: NodeJS.Timeout | undefined;
+          const deadline = new Promise<never>((_, reject) => {
+            timer = setTimeout(
+              () => {
+                abort.abort();
+                reject(new VerbFailure("Claude Code didn't answer in time"));
+              },
+              (hold?.holdMs ?? options.mcpWaitMs ?? 10_000) + (options.mcpMarginMs ?? 5_000),
+            );
+          });
+          // Whoever asked can end it (a sign-in given up), even mid-request.
+          const stopped = new Promise<never>((_, reject) => {
+            const onAbort = () => reject(new VerbFailure("dev-hub stopped that check"));
+            if (hold?.signal?.aborted) onAbort();
+            hold?.signal?.addEventListener("abort", () => (abort.abort(), onAbort()), {
+              once: true,
+            });
+          });
+          stopped.catch(() => undefined);
+          try {
+            return await Promise.race([use(query as McpQuery, abort.signal), deadline, stopped]);
+          } finally {
+            clearTimeout(timer);
+          }
+        },
+      );
+    },
+    async each(folder, projectId, action) {
+      const sessions = [...live.values()].filter((l) => {
+        const provider = providers.get(l.providerId);
+        return (
+          !l.stopping &&
+          !l.strictMcp &&
+          l.query?.mcpServerStatus !== undefined &&
+          provider !== undefined &&
+          folderKey(provider) === folder &&
+          (projectId === null || l.projectId === projectId)
+        );
+      });
+      await Promise.all(
+        sessions.map(async (l) => {
+          try {
+            await action(l.query as McpQuery);
+          } catch {
+            // The message could carry a server's address; the session's id is enough to look.
+            console.warn(`dev-hub: an MCP change didn't reach session ${l.rootId}`);
+          }
+        }),
+      );
+    },
+    async command(providerId, projectId, args, stdin) {
+      if (closing) throw new VerbFailure("dev-hub is stopping");
+      const provider = mustGetProvider(providerId);
+      const { claude } = startOf(provider);
+      let cwd: string;
+      if (projectId) cwd = await projectPath(projectId);
+      else {
+        cwd =
+          options.mcpProbeDir ??
+          join(process.env.DEV_HUB_HOME ?? join(homedir(), ".dev-hub"), "mcp-probe");
+        mkdirSync(cwd, { recursive: true });
+      }
+      try {
+        const run = options.mcpCommand ?? runPersonCommand;
+        const result = await run({
+          command: claude,
+          args,
+          cwd,
+          // Only the provider's own setting reaches it, beside the cut environment's few names.
+          // The folder is always named: the cut would drop dev-hub's own, and the command would
+          // write to ~/.claude.json where the list is not read from.
+          env: { CLAUDE_CONFIG_DIR: provider.directory ?? ownFolder(), ...provider.env },
+          ...(stdin !== undefined ? { stdin } : {}),
+          timeoutMs: 20_000,
+        });
+        return result.code === 0;
+      } catch {
+        return false;
+      }
+    },
+    env: (providerId) => startOf(mustGetProvider(providerId)).env,
+    emit,
+    pollMs: options.mcpPollMs ?? 300,
+    waitMs: options.mcpWaitMs ?? 10_000,
+    flowMs: options.mcpFlowMs ?? 10 * 60_000,
+    flowPollMs: options.mcpFlowPollMs ?? 2_000,
+  };
 
   /** The live query of a top-level session (or forked subagent); configure and interrupt act on it. */
   function ownQuery(session: SessionSummary, action: string): Live | undefined {
@@ -2486,6 +2669,9 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     attachment(id: string) {
       return attachments().read(id);
     },
+
+    /** What the MCP module (mcp/) needs of the host. */
+    mcp: mcpHost,
 
     /**
      * The commands, skills and models Claude Code offers in a project: from a
@@ -3446,6 +3632,11 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     } catch {
       return null;
     }
+  }
+
+  /** A provider's config folder as the disk names it, case-folded where the disk is: what a list is cached under. */
+  function folderKey(provider: Pick<StoredProvider, "directory">): string {
+    return folded(real(expand(provider.directory ?? ownFolder())));
   }
 
   function ownFolder(): string {

@@ -1783,6 +1783,174 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       await leadTools.client.close();
     });
 
+    it("what the lead writes as a turn ends reaches the user in the room, unless it posted to them itself (T-95)", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const lead = h.session(room, "lead");
+      const run = h.runOf(lead);
+      let turns = 0;
+      /** One turn of the lead: its items, then its result. */
+      const turn = (content: Record<string, unknown>[], post?: { isError: boolean }) => {
+        const id = `m${++turns}`;
+        run.push(sdk.assistant(id, content));
+        if (post) run.push(sdk.toolResult(`p${turns}`, "answered", post));
+        run.push(sdk.result(`r${turns}`));
+      };
+      const toUser = async () =>
+        (await h.log(room.id)).filter((m) => m.to === "user" && !m.change).map((m) => m.text);
+      run.push(sdk.init("claude-lead"));
+      await h.call("sessions.markRead", { id: lead });
+      turn([sdk.text("Looking."), sdk.text("Nothing runs right now.")]);
+      await vi.waitFor(async () => expect(await toUser()).toEqual(["Nothing runs right now."]));
+      await vi.waitFor(async () => expect((await sessionOf(h, lead)).unread).toBe(true));
+
+      const post = (to = "user") =>
+        sdk.toolUse(`p${turns + 1}`, "mcp__devhub__rooms_post", { to, text: "Result" });
+      turn([post(), sdk.text("I posted the result.")], { isError: false });
+      turn([]);
+      run.push(sdk.assistant("failed", [sdk.text("Half a thou")]));
+      run.push(sdk.result("r-failed", true));
+      turn([post(), sdk.text("The post was refused: here it is.")], { isError: true });
+      turn([post("builder"), sdk.text("The builder has it.")], { isError: false });
+      const logged = [
+        "Nothing runs right now.",
+        "The post was refused: here it is.",
+        "The builder has it.",
+      ];
+      await vi.waitFor(async () => expect(await toUser()).toEqual(logged));
+
+      // The user writes into a running turn after the lead's post: the answer is a new word.
+      run.push(sdk.assistant("mid", [post()]));
+      run.push(sdk.toolResult(`p${turns + 1}`, "posted"));
+      await vi.waitFor(async () => expect((await sessionOf(h, lead)).status).toBe("running"));
+      await h.call("rooms.post", {
+        projectId: h.projectId,
+        roomId: room.id,
+        to: "lead",
+        text: "And Y?",
+      });
+      await vi.waitFor(() =>
+        expect(h.sentTo(lead).at(-1)).toMatch(/reaches the user as your answer/),
+      );
+      run.push(sdk.assistant("mid-2", [sdk.text("Y is fine.")]));
+      run.push(sdk.result("r-mid"));
+      logged.push("Y is fine.");
+      await vi.waitFor(async () => expect(await toUser()).toEqual(logged));
+
+      // Words cut off by an interrupt aren't taken for the next turn's.
+      run.push(sdk.assistant("cut", [sdk.text("I was about to")]));
+      await vi.waitFor(async () => expect((await sessionOf(h, lead)).status).toBe("running"));
+      await h.call("sessions.interrupt", { id: lead });
+      run.push(sdk.result("r-cut", true));
+      turn([]);
+      turn([sdk.text("Back again.")]);
+      logged.push("Back again.");
+      await vi.waitFor(async () => expect(await toUser()).toEqual(logged));
+      // A member's own closing text stays in its session.
+      const builder = h.runOf(h.session(room, "builder"));
+      builder.push(sdk.init("claude-builder"));
+      builder.push(sdk.assistant("b1", [sdk.text("Half done.")]));
+      builder.push(sdk.result());
+      await vi.waitFor(async () =>
+        expect((await sessionOf(h, h.session(room, "builder"))).status).toBe("idle"),
+      );
+      expect(await toUser()).toEqual(logged);
+    });
+
+    it("the user's answer to the lead's question stays in the room's log, and so does the reply to it (T-95)", async () => {
+      const h = await roomsHub();
+      const room = await h.openRoom();
+      const lead = h.session(room, "lead");
+      const run = h.runOf(lead);
+      const ask = async (question: string) => {
+        const asked = run.ask("AskUserQuestion", {
+          questions: [
+            {
+              question,
+              header: "Way",
+              multiSelect: false,
+              options: [
+                { label: "Compare", description: "First compare" },
+                { label: "Build", description: "Build now" },
+              ],
+            },
+          ],
+        });
+        const { items } = await h.call<{ items: { kind: string; requestId?: string }[] }>(
+          "sessions.transcript",
+          { id: lead },
+        );
+        return { asked, requestId: items.findLast((i) => i.kind === "question")!.requestId };
+      };
+      run.push(sdk.init("claude-lead"));
+      run.push(
+        sdk.assistant("m1", [
+          sdk.toolUse("p1", "mcp__devhub__rooms_post", { to: "user", text: "Two ways" }),
+        ]),
+      );
+      run.push(sdk.toolResult("p1", "posted"));
+      await vi.waitFor(async () => {
+        const { items } = await h.call<{ items: { kind: string; status?: string }[] }>(
+          "sessions.transcript",
+          { id: lead },
+        );
+        expect(items.find((i) => i.kind === "tool")?.status).toBe("done");
+      });
+      const declined = await ask("Now?");
+      await h.call("sessions.answer", {
+        id: lead,
+        requestId: declined.requestId,
+        decision: "deny",
+      });
+      await declined.asked;
+      const sent = h.sentTo(lead).length;
+      run.push(sdk.assistant("m1b", [sdk.text("Two designs, side by side.")]));
+      await vi.waitFor(async () =>
+        expect(JSON.stringify(await h.call("sessions.transcript", { id: lead }))).toContain(
+          "side by side",
+        ),
+      );
+      h.db
+        .prepare("UPDATE rooms_rooms SET status = 'paused', since_person = 3 WHERE id = ?")
+        .run(room.id);
+      const { asked, requestId } = await ask("Which way?");
+      await h.call("sessions.answer", {
+        id: lead,
+        requestId,
+        decision: "allow",
+        answers: { "Which way?": "Step back and look at the whole" },
+      });
+      await asked;
+      run.push(sdk.assistant("m2", [sdk.text("Seen as a whole, build the small one.")]));
+      run.push(sdk.result());
+      await vi.waitFor(async () =>
+        expect(
+          (await h.log(room.id))
+            .filter((m) => !m.change)
+            .map(({ from, to, text, recipients }) => ({ from, to, text, recipients })),
+        ).toEqual([
+          { from: "lead", to: "user", text: "Two designs, side by side.", recipients: {} },
+          {
+            from: "user",
+            to: "lead",
+            text: "Step back and look at the whole\nIn answer to: Which way?",
+            recipients: {},
+          },
+          {
+            from: "lead",
+            to: "user",
+            text: "Seen as a whole, build the small one.",
+            recipients: {},
+          },
+        ]),
+      );
+      // Their word, as a post is: the paused room goes on.
+      const { rooms } = await h.call<{ rooms: Room[] }>("rooms.list", { projectId: h.projectId });
+      expect(rooms[0]).toMatchObject({ status: "open", sincePerson: 0 });
+      // The lead had the answer from its question: no turn brings it again.
+      expect(h.sentTo(lead)).toHaveLength(sent);
+    });
+
     it("a message for the user in a room whose lead's session was deleted fails nothing", async () => {
       const h = await roomsHub();
       const room = await h.openRoom();

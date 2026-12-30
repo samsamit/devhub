@@ -1,13 +1,15 @@
 // What rooms hears and tells (docs/specs/room-one-chat.md 3.3, 3.4). The
 // lead is the person's one contact, so its plain turns are no news; a
-// message for the person makes the lead's session unread instead. And the
-// lead, not the person, hears when a member fails. Both run in rooms' own
+// message for the person makes the lead's session unread instead. What the
+// lead writes to them in its turns is such a message, and the person's answer to its
+// question is one from them (3.5), so the room's chat holds both sides. And the
+// lead, not the person, hears when a member fails. All run in rooms' own
 // context, as the runtime hands it to the `on` handlers: rooms' doing, not
 // the agent's whose post or failure set it off.
 
 import type { HubEvent, VerbContext } from "@dev-hub/core";
 import { LEAD, USER, type Message, type Room } from "./contract.ts";
-import { call, flush, tellLead } from "./rooms.ts";
+import { call, emit, flush, personSpoke, POST_VERB, tellLead } from "./rooms.ts";
 import { createRoomsStore } from "./store.ts";
 
 /** A message for the person (not a crew change) marks the room's lead session unread. */
@@ -24,6 +26,99 @@ export async function messagePosted(event: HubEvent, ctx: VerbContext): Promise<
   if (!room || !lead || !store.hasKey(roomId, LEAD)) return;
   // A lead whose session was deleted has nothing to mark.
   await call(ctx, "sessions.markUnread", { id: lead, unlessViewed: true }).catch(() => undefined);
+}
+
+/** What rooms reads of a session's chat items (`sessions.item`, `sessions.transcript`). */
+type Item = {
+  id: string;
+  kind: string;
+  text?: string;
+  isError?: boolean;
+  name?: string;
+  input?: Record<string, unknown>;
+  status?: string;
+  answers?: Record<string, string> | null;
+};
+
+/** rooms.post as a session's tool: its name there ends with this. */
+const POST_TOOL = `__${POST_VERB.replace(".", "_")}`;
+
+/** The lead posted to the person itself, and the post went through. */
+const postedToUser = (item: Item) =>
+  item.kind === "tool" &&
+  item.status === "done" &&
+  item.input?.to === USER &&
+  Boolean(item.name?.endsWith(POST_TOOL));
+
+/** The id prefix of the notice that ends an interrupted turn, which stores no result. */
+const INTERRUPTED = "interrupted:";
+
+/** Where a stretch of the lead's words ends: its turn's end, or a question it asks in it. */
+const endsStretch = (i: Item) =>
+  i.kind === "result" || i.kind === "question" || i.id.startsWith(INTERRUPTED);
+
+/**
+ * What the lead wrote to the person in the stretch that item `endId` ends: its
+ * last text. Null when it wrote none, or when its last call since anyone last
+ * wrote to it was its own post to them: the text then only repeats that post.
+ * An earlier post hides nothing: saying a thing twice beats losing it.
+ */
+function wordsBefore(items: readonly Item[], endId: string): string | null {
+  const before = items.slice(
+    0,
+    items.findIndex((i) => i.id === endId),
+  );
+  const stretch = before.slice(before.findLastIndex(endsStretch) + 1);
+  const lastCall = stretch
+    .slice(stretch.findLastIndex((i) => i.kind === "user") + 1)
+    // The question's own call still runs.
+    .findLast((i) => i.kind === "tool" && i.status !== "running");
+  if (lastCall && postedToUser(lastCall)) return null;
+  return stretch.findLast((i) => i.kind === "assistant" && i.text?.trim())?.text ?? null;
+}
+
+/**
+ * The room's chat holds the whole talk between the person and the lead
+ * (room-one-chat.md 3.5). A lead writes to the person as a turn ends or before
+ * it asks, as in any chat, and they answer its questions on a card: none of
+ * these is a post, so rooms logs them. An answer has no recipients: the lead
+ * has it already, and the room delivers nothing.
+ */
+export async function leadTalked(event: HubEvent, ctx: VerbContext): Promise<void> {
+  const { sessionId, item } = event as unknown as { sessionId: string; item: Item };
+  // Every item of every session comes by here: the kind first, then the database.
+  const answered = item.kind === "question" ? item.answers : null;
+  const wrote =
+    item.kind === "result" ? !item.isError : item.kind === "question" && item.status === "pending";
+  if (!wrote && !answered) return;
+  const store = createRoomsStore(ctx.db);
+  const roomLed = (): Room | undefined => {
+    const member = store.memberOfSession(sessionId);
+    return member?.name === LEAD && store.hasKey(member.roomId, LEAD)
+      ? store.get(member.roomId)
+      : undefined;
+  };
+  const room = roomLed();
+  if (!room) return;
+  const log = (from: string, to: string, text: string) => {
+    const message = store.addMessage(room.id, from, to, text, []);
+    emit(ctx, { type: "rooms.message", roomId: room.id, projectId: room.projectId, message });
+  };
+  if (answered) {
+    const text = Object.entries(answered)
+      .map(([question, answer]) => `${answer}\nIn answer to: ${question}`)
+      .join("\n\n");
+    log(USER, LEAD, text);
+    personSpoke(ctx, store, room);
+    await flush(ctx, room.id);
+    return;
+  }
+  const { items } = await call<{ items: Item[] }>(ctx, "sessions.transcript", { id: sessionId });
+  const text = wordsBefore(items, item.id);
+  // Closed meanwhile: its log has ended.
+  if (text === null || !roomLed()) return;
+  log(LEAD, USER, text);
+  emit(ctx, { type: "rooms.upserted", room: store.get(room.id)! });
 }
 
 /** The last status rooms saw of each member's session: one change of status, one message. */

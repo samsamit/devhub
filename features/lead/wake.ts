@@ -244,7 +244,12 @@ async function reportText(ctx: VerbContext, s: Summary): Promise<string> {
     // The status alone still makes the report.
   }
   if (s.status === "idle") {
-    const last = items.findLast((i) => i.kind === "assistant" && i.text);
+    // Of the turn that just ended only: one that ended without words reports none, not old ones.
+    const end = items.findLastIndex((i) => i.kind === "result");
+    const before = end < 0 ? items : items.slice(0, end);
+    const last = before
+      .slice(before.findLastIndex((i) => i.kind === "result") + 1)
+      .findLast((i) => i.kind === "assistant" && i.text);
     return last?.text ? cut(last.text.trim(), TEXT_MAX) : "";
   }
   const failure = items.findLast((i) => i.kind === "system" && i.text);

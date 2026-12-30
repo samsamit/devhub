@@ -279,8 +279,9 @@ it("gives the text and recipient back when the post fails, and drops one who lef
   expect(recipient().textContent).toContain("To planner");
   expect(box.value).toBe("fail please");
   cleanup();
-  // The draft's recipient comes back with its text.
+  // The draft comes back whole: whom it is for, and why it wasn't sent.
   setup();
+  expect(screen.getByText(/offline/i)).toBeTruthy();
   expect(recipient().textContent).toContain("To planner");
   cleanup();
   setup({

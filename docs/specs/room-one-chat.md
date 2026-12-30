@@ -72,8 +72,9 @@ brief's line about the person say the same.
 The room lead's brief (`features/lead/brief.ts`) gains: you are the user's
 only contact in this room. Answer members' questions yourself when the goal or
 the log settles them; ask the user only what is theirs to decide, in your own
-words, with `AskUserQuestion`. Post to `user` when there is a result or a
-decision they need, not for progress. After an answer, post what was decided.
+words, with `AskUserQuestion`. What you write as you end a turn reaches the user
+(3.5); end a turn that brings them nothing without text. After an answer, post
+what was decided to the members it concerns.
 
 ### 3.2 How a session may reach the person
 
@@ -131,6 +132,28 @@ failing and retrying. One change of status gives one message, and while one
 about the same member waits, no second is added. A failure of the lead, and an
 undelivered message to the lead or from the person, aren't posted: those show
 to the person.
+
+### 3.5 What the lead and the person say outside posts (T-95)
+
+Asking the lead to post to `user` wasn't enough: it answers as in any chat, with
+the text that ends its turn, and those answers stayed in its session, unseen. So
+rooms listens to `sessions.item` and logs both sides itself:
+
+- **The lead's words**, the last text of a turn that didn't fail and the last
+  text before a question, as its message to `user`. It shows in full and makes
+  the room unread (3.3). Not when its last call before that was its own post to
+  `user`: the text then repeats it. An earlier post hides nothing, as a repeat
+  beats a lost answer. This holds for every turn, also one on a member's message:
+  the result of what the person asked often comes in that one. The brief keeps
+  the rest quiet, and the person's messages to the lead say how to answer them.
+- **The person's answer to the lead's question**, as their message to `lead`,
+  with the question under it. It has no recipients and starts no turn: the lead
+  has it from its question, and the main lead isn't woken for it. As any word of
+  theirs, it resets the loop guard and resumes a paused room. A question they
+  declined logs nothing.
+
+An interrupted or failed turn logs nothing. Words typed in the lead's own session
+stay there; the lead's answer to them is logged like any other.
 
 ## 4. The sidebar row
 
@@ -230,7 +253,7 @@ words.
   "@critic " at the start, typed or pasted, asks that member, as a pick does,
   and "@everyone " everyone; a member picked mid-sentence stays in the text. The
   box is free as soon as a post leaves, and the recipient goes with it: a post
-  that fails brings both back. `@every…` offers Everyone, with its cost.
+  that fails brings both back, with why, also to a view opened since. `@every…` offers Everyone, with its cost.
 - Context attached in "changes" mode is recorded as sent for a post to the
   lead or to everyone, not only to everyone. Otherwise each message to the lead
   would carry every linked page again.
@@ -263,8 +286,8 @@ room.
   requests wait in the chat; a session that waits with no request here (it
   didn't load) is named, with a button that opens it.
 
-An answered card leaves. What was decided stays in the log because the lead
-posts it (3.1).
+An answered card leaves, and the answer takes its place in the chat as the
+person's message (3.5).
 
 In Needs you, a member's card keeps its heading (the session's title) and role,
 and gains a chip that names the room and opens it: a rooms badge on `session`,
@@ -327,7 +350,8 @@ At the verb seam unless said.
   for the lead and Paused.
 - Writing inside a member's own session, rather than in the room, works, but
   its answer there marks nothing as unread.
-- The room's log doesn't keep question cards, only what the lead posts after.
+- The room's log keeps an answered question as text (3.5), not its card or the
+  options it offered; a declined one leaves no trace.
 
 ## 9. Not in this change
 

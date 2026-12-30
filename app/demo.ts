@@ -719,7 +719,8 @@ async function seed() {
     tool(runOf.get("critic")!, "cr-grep", "Grep", { pattern: "approval_delegations" });
     // The lead asks the person what is theirs to decide, and a member waits for a permission
     // (the one thing a member asks the person directly): the room's row says Needs you.
-    void runOf.get("lead")!.ask("AskUserQuestion", {
+    const leadRun = runOf.get("lead")!;
+    const asked = leadRun.ask("AskUserQuestion", {
       questions: [
         {
           question: "May an admin create a delegation for someone on sick leave?",
@@ -731,6 +732,17 @@ async function seed() {
           ],
         },
       ],
+    });
+    // Answered, it replies as any chat does, with the text that ends its turn: the room's chat
+    // shows the answer and the reply (room-one-chat.md 3.5).
+    void asked.then((result) => {
+      if (result.behavior !== "allow") return;
+      say(
+        leadRun,
+        "lead-answered",
+        "Noted. I've told the planner; the plan gets one more step, and nothing else changes.",
+      );
+      leadRun.push(sdk.result("lead-answered-result"));
     });
     void runOf.get("critic")!.ask("Bash", {
       command: "psql billing -c 'select count(*) from approval_delegations'",

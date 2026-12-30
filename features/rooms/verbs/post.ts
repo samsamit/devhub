@@ -1,7 +1,7 @@
 import { defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
 import { ALL, LEAD, MAIN_LEAD, Message, USER } from "../contract.ts";
-import { emit, flush, leadSession, recipientsOf, roomIn } from "../rooms.ts";
+import { emit, flush, leadSession, personSpoke, recipientsOf, roomIn } from "../rooms.ts";
 import { createRoomsStore } from "../store.ts";
 
 export const post = defineVerb({
@@ -95,12 +95,8 @@ export const post = defineVerb({
     const recipients = recipientsOf(room, sender, to);
     const message = store.addMessage(roomId, sender, to, text, recipients, replyTo ?? null);
     emit(ctx, { type: "rooms.message", roomId, projectId, message });
-    // The user's word resets the loop guard and resumes a paused room.
-    if (sender === USER && (room.sincePerson > 0 || room.status === "paused")) {
-      emit(ctx, {
-        type: "rooms.upserted",
-        room: store.update(roomId, { sincePerson: 0, status: "open" }),
-      });
+    if (sender === USER) {
+      personSpoke(ctx, store, room);
     } else if (to === USER) {
       // A message for the person: the room's lastForYou moved (the sidebar marks it).
       emit(ctx, { type: "rooms.upserted", room: store.get(roomId)! });

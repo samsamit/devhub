@@ -164,7 +164,10 @@ export const Message = z.object({
   text: z.string().describe("The message."),
   recipients: z
     .record(z.string(), Delivery)
-    .describe("Each recipient member and how its delivery stands; empty for a message to user."),
+    .describe(
+      "Each recipient member and how its delivery stands; empty for a message to user " +
+        "and for the user's answer to the lead's question, which the lead had from its question.",
+    ),
   replyTo: z
     .number()
     .nullable()

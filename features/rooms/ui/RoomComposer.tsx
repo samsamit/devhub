@@ -121,7 +121,8 @@ export function RoomComposer({ room }: { room: Room }) {
   const toLabel = to === ALL ? "everyone" : who(to).label;
   const [caret, setCaret] = useState(text.length);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
+  // Why a post failed stays with the text it gave back, also when the view was away (T-95).
+  const [error, setError] = useKeptState<string | undefined>(chatKey(chat), "error", undefined);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -294,6 +295,8 @@ export function RoomComposer({ room }: { room: Room }) {
     }
     setText(value);
     setCaret(at);
+    // The text it was about is gone.
+    if (value.trim() === "") setError(undefined);
   };
 
   // The highlighted row: scrolled into view, and named to assistive tech.
@@ -471,7 +474,7 @@ export function RoomComposer({ room }: { room: Room }) {
       )}
       {error && (
         <p role="alert" className="text-sm text-status-danger">
-          {error}
+          Not sent: {error}
         </p>
       )}
     </div>

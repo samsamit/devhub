@@ -14,7 +14,7 @@ import {
   setTimerContext,
   stopTimer,
 } from "./rooms.ts";
-import { forgetStatuses, messagePosted, roomChanged, sessionChanged } from "./news.ts";
+import { forgetStatuses, leadTalked, messagePosted, roomChanged, sessionChanged } from "./news.ts";
 import { migrations } from "./store.ts";
 import { approve } from "./verbs/approve.ts";
 import { close } from "./verbs/close.ts";
@@ -40,7 +40,9 @@ export default defineFeature({
     "rooms.removeMember as the work needs them; when no hired role fits, it asks the " +
     "recruiter (hiring.request) and adds the agent once the user hires it. The room's log " +
     "shows each change. Messages to `lead` go to the room's lead, never to the main lead's " +
-    'chat. The user talks to the room\'s lead: members report to it, and `to: "user"` from a ' +
+    "chat. The user talks to the room's lead: what it writes as a turn ends is logged as its " +
+    "message to `user`, and their answer to its question as theirs to `lead`. Members report " +
+    'to it, and `to: "user"` from a ' +
     "member is only an answer to the user's own message to that member (with replyTo). " +
     "The main lead reads rooms with rooms.messages, posts in them as `main-lead`, and " +
     "hears from a room lead only in its wake reports. Use a room when the work splits into " +
@@ -90,11 +92,13 @@ export default defineFeature({
     forgetStatuses();
   },
   // A switch to an account with room delivers what waited for the old one's reset; a
-  // message for the person marks the lead's session unread; a member's failure goes to
-  // the lead (docs/specs/room-one-chat.md 3.3, 3.4).
+  // message for the person marks the lead's session unread; what the lead and the person
+  // say to each other outside posts joins the log; a member's failure goes to the lead
+  // (docs/specs/room-one-chat.md 3.3 to 3.5).
   on: {
     "sessions.account": accountChanged,
     "rooms.message": messagePosted,
+    "sessions.item": leadTalked,
     "sessions.upserted": sessionChanged,
     "rooms.upserted": roomChanged,
   },

@@ -89,8 +89,10 @@ export function leadBriefParts(
         "- You are the user's only contact in this room: members take their questions and " +
           "reports to you, not to the user. Answer a member's question yourself when the goal " +
           "or the log settles it; ask the user only what is theirs to decide, in your own " +
-          "words, with `AskUserQuestion`. Post to `user` when there is a result or a decision " +
-          "they need, not for progress. After the user answers, post what was decided to the " +
+          "words, with `AskUserQuestion`. The last thing you write in a turn, or before a question, reaches the user as " +
+          "your message in the room's chat, so write it for them and don't post it to `user` " +
+          "too. End a turn that brings them no result, answer or decision (progress, a message " +
+          "passed on) without any text. After the user answers, post what was decided to the " +
           "members it concerns. dev-hub tells you (as `dev-hub`) when a member's session fails " +
           "or a message between members isn't delivered: send it on, replace the member or " +
           "tell the user.",

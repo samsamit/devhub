@@ -586,12 +586,28 @@ export async function moveLeads(ctx: VerbContext): Promise<void> {
 
 // ---- Delivery ---------------------------------------------------------------
 
-/** The text a recipient's session gets: a header, the message, how to answer. */
-function deliveredText(room: Room, message: Message): string {
+/**
+ * The text a recipient's session gets: a header, the message, how to answer. The lead
+ * answers the person with what it writes (room-one-chat.md 3.5), not with a post.
+ */
+function deliveredText(room: Room, message: Message, name: string): string {
+  const answer =
+    name === LEAD && message.from === USER
+      ? "What you write as you end this turn reaches the user as your answer."
+      : `Answer with rooms_post with replyTo ${message.seq} if needed.`;
   return (
     `[room "${room.title}" · #${message.seq} · from ${message.from} · to ${message.to}]\n\n` +
-    `${message.text}\n\nAnswer with rooms_post with replyTo ${message.seq} if needed.`
+    `${message.text}\n\n${answer}`
   );
+}
+
+/** The person's word resets the loop guard and resumes a paused room (flush it then). */
+export function personSpoke(ctx: VerbContext, store: RoomsStore, room: Room): void {
+  if (room.sincePerson === 0 && room.status !== "paused") return;
+  emit(ctx, {
+    type: "rooms.upserted",
+    room: store.update(room.id, { sincePerson: 0, status: "open" }),
+  });
 }
 
 /** Who a message goes to: the named member, or every member but the sender; none for user. */
@@ -847,7 +863,7 @@ async function deliverTo(
     const sessionId = member.sessionId;
     await call(poster, "sessions.send", {
       id: sessionId,
-      text: deliveredText(room, message),
+      text: deliveredText(room, message, name),
       ...steerKeyOf(ctx, room),
     });
     return "delivered";

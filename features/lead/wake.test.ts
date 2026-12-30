@@ -858,16 +858,25 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     h.move(rl, "idle");
     await settle();
     expect(h.wakes()).toHaveLength(1);
+    // A turn on the person's message that ends without words doesn't quote the one before.
+    h.items.get(rl)!.push({ kind: "result" }, { kind: "user", text: "Use v2" }, { kind: "result" });
+    h.bus.emit(roomMessage("user", "delivered"));
+    h.move(rl, "running");
+    h.move(rl, "idle");
+    await settle();
+    expect(h.wakes()).toHaveLength(2);
+    expect(h.wakes()[1]!.text).not.toContain("the parser is fixed");
+    h.move(lead, "idle");
     // It asks the person: the room's chat and Needs you carry that.
     h.items.set(rl, [{ kind: "question", status: "pending", questions: [{ question: "Ship?" }] }]);
     h.move(rl, "waiting");
     await settle();
-    expect(h.wakes()).toHaveLength(1);
+    expect(h.wakes()).toHaveLength(2);
     // The room closes.
     h.bus.emit({ type: "rooms.upserted", room: { id: "r1", projectId: "p1", status: "closed" } });
     await settle();
-    expect(h.wakes()).toHaveLength(2);
-    expect(h.wakes()[1]!.text).toContain(
+    expect(h.wakes()).toHaveLength(3);
+    expect(h.wakes()[2]!.text).toContain(
       `"lead · Fix the parser" (session ${rl}, project app): its room closed`,
     );
   });

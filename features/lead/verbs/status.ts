@@ -1,7 +1,8 @@
 import { defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
 import { call, createLeadStore, leadChat, leadSessionState } from "../lead.ts";
-import { roomLeadOf } from "../room-lead.ts";
+import { createRoomLeadStore, roomLeadOf } from "../room-lead.ts";
+import { createWakeStore } from "../wake.ts";
 
 type Summary = {
   id: string;
@@ -22,8 +23,10 @@ export const status = defineVerb({
     "Where the lead stands: its current chat, the chat before it (read it with lead.chat), " +
     "and the sessions any lead chat started (with sessions_start) that are still there, i.e. " +
     "not stopped, in the projects the lead may see, with their status. Call it in a new chat " +
-    "or after a compaction to know which work is under way. Called by a room lead: no chats, " +
-    "and only the sessions that room lead started.",
+    "or after a compaction to know which work is under way. reportsToLead says whether a " +
+    "session's or room's turns still wake you: false once the user wrote in that session or " +
+    "posted in that room, true again once you send there. Called by a room lead: no chats, " +
+    "no rooms, and only the sessions that room lead started.",
   input: z.object({}),
   output: z.object({
     chat: z
@@ -48,17 +51,39 @@ export const status = defineVerb({
             .describe("running, waiting (needs the user), idle (its turn ended), or error."),
           startedBy: z.string().describe("The lead chat that started it."),
           updatedAt: z.string().describe("ISO timestamp of its last change."),
+          reportsToLead: z
+            .boolean()
+            .describe(
+              "Whether its turns wake you: false once the user wrote in it, until you send there.",
+            ),
         }),
       )
       .describe("Sessions the lead started that aren't stopped, oldest first."),
+    rooms: z
+      .array(
+        z.object({
+          roomId: z.string().describe("The room."),
+          title: z.string().describe("Its title."),
+          sessionId: z.string().describe("Its own lead's session."),
+          reportsToLead: z
+            .boolean()
+            .describe(
+              "Whether its lead reports to you: false once the user posted in the room (or " +
+                "started it), until you post there as main-lead.",
+            ),
+        }),
+      )
+      .describe("Open rooms in the projects the lead may see, with their own leads."),
   }),
   run: async (_input, ctx) => {
     const store = createLeadStore(ctx.db);
+    const wake = createWakeStore(ctx.db);
+    const reportsToLead = (id: string) => wake.driver(id) !== "user";
     const roomLead = roomLeadOf(ctx);
     if (roomLead) {
       // Unticked for the lead: the room lead reaches nothing there, its own sessions included.
       if (!store.visible().includes(roomLead.projectId)) {
-        return { chat: null, previousChat: null, sessions: [] };
+        return { chat: null, previousChat: null, sessions: [], rooms: [] };
       }
       const { sessions } = await call<{ sessions: Summary[] }>(ctx, "sessions.list", {
         projectId: roomLead.projectId,
@@ -76,10 +101,13 @@ export const status = defineVerb({
                   status: s.status,
                   startedBy: s.startedBy,
                   updatedAt: s.updatedAt,
+                  // Its turns wake no one: a room lead gets no wakes.
+                  reportsToLead: false,
                 },
               ]
             : [],
         ),
+        rooms: [],
       };
     }
     const leadProject = store.projectId();
@@ -101,15 +129,26 @@ export const status = defineVerb({
               status: s.status,
               startedBy: s.startedBy,
               updatedAt: s.updatedAt,
+              reportsToLead: reportsToLead(s.id),
             },
           ]
         : [],
     );
+    const rooms = createRoomLeadStore(ctx.db)
+      .open()
+      .filter((l) => visible.has(l.projectId))
+      .map((l) => ({
+        roomId: l.roomId,
+        title: l.title,
+        sessionId: l.sessionId,
+        reportsToLead: reportsToLead(l.sessionId),
+      }));
     const chat = leadProject ? await leadSessionState(ctx) : null;
     return {
       chat: chat ? { sessionId: chat.id, status: chat.status } : null,
       previousChat: store.previousSessionId(),
       sessions: started,
+      rooms,
     };
   },
 });

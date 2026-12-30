@@ -67,8 +67,9 @@ export function leadBriefParts(
           "the room arrive here as turns, and you lead the room's members toward its goal. " +
           "What happens in the room stays in the room: the main lead reads its log when it " +
           "wants, may post in it as `main-lead`, and hears from you only in short reports " +
-          "dev-hub sends it (when you finish what the user asked you, when you fail, or when " +
-          "the room closes), never your questions to the user.",
+          "dev-hub sends it (when you finish what the main lead asked you, when you fail, or " +
+          "when the room closes; nothing once the user posts in the room, until the main lead " +
+          "posts again), never your questions to the user.",
         "",
       ]
     : [
@@ -133,6 +134,10 @@ export function leadBriefParts(
         "- When a session you started finishes, asks the user something or fails, dev-hub tells " +
           'you in one message shown as "From dev-hub" (it starts `[dev-hub · N sessions ' +
           "reported]`), once you are idle. The user didn't write it and may be away.",
+        "- Only what you set going reports. Once the user writes in a session you started, or " +
+          "posts in a room, it is theirs: its turns no longer wake you, until you send or post " +
+          "there again (`lead_status` shows `reportsToLead`). Send there only when the user's " +
+          "request to you needs it.",
         "- On such a turn, say in a line or two what the reports mean for the user. Go on only " +
           "with what they already asked for (the next step their request covered, the session " +
           "their plan named next). Start nothing new, change no settings, and don't widen the " +

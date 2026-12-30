@@ -163,13 +163,24 @@ These don't wake it:
 - `starting` and `running`.
 - Subagents: their parent settles when they do.
 - Sessions the lead didn't start.
+- **Sessions the person took over (T-112).** Once the person writes in a
+  session the lead started (a user message without `from` in the session
+  itself, not its subagents, whose prompts are user items too; the start
+  prompt, the session's first message, is the lead's), its turns are theirs: no
+  report, not even a failure or a question, which reach the person where they
+  are. An untold report of it is dropped then. A message the lead sends there
+  again (labelled with a lead chat's title, 3.3) gives it back. Kept per
+  session in `lead_drivers` (no row: the lead's); `lead.status` shows it as
+  `reportsToLead`.
 
 Room messages `to: lead` already arrive as turns, through rooms' own delivery
 and loop guard (agent-teams 5.3). They stay as they are, and now carry `from`
 (3.3). Since T-44 (`room-lead.md`) they go to the room's own lead session,
 never the main lead's chat; the main lead is woken by a room lead only when
-it finishes what the person asked it or fails, or its room closes; its
-questions stay in the room (T-92).
+it finishes what the main lead asked it (a `main-lead` post) or fails, or its
+room closes; its questions stay in the room (T-92). Since T-112 a room the
+person posts in (or started) is theirs: no failure or closing reports until
+the main lead posts there again (`room-lead.md` 2).
 
 Later, not now:
 

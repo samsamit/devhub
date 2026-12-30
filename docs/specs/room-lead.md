@@ -49,10 +49,22 @@ each delivery).
   count toward the loop guard like any agent's.
 - **Wake reports** (one batched turn, the lead's existing wake): a room
   lead's session reports to the main lead when
-  - its turn ends (idle) after a message from the person reached it
-    ("finished": what the person asked), with its last text;
+  - its turn ends (idle) after a message from `main-lead` reached it
+    ("finished": what the main lead asked), with its last text;
   - it fails;
   - its room closes ("its room closed").
+
+  Only while the room is the lead's (T-112): a room the person posts in
+  (any message from `user`, an answer to the room lead's question included,
+  or a message they write in the room lead's session; not adding or removing
+  a member) is theirs, and its
+  turns, failures and closing report nothing, until `main-lead` posts there
+  again. A room the person started (`proposedBy: user`) is theirs from the
+  start; one an agent proposed is the lead's. Kept in `lead_drivers` with the
+  message's `seq`, so a `main-lead` post delivered after a later post of the
+  person's doesn't take the room back; `lead.status` lists open rooms with
+  `reportsToLead`. (Before T-112 the person's own messages made the reports,
+  so the main lead relayed what the person had just read.)
   Nothing else: messages between members, and the room lead's turns on
   them, stay in the room. So do its questions and permission prompts (T-92):
   the room's chat and Needs you carry them, and the main lead would only ask

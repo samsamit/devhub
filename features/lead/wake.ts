@@ -5,6 +5,9 @@
 // keeps one row per such session in `lead_reports` (so a restart neither
 // repeats nor loses a report), waits for Claude's usage limit to reset, and
 // pauses after `pause_after` wakes in a row without the person (`lead_wake`).
+// Only what the lead caused reports (T-112): once the person writes in a
+// session or posts in a room, it stays theirs until the lead sends there again
+// (`lead_drivers`).
 
 import type { DatabaseSync, HubEvent, VerbContext } from "@dev-hub/core";
 import { call, createLeadStore, inLeadProject, leadSessionState, listProjects } from "./lead.ts";
@@ -35,6 +38,23 @@ export const restartMigration = {
   id: "004-lead-restart",
   sql: `ALTER TABLE lead_wake ADD COLUMN restart_note TEXT;`,
 };
+
+/**
+ * Who drives a session or a room lead (T-112): `user` once the person wrote in
+ * it or posted in its room, `lead` once the lead sent there again. No row is
+ * the lead's. `seq` is the room message that set it, so a message delivered
+ * late doesn't undo a later one's.
+ */
+export const driversMigration = {
+  id: "007-lead-drivers",
+  sql: `CREATE TABLE lead_drivers (
+      session_id TEXT PRIMARY KEY,
+      driver TEXT NOT NULL,
+      seq INTEGER NOT NULL DEFAULT 0
+    );`,
+};
+
+export type Driver = "lead" | "user";
 
 /** A session dev-hub resumed after a restart (sessions.resumed). */
 type Resumed = { id: string; title: string; projectId: string };
@@ -173,6 +193,34 @@ export function createWakeStore(db: DatabaseSync) {
       for (const id of ids) told.run(id);
     },
     dropUntold: () => db.exec("UPDATE lead_reports SET told = 1 WHERE told = 0"),
+    /** Who drives a session or room lead; undefined before anyone stepped in (the lead's). */
+    driver: (id: string) =>
+      (
+        db.prepare("SELECT driver FROM lead_drivers WHERE session_id = ?").get(id) as
+          | { driver: Driver }
+          | undefined
+      )?.driver,
+    /**
+     * Sets who drives; false when a room message (`seq`) earlier than the one that
+     * last set it comes too late. Without `seq` (a message in the session itself)
+     * it always sets, one past the room's last, so no post from before it counts later. The person taking over drops an untold
+     * report: they read it where they are.
+     */
+    setDriver(id: string, driver: Driver, seq?: number): boolean {
+      const r = db
+        .prepare(
+          `INSERT INTO lead_drivers (session_id, driver, seq) VALUES (?, ?, COALESCE(?, 0))
+           ON CONFLICT (session_id) DO UPDATE SET driver = excluded.driver,
+             seq = COALESCE(?, lead_drivers.seq + 1)
+           WHERE ? IS NULL OR ? >= lead_drivers.seq`,
+        )
+        .run(id, driver, seq ?? null, seq ?? null, seq ?? null, seq ?? null);
+      if (r.changes === 0) return false;
+      if (driver === "user") {
+        db.prepare("UPDATE lead_reports SET told = 1 WHERE session_id = ? AND told = 0").run(id);
+      }
+      return true;
+    },
     /** The sessions a restart resumed, not yet told, or null. */
     restartNote(): Resumed[] | null {
       const r = db.prepare("SELECT restart_note FROM lead_wake WHERE id = 1").get() as
@@ -192,6 +240,7 @@ export function createWakeStore(db: DatabaseSync) {
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 type Item = {
+  id?: string;
   kind: string;
   text?: string;
   status?: string;
@@ -254,6 +303,17 @@ async function reportText(ctx: VerbContext, s: Summary): Promise<string> {
   }
   const failure = items.findLast((i) => i.kind === "system" && i.text);
   return failure?.text ? cut(failure.text, TEXT_MAX) : "";
+}
+
+/** Whether a user item is its session's first: the prompt it was started with. */
+async function isStartPrompt(ctx: VerbContext, id: string, itemId?: string): Promise<boolean> {
+  try {
+    const { items } = await call<{ items: Item[] }>(ctx, "sessions.transcript", { id });
+    return items.find((i) => i.kind === "user")?.id === itemId;
+  } catch {
+    // Unread, it is taken for the start: the lead keeps hearing, as before T-112.
+    return true;
+  }
 }
 
 const VERB = {
@@ -496,16 +556,19 @@ export function createWake() {
       // Settling emits the same status twice: only a change counts.
       if (wake.lastStatus(s.id) === s.status) return;
       if (!(await inLeadProject(ctx, s.startedBy))) return;
-      if (!SETTLING.has(s.status) || !wake.state().on) return wake.record(s);
+      // The person writes in it now: what it does is theirs (T-112).
+      const theirs = wake.driver(s.id) === "user";
+      if (!SETTLING.has(s.status) || theirs || !wake.state().on) return wake.record(s);
       wake.record(s, { text: await reportText(ctx, s), at: new Date().toISOString() });
       changed(ctx);
       schedule(ctx);
     });
 
   /**
-   * A room lead's status moved: a report when its turn on the person's message
-   * ends or when it fails; its turns on members' messages stay in the room, and
-   * so do its questions: the room's chat and Needs you carry them.
+   * A room lead's status moved: a report when its turn on the main lead's message
+   * ends, or when it fails while the person hasn't taken the room over (T-112);
+   * its turns on members' and the person's messages stay in the room, and so do
+   * its questions: the room's chat and Needs you carry them.
    */
   async function roomLeadMoved(ctx: VerbContext, lead: RoomLead, status: string) {
     // A closed room's lead is the person's to chat with now: nothing more reaches the main lead.
@@ -513,8 +576,9 @@ export function createWake() {
     const wake = createWakeStore(ctx.db);
     if (wake.lastStatus(lead.sessionId) === status) return;
     const s = { ...asReported(lead, status) };
-    const reports = status === "error" || (status === "idle" && lead.asked);
-    // Any end of the turn on the person's message settles it: a later turn isn't theirs.
+    const theirs = wake.driver(lead.sessionId) === "user";
+    const reports = (status === "error" && !theirs) || (status === "idle" && lead.asked);
+    // Any end of the turn on the main lead's message settles it: a later turn isn't its.
     if (status === "idle" || status === "error" || status === "stopped") {
       createRoomLeadStore(ctx.db).setAsked(lead.sessionId, false);
     }
@@ -524,29 +588,58 @@ export function createWake() {
     schedule(ctx);
   }
 
-  /** A message from the person reached a room lead: its turn on it ending is a report. */
+  /**
+   * A message in a room with a lead (T-112): the person's takes the room over,
+   * so nothing of it reports; the main lead's takes it back, and the room lead's
+   * turn on it ending is a report.
+   */
   const roomMessage = (event: HubEvent, raw: VerbContext) =>
     serial(async () => {
       const ctx = asUser(raw);
-      const m = event.message as { from?: string; recipients?: Record<string, string> } | undefined;
-      if (m?.from !== "user" || m.recipients?.lead !== "delivered") return;
-      const lead = createRoomLeadStore(ctx.db)
-        .byRoom(String(event.roomId))
-        .findLast((l) => !l.closed);
-      if (lead) createRoomLeadStore(ctx.db).setAsked(lead.sessionId, true);
+      const m = event.message as
+        | { seq?: number; from?: string; recipients?: Record<string, string>; change?: unknown }
+        | undefined;
+      if (m?.from !== "user" && m?.from !== "main-lead") return;
+      // Adding or removing a member is no post: the room stays whose it was.
+      if (m.change) return;
+      const leads = createRoomLeadStore(ctx.db);
+      const lead = leads.byRoom(String(event.roomId)).findLast((l) => !l.closed);
+      if (!lead) return;
+      const wake = createWakeStore(ctx.db);
+      const driver = m.from === "user" ? "user" : "lead";
+      if (!wake.setDriver(lead.sessionId, driver, m.seq ?? 0)) return;
+      if (driver === "user") {
+        leads.setAsked(lead.sessionId, false);
+        changed(ctx);
+      } else if (m.recipients?.lead === "delivered") {
+        leads.setAsked(lead.sessionId, true);
+      }
     });
 
-  /** A room closed: its lead's last report. */
+  /**
+   * A room moved: one the person started is theirs from the start (T-112), one
+   * an agent proposed the lead's; a closed one's lead makes its last report,
+   * unless the person took the room over.
+   */
   const roomUpserted = (event: HubEvent, raw: VerbContext) =>
     serial(async () => {
       const ctx = asUser(raw);
-      const room = event.room as { id?: string; status?: string } | undefined;
-      if (room?.status !== "closed" || !room.id) return;
+      const room = event.room as { id?: string; status?: string; proposedBy?: string } | undefined;
+      if (!room?.id) return;
       const leads = createRoomLeadStore(ctx.db);
       const wake = createWakeStore(ctx.db);
-      for (const lead of leads.byRoom(room.id).filter((l) => !l.closed)) {
+      const open = leads.byRoom(room.id).filter((l) => !l.closed);
+      if (room.status !== "closed") {
+        for (const lead of open) {
+          if (room.proposedBy === "user" && wake.driver(lead.sessionId) === undefined) {
+            wake.setDriver(lead.sessionId, "user");
+          }
+        }
+        return;
+      }
+      for (const lead of open) {
         leads.setClosed(lead.sessionId);
-        if (!wake.state().on) continue;
+        if (!wake.state().on || wake.driver(lead.sessionId) === "user") continue;
         wake.record(asReported(lead, "closed"), { text: "", at: new Date().toISOString() });
         changed(ctx);
         schedule(ctx);
@@ -608,18 +701,64 @@ export function createWake() {
       schedule(ctx);
     });
 
-  /** The person wrote in the lead's chat (a user item without `from`): the loop guard starts over. */
+  /**
+   * A message in a session. The person's in the lead's chat (a user item without
+   * `from`): the loop guard starts over. The person's in a session a lead chat
+   * started, or in a room lead's: it is theirs from now on (T-112). A lead chat's
+   * (labelled with its title) in a session one started: the lead's again.
+   */
   const item = (event: HubEvent, raw: VerbContext) =>
     serial(async () => {
+      const it = event.item as { id?: string; kind?: string; from?: string } | undefined;
+      // Every item of every session comes by here: the kind first, then the database.
+      if (it?.kind !== "user") return;
       const ctx = asUser(raw);
-      const it = event.item as { kind?: string; from?: string } | undefined;
-      if (it?.kind !== "user" || it.from) return;
-      if (event.sessionId !== createLeadStore(ctx.db).sessionId()) return;
+      const id = String(event.sessionId);
       const wake = createWakeStore(ctx.db);
-      if (wake.state().count === 0) return;
-      wake.setCount(0);
-      changed(ctx);
+      if (id === createLeadStore(ctx.db).sessionId()) {
+        if (it.from || wake.state().count === 0) return;
+        wake.setCount(0);
+        return changed(ctx);
+      }
+      const rooms = createRoomLeadStore(ctx.db);
+      if (rooms.bySession(id)) {
+        if (it.from) return;
+        wake.setDriver(id, "user");
+        rooms.setAsked(id, false);
+        return changed(ctx);
+      }
+      await driverMoved(ctx, id, it);
     });
+
+  /**
+   * Who drives a session a lead chat started, after a message in it. Not its
+   * subagents': their prompts are user items too, written by the session itself.
+   */
+  async function driverMoved(ctx: VerbContext, id: string, it: { id?: string; from?: string }) {
+    const projectId = createLeadStore(ctx.db).projectId();
+    // A subagent's prompt (mapping.ts): not worth a look at the sessions.
+    if (!projectId || it.id?.startsWith("prompt:")) return;
+    const { sessions } = await call<{ sessions: Summary[] }>(ctx, "sessions.list", {});
+    const byId = new Map(sessions.map((s) => [s.id, s]));
+    const root = byId.get(id);
+    if (root?.parentId) return;
+    const starter = root?.startedBy ? byId.get(root.startedBy) : undefined;
+    if (!root || !starter || starter.parentId || starter.projectId !== projectId) return;
+    const wake = createWakeStore(ctx.db);
+    if (it.from !== undefined) {
+      // A lead chat's own send: its tools label it with the chat's title.
+      const chats = sessions.filter((s) => s.projectId === projectId && !s.parentId);
+      if (!chats.some((c) => c.title.trim() === it.from)) return;
+      if (wake.driver(root.id) !== "user") return;
+      wake.setDriver(root.id, "lead");
+      return changed(ctx);
+    }
+    if (wake.driver(root.id) === "user") return;
+    // The session's start prompt is the lead's (its first message), not the person's.
+    if (await isStartPrompt(ctx, id, it.id)) return;
+    wake.setDriver(root.id, "user");
+    changed(ctx);
+  }
 
   /**
    * A provider's usage moved, or a session moved to another provider

@@ -18,7 +18,7 @@ import { newChat, start } from "./verbs/start.ts";
 import { chat, status } from "./verbs/status.ts";
 import { setVisible, visible } from "./verbs/visible.ts";
 import { wakeVerbs } from "./verbs/wake.ts";
-import { createWake, restartMigration, wakeMigration } from "./wake.ts";
+import { createWake, driversMigration, restartMigration, wakeMigration } from "./wake.ts";
 import { roomLeadMigration, stampRoomLeads } from "./room-lead.ts";
 import { endRoomLead, roomScope, startRoomLead, tookOverRoom } from "./verbs/room-lead.ts";
 
@@ -39,14 +39,16 @@ export function createLeadFeature(options: { dir?: () => string } = {}) {
       "lead.setProjectNotes) it reads before acting in a project; lead.newChat (the user's call) starts a new chat that " +
       "knows the one before it unless told to forget it; lead.status lists the sessions it " +
       "started, lead.chat reads an earlier chat. It asks the user with buttons. It wakes when a " +
-      "session it started finishes, asks the user or fails: dev-hub sends it one batched " +
+      "session it started finishes, asks the user or fails, unless the user has written in that " +
+      "session since the lead last sent there (lead.status's reportsToLead): dev-hub sends it one batched " +
       "report from dev-hub once it is idle and Claude's usage limit allows; lead.setWake (the " +
       "user's call) turns that off, and wakes pause after lead.wakeGuard's pauseAfter turns " +
       "in a row without the user (lead.setWakeGuard, lead.resumeWakes: the user's). Each room " +
       "has a lead session of its own (lead.startRoomLead, which the rooms feature calls as " +
       "a room starts): the lead's profile kept to the room's project, its notes read-only; " +
       "it adds and removes the room's members as the work needs them; the room's " +
-      "messages to `lead` go to it, and the main lead hears from it only in wake reports. " +
+      "messages to `lead` go to it, and the main lead hears from it only in wake reports, " +
+      "on the turns the main lead's own posts start, until the user posts in the room. " +
       "lead.report (the triggers feature calls it) adds a trigger's report to the next wake.",
     summary: "One Claude session you talk to first; it hands work to sessions in your projects.",
     requires: ["projects", "sessions"],
@@ -74,6 +76,7 @@ export function createLeadFeature(options: { dir?: () => string } = {}) {
       restartMigration,
       roomLeadMigration,
       projectNotesMigration,
+      driversMigration,
     ],
     start: async (ctx) => {
       await hideOwnFolder(ctx, dir());

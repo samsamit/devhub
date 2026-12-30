@@ -309,6 +309,69 @@ describe("which status changes make a report", () => {
   });
 });
 
+describe("the person steps in (T-112)", () => {
+  /** The lead sends into a session as its in-session tools do: labelled with its chat's title. */
+  const leadSends = (h: Awaited<ReturnType<typeof hub>>, id: string) =>
+    h.call("sessions.send", { id, text: "Go on", from: "Lead" });
+  const reports = async (h: Awaited<ReturnType<typeof hub>>) =>
+    ((await h.call("lead.status")) as { sessions: { id: string; reportsToLead: boolean }[] })
+      .sessions;
+
+  it("a session the person wrote in wakes the lead no more, until the lead sends there again", async () => {
+    const h = await hub();
+    const lead = await h.lead();
+    const a = h.delegate(lead);
+    // A report not yet told when the person steps in: they read it where they are.
+    h.move(lead, "running");
+    h.move(a, "idle");
+    await h.personWrites(a);
+    // Only a lead chat's own message takes it back: not dev-hub's, not another agent's.
+    await h.call("sessions.send", { id: a, text: "go on", from: "dev-hub" });
+    await h.call("sessions.send", { id: a, text: "a note", from: "Review" });
+    await drain();
+    expect(await reports(h)).toEqual([expect.objectContaining({ id: a, reportsToLead: false })]);
+    h.move(a, "waiting");
+    h.move(a, "error");
+    h.move(lead, "idle");
+    await settle();
+    expect(h.wakes().filter((w) => w.id === lead)).toHaveLength(0);
+    expect(h.events.findLast((e) => e.type === "lead.wakeChanged")).toMatchObject({ held: 0 });
+    // The lead sends there again: its next turn ending reports.
+    await leadSends(h, a);
+    await drain();
+    expect(await reports(h)).toEqual([expect.objectContaining({ id: a, reportsToLead: true })]);
+    h.move(a, "idle");
+    await settle();
+    expect(h.wakes().filter((w) => w.id === lead)).toHaveLength(1);
+  });
+
+  it("the session's start prompt and dev-hub's or another agent's messages aren't the person stepping in", async () => {
+    const h = await hub();
+    const lead = await h.lead();
+    const a = h.delegate(lead);
+    const prompt = { id: "p0", kind: "user", text: "Fix the test" };
+    h.items.set(a, [prompt]);
+    h.bus.emit({ type: "sessions.item", sessionId: a, item: prompt });
+    await h.call("sessions.send", { id: a, text: "go on", from: "dev-hub" });
+    await h.call("sessions.send", { id: a, text: "a note", from: "Review" });
+    h.move(a, "idle");
+    await settle();
+    expect(h.wakes().filter((w) => w.id === lead)).toHaveLength(1);
+  });
+
+  it("a message in its subagent (the session's own prompt to it) doesn't take it over", async () => {
+    const h = await hub();
+    const lead = await h.lead();
+    const a = h.delegate(lead);
+    const sub = h.delegate(null);
+    h.sessions.get(sub)!.parentId = a;
+    h.bus.emit({ type: "sessions.item", sessionId: sub, item: { id: "u9", kind: "user" } });
+    h.move(a, "idle");
+    await settle();
+    expect(h.wakes().filter((w) => w.id === lead)).toHaveLength(1);
+  });
+});
+
 describe("the batched turn", () => {
   it("leaves out a question answered before delivery, and keeps one still pending", async () => {
     const h = await hub();
@@ -812,11 +875,16 @@ describe("the wake's settings are the user's", () => {
 });
 
 describe("room leads (docs/specs/room-lead.md)", () => {
-  const roomMessage = (from: string, lead: string) => ({
+  let seq = 0;
+  const roomMessage = (from: string, lead: string, at = ++seq) => ({
     type: "rooms.message",
     roomId: "r1",
     projectId: "p1",
-    message: { from, to: "lead", recipients: { lead } },
+    message: { seq: at, from, to: "lead", recipients: { lead } },
+  });
+  const roomOpened = (proposedBy: string) => ({
+    type: "rooms.upserted",
+    room: { id: "r1", projectId: "p1", status: "open", proposedBy },
   });
 
   async function withRoomLead(takesOver = false) {
@@ -832,7 +900,7 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     return { h, lead, rl };
   }
 
-  it("reports when its turn on the person's message ends and when the room closes, not its questions or other turns", async () => {
+  it("reports when its turn on the main lead's message ends and when the room closes, not its questions or other turns", async () => {
     const { h, lead, rl } = await withRoomLead();
     // Its turns on members' messages stay in the room.
     h.bus.emit(roomMessage("builder", "delivered"));
@@ -840,9 +908,9 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     h.move(rl, "idle");
     await settle();
     expect(h.wakes()).toHaveLength(0);
-    // The person's message reached it, still waiting: not yet asked.
-    h.bus.emit(roomMessage("user", "waiting"));
-    h.bus.emit(roomMessage("user", "delivered"));
+    // The main lead's message reached it, still waiting: not yet asked.
+    h.bus.emit(roomMessage("main-lead", "waiting"));
+    h.bus.emit(roomMessage("main-lead", "delivered"));
     h.items.set(rl, [{ kind: "assistant", text: "Done: the parser is fixed." }]);
     h.move(rl, "running");
     h.move(rl, "idle");
@@ -858,9 +926,9 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     h.move(rl, "idle");
     await settle();
     expect(h.wakes()).toHaveLength(1);
-    // A turn on the person's message that ends without words doesn't quote the one before.
+    // A turn on the main lead's message that ends without words doesn't quote the one before.
     h.items.get(rl)!.push({ kind: "result" }, { kind: "user", text: "Use v2" }, { kind: "result" });
-    h.bus.emit(roomMessage("user", "delivered"));
+    h.bus.emit(roomMessage("main-lead", "delivered"));
     h.move(rl, "running");
     h.move(rl, "idle");
     await settle();
@@ -902,7 +970,7 @@ describe("room leads (docs/specs/room-lead.md)", () => {
       chat: unknown;
       sessions: { id: string }[];
     };
-    expect(status.chat).toBeNull();
+    expect(status).toMatchObject({ chat: null, rooms: [] });
     expect(status.sessions.map((s) => s.id)).toEqual([its]);
     expect(status.sessions.map((s) => s.id)).not.toContain(leads);
     await expect(ctx.call!("lead.chat", { id: lead })).rejects.toThrow(/room lead/);
@@ -991,9 +1059,9 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     expect(text).not.toContain("#took-over");
   });
 
-  it("reports a failed turn on the person's message once; its next turn on a member's stays in the room", async () => {
+  it("reports a failed turn on the main lead's message once; its next turn on a member's stays in the room", async () => {
     const { h, lead, rl } = await withRoomLead();
-    h.bus.emit(roomMessage("user", "delivered"));
+    h.bus.emit(roomMessage("main-lead", "delivered"));
     h.items.set(rl, [{ kind: "system", text: "Claude Code exited." }]);
     h.move(rl, "running");
     h.move(rl, "error");
@@ -1005,6 +1073,79 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     h.move(rl, "idle");
     await settle();
     expect(h.wakes()).toHaveLength(1);
+  });
+
+  it("a room the person posts in reports nothing more, until the main lead posts there again", async () => {
+    const { h, lead, rl } = await withRoomLead();
+    h.bus.emit(roomOpened("agent"));
+    // The person adding a member isn't a post.
+    const added = roomMessage("user", "delivered");
+    h.bus.emit({ ...added, message: { ...added.message, change: { kind: "added" } } });
+    const status = async () => ((await h.call("lead.status")) as { rooms: unknown[] }).rooms;
+    expect(await status()).toEqual([
+      { roomId: "r1", title: "Fix the parser", sessionId: rl, reportsToLead: true },
+    ]);
+    // The main lead's message waits while the person posts after it.
+    h.bus.emit(roomMessage("main-lead", "waiting", 1));
+    h.bus.emit(roomMessage("user", "delivered", 2));
+    // Delivered only now: the person spoke after it, so the room stays theirs.
+    h.bus.emit(roomMessage("main-lead", "delivered", 1));
+    await drain();
+    expect(await status()).toEqual([expect.objectContaining({ reportsToLead: false })]);
+    h.move(rl, "running");
+    h.move(rl, "idle");
+    h.move(rl, "running");
+    h.move(rl, "error");
+    await settle();
+    expect(h.wakes()).toHaveLength(0);
+    // The main lead posts again: its turn on that reports.
+    h.bus.emit(roomMessage("main-lead", "delivered", 3));
+    h.items.set(rl, [{ kind: "assistant", text: "On it." }]);
+    h.move(rl, "running");
+    h.move(rl, "idle");
+    await settle();
+    expect(h.wakes()).toHaveLength(1);
+    expect(h.wakes()[0]!.id).toBe(lead);
+  });
+
+  it("a room the person started neither fails nor closes into the main lead's wake", async () => {
+    const { h, rl } = await withRoomLead();
+    h.bus.emit(roomOpened("user"));
+    h.move(rl, "running");
+    h.move(rl, "error");
+    h.bus.emit({ type: "rooms.upserted", room: { id: "r1", projectId: "p1", status: "closed" } });
+    await settle();
+    expect(h.wakes()).toHaveLength(0);
+  });
+
+  it("the person writing in the room lead's own session takes the room over; the main lead's next post takes it back for good", async () => {
+    const { h, lead, rl } = await withRoomLead();
+    h.bus.emit(roomOpened("user"));
+    h.bus.emit(roomMessage("main-lead", "delivered", 5));
+    // The room moving again doesn't hand it back to the person who started it.
+    h.bus.emit(roomOpened("user"));
+    h.move(rl, "running");
+    h.move(rl, "idle");
+    await settle();
+    expect(h.wakes()).toHaveLength(1);
+    h.move(lead, "idle");
+    // A main-lead post still waiting when the person writes in the session stays behind them.
+    h.bus.emit(roomMessage("main-lead", "waiting", 6));
+    await h.personWrites(rl);
+    h.bus.emit(roomMessage("main-lead", "delivered", 6));
+    h.move(rl, "idle");
+    h.move(rl, "error");
+    await settle();
+    expect(h.wakes()).toHaveLength(1);
+    // A post after the person wrote takes the room back.
+    h.bus.emit(roomMessage("main-lead", "delivered", 7));
+    h.move(rl, "running");
+    h.move(rl, "idle");
+    await settle();
+    expect(h.wakes()).toHaveLength(2);
+    // Rooms in projects the lead no longer sees aren't listed.
+    await h.call("lead.setVisible", { projectIds: ["p2"] });
+    expect(((await h.call("lead.status")) as { rooms: unknown[] }).rooms).toEqual([]);
   });
 
   it("a closed room's lead reports nothing more", async () => {

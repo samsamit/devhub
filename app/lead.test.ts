@@ -85,7 +85,7 @@ async function leadHub() {
   const { project } = (await call("projects.add", { path: work })) as {
     project: { id: string };
   };
-  return { home, fake, registry, db, bus, events, call, work: project.id };
+  return { home, fake, registry, db, bus, events, call, lead, work: project.id };
 }
 
 /** Starts the lead (an empty chat, no turn) and writes its first message, which starts Claude. */
@@ -293,6 +293,14 @@ describe.skipIf(!leadInstalled)("the lead", () => {
     const h = await leadHub();
     const { sessionId: lead } = await talkToLead(h);
     await h.call("lead.setVisible", { projectIds: [h.work] });
+    // The lead hears sessions' events, as core's runtime has it.
+    const heard = createVerbContext({
+      registry: h.registry,
+      db: h.db,
+      bus: h.bus,
+      feature: "lead",
+    });
+    h.bus.subscribe((e) => void h.lead.on?.[e.type]?.(e, heard));
     const { client, call } = await toolsOf(h.fake.runs.at(-1)!);
     const started = await call("sessions_start", { projectId: h.work, prompt: "Add a README" });
     const { session } = JSON.parse(started.text) as { session: { id: string; startedBy: string } };
@@ -302,6 +310,19 @@ describe.skipIf(!leadInstalled)("the lead", () => {
       sessions: { id: string }[];
     };
     expect(status.sessions.map((s) => s.id)).toEqual([session.id]);
+    // Its start prompt is the lead's; the person writing in it takes it over, until the lead
+    // sends there again (T-112), its message labelled with the lead chat's title.
+    const reports = async () =>
+      (
+        JSON.parse((await call("lead_status", {})).text) as {
+          sessions: { reportsToLead: boolean }[];
+        }
+      ).sessions[0]!.reportsToLead;
+    expect(await reports()).toBe(true);
+    await h.call("sessions.send", { id: session.id, text: "I'll take it from here" });
+    await vi.waitFor(async () => expect(await reports()).toBe(false));
+    expect((await call("sessions_send", { id: session.id, text: "Go on" })).isError).toBe(false);
+    await vi.waitFor(async () => expect(await reports()).toBe(true));
     await client.close();
     // The delegated session's own tools (a normal session) don't even offer lead_setNotes.
     const worker = await toolsOf(h.fake.runs.at(-2)!);

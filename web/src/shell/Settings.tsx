@@ -155,11 +155,11 @@ export function SettingsButton({ labelled = false }: { labelled?: boolean }) {
 }
 
 /**
- * One size on every page: the window less a margin of 1rem on each side, at
- * most 80rem wide and 60rem tall, centred. Below `md` it fills the screen.
+ * One size on every page: the window less 1rem on each side (1.5rem from `lg`), at most
+ * 96rem wide and 72rem tall, centred (T-110). Below `md` it fills the screen.
  */
 const SIZE =
-  "inset-4 m-auto h-auto max-h-240 w-auto max-w-7xl translate-x-0 translate-y-0 sm:max-w-7xl " +
+  "inset-4 m-auto h-auto max-h-288 w-auto max-w-384 translate-x-0 translate-y-0 sm:max-w-384 lg:inset-6 " +
   "max-md:inset-0 max-md:max-h-none max-md:max-w-none max-md:rounded-none";
 
 const pageButton = (root: ParentNode | null | undefined, id: string) =>
@@ -436,7 +436,12 @@ function PageFrame({
       <div
         ref={scroller}
         data-settings-content
-        className={cn("min-h-0 flex-1 overflow-y-auto py-5", onBack ? "px-4" : "px-6")}
+        // A container: a page lays itself out by its own width (`@md:`…), never the
+        // window's, which Settings' list shares (T-110).
+        className={cn(
+          "@container/settings min-h-0 flex-1 overflow-y-auto py-5",
+          onBack ? "px-4" : "px-6",
+        )}
       >
         {Page ? <Page item={item} /> : null}
       </div>

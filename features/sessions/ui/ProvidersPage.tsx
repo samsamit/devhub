@@ -108,10 +108,11 @@ function Providers() {
   const [picked, setPicked] = useState<string>();
   const chosen = picked === NEW || (picked && ids.includes(picked)) ? picked : ids[0];
   return (
-    <div className="flex flex-col gap-4">
+    // Laid out by its own width, not the window's: in Settings the page shares it (T-110).
+    <div className="@container flex flex-col gap-4">
       <AutoSwitchBlock />
-      <div className="flex flex-col gap-4 md:flex-row md:items-start">
-        <div className="flex shrink-0 flex-col gap-2 md:w-56">
+      <div className="flex flex-col gap-4 @3xl:flex-row @3xl:items-start">
+        <div className="flex shrink-0 flex-col gap-2 @3xl:w-56">
           <ul aria-label="Claude providers" className="flex flex-col gap-2">
             {ids.map((id) => (
               <ProviderRow key={id} id={id} chosen={id === chosen} choose={() => setPicked(id)} />
@@ -127,7 +128,7 @@ function Providers() {
             Add provider
           </Button>
         </div>
-        <div className="min-w-0 flex-1">
+        <div className="@container min-w-0 flex-1">
           {chosen === NEW ? (
             <ProviderForm key={NEW} onSaved={setPicked} />
           ) : chosen ? (
@@ -250,7 +251,7 @@ function ProviderStatus({
           </Button>
         </div>
       </div>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm @md:grid-cols-2">
         <Fact label="Account">{accountText(provider)}</Fact>
         <Fact label="claude">{provider.version ?? "Not read yet"}</Fact>
         <Fact label="Checked">
@@ -399,8 +400,8 @@ function ProviderForm({
         </p>
       )}
       <FieldGroup>
-        <div className="flex flex-col gap-4 sm:flex-row">
-          <Field className="sm:flex-1">
+        <div className="flex flex-col gap-4 @md:flex-row">
+          <Field className="@md:flex-1">
             <FieldLabel htmlFor={ids.name}>Name</FieldLabel>
             <Input
               id={ids.name}
@@ -409,7 +410,7 @@ function ProviderForm({
               onChange={(e) => set({ name: e.target.value })}
             />
           </Field>
-          <Field className="sm:w-auto">
+          <Field className="@md:w-auto">
             <FieldLabel>Colour</FieldLabel>
             <ToggleGroup
               type="single"

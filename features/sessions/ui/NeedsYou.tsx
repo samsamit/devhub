@@ -310,7 +310,7 @@ export function NeedsYouDialog() {
         aria-describedby={undefined}
         showCloseButton={false}
         data-deck-backdrop
-        className="inset-0 top-0 left-0 flex h-dvh w-screen max-w-none translate-x-0 translate-y-0 flex-col items-center justify-center gap-5 overflow-hidden rounded-none bg-background/75 p-4 ring-0 backdrop-blur-sm sm:max-w-none"
+        className="inset-0 top-0 left-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col items-center justify-center gap-5 overflow-hidden rounded-none bg-background/75 p-4 ring-0 backdrop-blur-sm sm:max-w-none"
         onKeyDown={onKeyDown}
         onPointerDown={(event) => {
           pressedBackdrop.current = (event.target as Element).hasAttribute("data-deck-backdrop");

@@ -143,160 +143,164 @@ export function AddServer({
           Add server
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-5/6 overflow-y-auto">
-        <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-4">
+      {/* The title and the buttons stay in view; the fields between them scroll (T-110). */}
+      <DialogContent className="flex flex-col overflow-hidden">
+        <form onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Add an MCP server</DialogTitle>
             <DialogDescription>
               It reaches new sessions, not the ones running now.
             </DialogDescription>
           </DialogHeader>
-          <FieldGroup className="gap-4">
-            <Field data-invalid={errors.name ? true : undefined}>
-              <FieldLabel htmlFor="mcp-name">Name</FieldLabel>
-              <Input
-                id="mcp-name"
-                value={name}
-                autoComplete="off"
-                aria-invalid={errors.name ? true : undefined}
-                onChange={(e) => setName(e.target.value)}
-              />
-              {errors.name ? <FieldError>{errors.name}</FieldError> : null}
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="mcp-scope">Keep it for</FieldLabel>
-              <NativeSelect
-                id="mcp-scope"
-                value={scope}
-                onChange={(e) => setScope(e.target.value as Scope)}
-              >
-                {projectId ? <NativeSelectOption value="local">Local</NativeSelectOption> : null}
-                {projectId ? (
-                  <NativeSelectOption value="project">Project</NativeSelectOption>
-                ) : null}
-                <NativeSelectOption value="user">User</NativeSelectOption>
-              </NativeSelect>
-              <FieldDescription>{SCOPE_HELP[scope]}</FieldDescription>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="mcp-transport">Transport</FieldLabel>
-              <NativeSelect
-                id="mcp-transport"
-                value={draft.transport}
-                onChange={(e) =>
-                  change({ transport: e.target.value as McpDraft["transport"], pairs: [] })
-                }
-              >
-                <NativeSelectOption value="stdio">stdio (a command)</NativeSelectOption>
-                <NativeSelectOption value="http">HTTP (a URL)</NativeSelectOption>
-                <NativeSelectOption value="sse">SSE (a URL)</NativeSelectOption>
-              </NativeSelect>
-            </Field>
-            {remote ? (
-              <Field data-invalid={errors.url ? true : undefined}>
-                <FieldLabel htmlFor="mcp-url">URL</FieldLabel>
+          {/* The padding keeps focus rings inside the scroller's clip. */}
+          <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 py-1">
+            <FieldGroup className="gap-4">
+              <Field data-invalid={errors.name ? true : undefined}>
+                <FieldLabel htmlFor="mcp-name">Name</FieldLabel>
                 <Input
-                  id="mcp-url"
-                  type="url"
-                  placeholder="https://…"
-                  value={draft.url}
+                  id="mcp-name"
+                  value={name}
                   autoComplete="off"
-                  aria-invalid={errors.url ? true : undefined}
-                  onChange={(e) => change({ url: e.target.value })}
+                  aria-invalid={errors.name ? true : undefined}
+                  onChange={(e) => setName(e.target.value)}
                 />
-                {errors.url ? <FieldError>{errors.url}</FieldError> : null}
+                {errors.name ? <FieldError>{errors.name}</FieldError> : null}
               </Field>
-            ) : (
-              <>
-                <Field data-invalid={errors.command ? true : undefined}>
-                  <FieldLabel htmlFor="mcp-command">Command</FieldLabel>
+              <Field>
+                <FieldLabel htmlFor="mcp-scope">Keep it for</FieldLabel>
+                <NativeSelect
+                  id="mcp-scope"
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value as Scope)}
+                >
+                  {projectId ? <NativeSelectOption value="local">Local</NativeSelectOption> : null}
+                  {projectId ? (
+                    <NativeSelectOption value="project">Project</NativeSelectOption>
+                  ) : null}
+                  <NativeSelectOption value="user">User</NativeSelectOption>
+                </NativeSelect>
+                <FieldDescription>{SCOPE_HELP[scope]}</FieldDescription>
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="mcp-transport">Transport</FieldLabel>
+                <NativeSelect
+                  id="mcp-transport"
+                  value={draft.transport}
+                  onChange={(e) =>
+                    change({ transport: e.target.value as McpDraft["transport"], pairs: [] })
+                  }
+                >
+                  <NativeSelectOption value="stdio">stdio (a command)</NativeSelectOption>
+                  <NativeSelectOption value="http">HTTP (a URL)</NativeSelectOption>
+                  <NativeSelectOption value="sse">SSE (a URL)</NativeSelectOption>
+                </NativeSelect>
+              </Field>
+              {remote ? (
+                <Field data-invalid={errors.url ? true : undefined}>
+                  <FieldLabel htmlFor="mcp-url">URL</FieldLabel>
                   <Input
-                    id="mcp-command"
-                    value={draft.command}
+                    id="mcp-url"
+                    type="url"
+                    placeholder="https://…"
+                    value={draft.url}
                     autoComplete="off"
-                    aria-invalid={errors.command ? true : undefined}
-                    onChange={(e) => change({ command: e.target.value })}
+                    aria-invalid={errors.url ? true : undefined}
+                    onChange={(e) => change({ url: e.target.value })}
                   />
-                  {errors.command ? <FieldError>{errors.command}</FieldError> : null}
+                  {errors.url ? <FieldError>{errors.url}</FieldError> : null}
                 </Field>
-                <Field>
-                  <FieldLabel htmlFor="mcp-args">Arguments</FieldLabel>
-                  <Textarea
-                    id="mcp-args"
-                    rows={3}
-                    value={draft.args}
-                    onChange={(e) => change({ args: e.target.value })}
-                  />
-                  <FieldDescription>One per line.</FieldDescription>
-                </Field>
-              </>
-            )}
-            <FieldSet data-invalid={errors.pairs ? true : undefined}>
-              <FieldLegend variant="label">{pairLabel}</FieldLegend>
-              {draft.pairs.map((pair, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <Input
-                    id={`mcp-pair-${i}`}
-                    aria-label={`${pairLabel} name ${i + 1}`}
-                    aria-invalid={badPairs.includes(i) ? true : undefined}
-                    placeholder="Name"
-                    autoComplete="off"
-                    value={pair.key}
-                    onChange={(e) =>
-                      change({
-                        pairs: draft.pairs.map((p, j) =>
-                          j === i ? { ...p, key: e.target.value } : p,
-                        ),
-                      })
-                    }
-                  />
-                  <Input
-                    type="password"
-                    aria-label={`${pairLabel} value ${i + 1}`}
-                    placeholder="Value"
-                    autoComplete="off"
-                    value={pair.value}
-                    onChange={(e) =>
-                      change({
-                        pairs: draft.pairs.map((p, j) =>
-                          j === i ? { ...p, value: e.target.value } : p,
-                        ),
-                      })
-                    }
-                  />
+              ) : (
+                <>
+                  <Field data-invalid={errors.command ? true : undefined}>
+                    <FieldLabel htmlFor="mcp-command">Command</FieldLabel>
+                    <Input
+                      id="mcp-command"
+                      value={draft.command}
+                      autoComplete="off"
+                      aria-invalid={errors.command ? true : undefined}
+                      onChange={(e) => change({ command: e.target.value })}
+                    />
+                    {errors.command ? <FieldError>{errors.command}</FieldError> : null}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="mcp-args">Arguments</FieldLabel>
+                    <Textarea
+                      id="mcp-args"
+                      rows={3}
+                      value={draft.args}
+                      onChange={(e) => change({ args: e.target.value })}
+                    />
+                    <FieldDescription>One per line.</FieldDescription>
+                  </Field>
+                </>
+              )}
+              <FieldSet data-invalid={errors.pairs ? true : undefined}>
+                <FieldLegend variant="label">{pairLabel}</FieldLegend>
+                {draft.pairs.map((pair, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <Input
+                      id={`mcp-pair-${i}`}
+                      aria-label={`${pairLabel} name ${i + 1}`}
+                      aria-invalid={badPairs.includes(i) ? true : undefined}
+                      placeholder="Name"
+                      autoComplete="off"
+                      value={pair.key}
+                      onChange={(e) =>
+                        change({
+                          pairs: draft.pairs.map((p, j) =>
+                            j === i ? { ...p, key: e.target.value } : p,
+                          ),
+                        })
+                      }
+                    />
+                    <Input
+                      type="password"
+                      aria-label={`${pairLabel} value ${i + 1}`}
+                      placeholder="Value"
+                      autoComplete="off"
+                      value={pair.value}
+                      onChange={(e) =>
+                        change({
+                          pairs: draft.pairs.map((p, j) =>
+                            j === i ? { ...p, value: e.target.value } : p,
+                          ),
+                        })
+                      }
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${pairLabel.toLowerCase()} row ${i + 1}`}
+                      onClick={() => change({ pairs: draft.pairs.filter((_, j) => j !== i) })}
+                    >
+                      <XIcon />
+                    </Button>
+                  </div>
+                ))}
+                <div>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove ${pairLabel.toLowerCase()} row ${i + 1}`}
-                    onClick={() => change({ pairs: draft.pairs.filter((_, j) => j !== i) })}
+                    variant="outline"
+                    size="sm"
+                    onClick={() => change({ pairs: [...draft.pairs, { key: "", value: "" }] })}
                   >
-                    <XIcon />
+                    <PlusIcon />
+                    Add {remote ? "header" : "variable"}
                   </Button>
                 </div>
-              ))}
-              <div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => change({ pairs: [...draft.pairs, { key: "", value: "" }] })}
-                >
-                  <PlusIcon />
-                  Add {remote ? "header" : "variable"}
-                </Button>
-              </div>
-              {errors.pairs ? <FieldError>{errors.pairs}</FieldError> : null}
-              <FieldDescription>
-                dev-hub never shows these again; Claude Code keeps them in its config file.
-              </FieldDescription>
-            </FieldSet>
-          </FieldGroup>
-          {problem ? (
-            <Alert variant="destructive">
-              <AlertDescription>{problem}</AlertDescription>
-            </Alert>
-          ) : null}
+                {errors.pairs ? <FieldError>{errors.pairs}</FieldError> : null}
+                <FieldDescription>
+                  dev-hub never shows these again; Claude Code keeps them in its config file.
+                </FieldDescription>
+              </FieldSet>
+            </FieldGroup>
+            {problem ? (
+              <Alert variant="destructive">
+                <AlertDescription>{problem}</AlertDescription>
+              </Alert>
+            ) : null}
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={busy} onClick={close}>
               Cancel

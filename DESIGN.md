@@ -177,9 +177,18 @@ The shell (D15, `web/src/App.tsx`):
   browser's Back act on the focused pane, the one last clicked or focused:
   with both panes on screen its header has a 2px grey line at its foot and
   the other's title is muted.
+- **Dialogs** (T-110): every dialog stays inside the window, at most its
+  height less 1rem on each side, and scrolls itself when its content is
+  longer (`DialogContent` and `AlertDialogContent` hold the rule). A dialog
+  that keeps a header or footer in place passes `flex flex-col
+  overflow-hidden` and scrolls one region inside, never two.
 - **Settings** (`web/src/shell/Settings.tsx`): one floating page, the same
-  size on every page: the window less 1rem on each side, at most 80rem by
-  60rem. A navigation column lists the pages in labelled groups (General,
+  size on every page: the window less 1rem on each side (1.5rem from `lg`),
+  at most 96rem by 72rem. Its page area is a container: a page lays
+  itself out by its own width (`@md:`, `@3xl:`…), never the window's
+  breakpoints, which Settings' list shares; Project settings shows its parts
+  beside the part only when the page is wide enough, else one level at a
+  time as on a phone. A navigation column lists the pages in labelled groups (General,
   Work, Agents); the chosen page shows beside it under its title and one
   line, and only its content scrolls. The shell has Features, Projects and
   Agents; features add pages through `defineFeatureUi({ settings })`. An

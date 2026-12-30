@@ -209,7 +209,7 @@ function CommandPalette({
     >
       <DialogContent
         showCloseButton={false}
-        className="top-1/4 translate-y-0 gap-0 overflow-hidden rounded-xl! p-0 sm:max-w-xl"
+        className="top-1/4 flex max-h-2/3 translate-y-0 flex-col gap-0 overflow-hidden rounded-xl! p-0 sm:max-w-xl"
         // Focus goes back where it was first; the command runs once the
         // dialog and its focus trap are gone, so it can move focus itself.
         onCloseAutoFocus={() => {
@@ -235,6 +235,7 @@ function CommandPalette({
             value={query}
             onValueChange={setQuery}
           />
+          {/* Shrinks in a short window, where the palette's two thirds of the height bind. */}
           <CommandList className="max-h-96">
             <CommandEmpty>Nothing matches “{query}”.</CommandEmpty>
             {groups.map(([group, list]) => (
@@ -350,7 +351,7 @@ function ShortcutsOverlay({
   ];
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-5/6 overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
           <DialogDescription>

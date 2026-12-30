@@ -86,8 +86,11 @@ export function AllTokens({
               {g.tokens.map((t) => {
                 const pinned = MODES.some((m) => resolved[m].origin[t.name] === "set");
                 return (
-                  <li key={t.name} className="flex flex-col gap-2 p-2 md:flex-row md:items-center">
-                    <div className="min-w-0 md:w-44 md:shrink-0">
+                  <li
+                    key={t.name}
+                    className="flex flex-col gap-2 p-2 @xl:flex-row @xl:items-center"
+                  >
+                    <div className="min-w-0 @xl:w-44 @xl:shrink-0">
                       <p className="truncate text-sm" title={t.label}>
                         {t.label}
                       </p>
@@ -124,7 +127,7 @@ export function AllTokens({
                       <Button
                         variant="ghost"
                         size="xs"
-                        className="self-start md:self-center"
+                        className="self-start @xl:self-center"
                         onClick={() => onReset(t.name)}
                       >
                         Reset<span className="sr-only"> {t.label} to auto</span>

@@ -196,7 +196,7 @@ function LeadWakes() {
               )
             }
           >
-            <SelectTrigger id="lead-wake-pause" className="w-full sm:w-72">
+            <SelectTrigger id="lead-wake-pause" className="w-full @md:w-72">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

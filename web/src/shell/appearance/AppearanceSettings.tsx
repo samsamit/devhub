@@ -126,8 +126,8 @@ export function AppearanceSettings() {
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <Field className="flex flex-col gap-2 sm:flex-row sm:items-center">
-      <div className="min-w-0 sm:w-36 sm:shrink-0">
+    <Field className="flex flex-col gap-2 @md:flex-row @md:items-center">
+      <div className="min-w-0 @md:w-36 @md:shrink-0">
         <FieldLabel className="text-sm">{label}</FieldLabel>
         {hint ? <FieldDescription className="text-xs">{hint}</FieldDescription> : null}
       </div>
@@ -194,7 +194,8 @@ function Editor({ saved }: { saved: Saved }) {
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    // Laid out by its own width, not the window's: in Settings the page shares it (T-110).
+    <div className="@container flex flex-col gap-5">
       <BundledFontFaces />
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -257,8 +258,8 @@ function Editor({ saved }: { saved: Saved }) {
         onError={setError}
       />
 
-      <div className="flex flex-col gap-6 lg:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-5">
+      <div className="flex flex-col gap-6 @2xl:flex-row">
+        <div className="@container flex min-w-0 flex-1 flex-col gap-5">
           <section aria-labelledby="appearance-presets" className="flex flex-col gap-2">
             <h3 id="appearance-presets" className="text-sm font-semibold">
               Presets
@@ -493,7 +494,7 @@ function Editor({ saved }: { saved: Saved }) {
           <AllTokens resolved={resolved} onSet={setToken} onReset={resetToken} onDone={endRun} />
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-2 lg:sticky lg:top-0 lg:w-80 lg:shrink-0 lg:self-start">
+        <aside className="flex min-w-0 flex-col gap-2 @2xl:sticky @2xl:top-0 @2xl:w-72 @2xl:shrink-0 @2xl:self-start @4xl:w-80">
           <h3 className="text-sm font-semibold">Preview</h3>
           <Preview resolved={resolved} />
         </aside>
@@ -605,7 +606,7 @@ function Presets({
   );
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">
         {looks.map(({ preset, resolved }) => (
           <button
             key={preset.id}

@@ -105,7 +105,7 @@ export function AgentsSettings({ onShow }: { onShow?: () => void } = {}) {
       <Field className="gap-1.5">
         <FieldLabel htmlFor="settings-agent">Agent</FieldLabel>
         <Select value={agent.key} onValueChange={setChosen}>
-          <SelectTrigger id="settings-agent" className="w-full sm:w-72">
+          <SelectTrigger id="settings-agent" className="w-full @md:w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

@@ -60,6 +60,7 @@ afterEach(() => {
   cleanup();
   act(() => closeSettings({ discard: true }));
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 /** Adds settings pages as a running feature would. */
@@ -431,16 +432,50 @@ describe("the Projects and Project settings pages", () => {
     await waitFor(() => expect(parts()).toEqual(["Links", "Card"]));
   });
 
-  it("on a phone goes one level at a time: the project's parts, then one part, and back", async () => {
-    narrow = true;
+  it.each([
+    ["on a phone", () => (narrow = true)],
+    // A mid-size window (T-110): the page beside Settings' own list is too narrow for the
+    // parts beside the part; its own width decides, not the window's.
+    [
+      "on a page too narrow for both columns",
+      () => vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600),
+    ],
+  ])(
+    "%s goes one level at a time: the project's parts, then one part, and back",
+    async (_, set) => {
+      set();
+      show();
+      act(() => openSettings(SETTINGS_PROJECT_SETTINGS, projectSettingsItem("a")));
+      await waitFor(() => expect(parts()).toEqual(["Links", "Card", "Page"]));
+      fireEvent.click(part("Card"));
+      expect(await screen.findByText("The card of a.")).toBeTruthy();
+      expect(screen.queryByRole("navigation", { name: "Project settings" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "All of Alpha's settings" }));
+      expect(screen.getByRole("navigation", { name: "Project settings" })).toBeTruthy();
+    },
+  );
+
+  it("goes one level at a time once the page narrows while open", async () => {
+    let resized = () => {};
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(900);
     show();
-    act(() => openSettings(SETTINGS_PROJECT_SETTINGS, projectSettingsItem("a")));
-    await waitFor(() => expect(parts()).toEqual(["Links", "Card", "Page"]));
-    fireEvent.click(part("Card"));
+    act(() => openSettings(SETTINGS_PROJECT_SETTINGS, projectSettingsItem("a", "demo.card")));
     expect(await screen.findByText("The card of a.")).toBeTruthy();
-    expect(screen.queryByRole("navigation", { name: "Project settings" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "All of Alpha's settings" }));
     expect(screen.getByRole("navigation", { name: "Project settings" })).toBeTruthy();
+    width.mockReturnValue(600);
+    act(() => resized());
+    expect(screen.queryByRole("navigation", { name: "Project settings" })).toBeNull();
+    expect(screen.getByText("The card of a.")).toBeTruthy();
   });
 
   it("says how to get a project list when no feature lists the projects", () => {

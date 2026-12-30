@@ -113,7 +113,7 @@ export function FontPicker({
           else onChange({ kind: "bundled", id: v.slice("bundled:".length) as never });
         }}
       >
-        <SelectTrigger aria-label={label} className="w-full sm:w-72">
+        <SelectTrigger aria-label={label} className="w-full @md:w-72">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -141,7 +141,7 @@ export function FontPicker({
           <Input
             aria-label={`${label}: family name`}
             placeholder="Family name, e.g. Menlo"
-            className="h-8 w-full sm:w-56"
+            className="h-8 w-full @md:w-56"
             value={shown}
             aria-invalid={invalid || undefined}
             onChange={(e) => setTyping(e.target.value)}

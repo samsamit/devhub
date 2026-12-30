@@ -58,7 +58,7 @@ export function PermissionsSettings() {
           </FieldDescription>
         </FieldContent>
         <Select value={load.mode} onValueChange={(mode) => pick(mode as StartMode)}>
-          <SelectTrigger id="start-mode" className="w-full sm:w-72">
+          <SelectTrigger id="start-mode" className="w-full @md:w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

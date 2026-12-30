@@ -57,7 +57,7 @@ import {
 } from "react";
 import { useShellUi } from "../features.ts";
 import { CustomiseForm } from "./Customise.tsx";
-import { useNarrow } from "./use-narrow.ts";
+import { useNarrowBox } from "./use-narrow.ts";
 
 type Loaded =
   | { status: "loading" }
@@ -231,6 +231,13 @@ function useProjectForms(project: string): [Loaded, (quiet?: boolean) => void] {
   return [state, load];
 }
 
+/**
+ * The page's width, in px, from which the parts list sits beside the part: the list's 12rem
+ * and its gap, and room for a form or a preview in the part. Narrower (a phone, or a
+ * mid-size window, where Settings' own list takes its share) it goes one level at a time.
+ */
+const PARTS_BESIDE = 700;
+
 function ProjectPage({
   project,
   part,
@@ -241,7 +248,9 @@ function ProjectPage({
   choices: Choice[];
 }) {
   const ui = useShellUi();
-  const narrow = useNarrow();
+  const root = useRef<HTMLDivElement>(null);
+  const measured = useNarrowBox(root, PARTS_BESIDE);
+  const narrow = measured === true;
   const [forms, reload] = useProjectForms(project);
   useEffect(() => rememberProject(project), [project]);
   const chosen = choices.find((c) => c.id === project);
@@ -275,7 +284,10 @@ function ProjectPage({
   const asked = part ? ordered.find((e) => e.id === part) : undefined;
   // A part named but not there yet (customisations loading) waits; one that is gone gives way.
   const waiting = part !== undefined && !asked && forms.status === "loading";
-  const current = asked ?? (narrow || waiting ? undefined : ordered[0]);
+  // Not measured yet (the first render, before paint): no part, rather than mount one the
+  // narrow layout drops at once.
+  const current =
+    measured === null ? undefined : (asked ?? (narrow || waiting ? undefined : ordered[0]));
   const go = (next: string, id?: string) =>
     openSettings(SETTINGS_PROJECT_SETTINGS, projectSettingsItem(next, id));
 
@@ -290,7 +302,9 @@ function ProjectPage({
     />
   );
   return (
-    <div className="flex min-h-full flex-col gap-4">
+    // Narrow, the page scrolls in Settings' scroll area, under its sticky bar. Wide, it fills
+    // that area: the bar stays, and the parts and the part beside them each scroll (T-110).
+    <div ref={root} className={cn("flex flex-col gap-4", narrow ? "min-h-full" : "h-full min-h-0")}>
       <ProjectBar
         project={project}
         name={name}
@@ -314,9 +328,15 @@ function ProjectPage({
           nav
         )
       ) : (
-        <div className="flex min-h-0 flex-1 gap-6">
-          <div className="w-44 shrink-0">{nav}</div>
-          <div className="min-w-0 flex-1">
+        // The padding keeps focus rings inside each scroller's clip, and on the right a switch's
+        // or checkbox's wider touch area (12px), which would scroll the part sideways. The part's
+        // foot keeps Settings' 1.25rem, which a customisation's sticky Save bar counts on.
+        <div className="-mx-1 flex min-h-0 flex-1 gap-5">
+          <div className="w-48 shrink-0 overflow-y-auto p-1">{nav}</div>
+          <div
+            data-project-part-scroll
+            className="min-w-0 flex-1 overflow-y-auto pt-1 pr-3 pb-5 pl-1"
+          >
             {current ? (
               <PartView key={current.id} part={current} project={project} />
             ) : waiting || forms.status === "loading" ? (
@@ -372,7 +392,7 @@ function ProjectBar(props: {
       </Select>
       {detail && (
         <span
-          className="hidden min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground sm:block"
+          className="hidden min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground @md:block"
           title={detail}
         >
           {detail}
@@ -435,7 +455,9 @@ function PartsNav(props: {
                   onClick={() => onChoose(part)}
                 >
                   {Icon ? <Icon className="text-muted-foreground" /> : null}
-                  <span className="min-w-0 flex-1 truncate text-start">{label}</span>
+                  <span className="min-w-0 flex-1 truncate text-start" title={label}>
+                    {label}
+                  </span>
                   {narrow && <ChevronRightIcon className="text-muted-foreground" />}
                 </Button>
               </li>
@@ -465,7 +487,12 @@ function PartsNav(props: {
 function PartView({ part, project }: { part: ProjectPart; project: string }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} data-project-part-shown={part.id} className="flex flex-col gap-3">
+    <section
+      aria-labelledby={id}
+      data-project-part-shown={part.id}
+      // A readable measure on a wide screen (T-110).
+      className="flex max-w-5xl flex-col gap-3"
+    >
       <h4 id={id} className="text-sm font-medium">
         {part.title}
       </h4>

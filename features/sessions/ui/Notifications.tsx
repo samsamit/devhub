@@ -72,7 +72,7 @@ export function NotificationsSettings() {
             setNotifySettings({ ...settings, finished: value === "finished" })
           }
         >
-          <SelectTrigger id="notify-events" className="w-full sm:w-72">
+          <SelectTrigger id="notify-events" className="w-full @md:w-72">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

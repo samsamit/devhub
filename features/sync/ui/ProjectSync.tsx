@@ -541,7 +541,7 @@ function Choice(props: {
         <SelectTrigger
           id={props.id}
           aria-describedby={props.children ? about : undefined}
-          className="w-full sm:w-72"
+          className="w-full @md:w-72"
         >
           <SelectValue placeholder="None" />
         </SelectTrigger>

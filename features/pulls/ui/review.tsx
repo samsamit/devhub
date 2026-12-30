@@ -372,7 +372,7 @@ function Loaded({ start }: { start: Start }) {
   return (
     <Dialog open onOpenChange={(next) => !next && close()}>
       <DialogContent
-        className="flex max-h-5/6 flex-col"
+        className="flex max-h-5/6 flex-col overflow-hidden"
         // Not autoFocus: it runs before the dialog notes where focus goes back to.
         onOpenAutoFocus={(e) => {
           const box = e.currentTarget as HTMLElement;

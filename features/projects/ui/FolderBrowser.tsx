@@ -63,7 +63,7 @@ export function FolderBrowser({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-dvh flex-col gap-3 sm:max-w-xl"
+        className="flex flex-col gap-3 overflow-hidden sm:max-w-xl"
         // Focus the filter, not the first button: typing and arrows work at once.
         onOpenAutoFocus={(event) => {
           const filter = (event.currentTarget as HTMLElement).querySelector("input");
@@ -192,7 +192,10 @@ function Browser({ start, onChoose }: { start?: string; onChoose: (path: string)
           aria-label="Filter folders"
           autoFocus
         />
-        <CommandList className="h-72 max-h-none" aria-busy={load.state === "loading"}>
+        <CommandList
+          className="h-72 max-h-none min-h-0 shrink"
+          aria-busy={load.state === "loading"}
+        >
           <FolderItems load={load} go={go} />
         </CommandList>
       </Command>

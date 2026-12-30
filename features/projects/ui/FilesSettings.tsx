@@ -172,7 +172,7 @@ function FilesForm({ saved }: { saved: Ready }) {
             <SelectTrigger
               id="files-open"
               aria-describedby="files-open-help"
-              className="w-full sm:w-72"
+              className="w-full @md:w-72"
             >
               <SelectValue />
             </SelectTrigger>

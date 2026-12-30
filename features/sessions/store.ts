@@ -217,7 +217,7 @@ export const migrations = [
     ALTER TABLE sessions_sessions ADD COLUMN token_cost REAL;
     UPDATE sessions_sessions SET token_use = '{"late":true}';`,
   },
-  // Number the next 030.
+  // Number the next 031 (030 is idle-compaction.ts).
 ];
 
 /** What shutdown cut off in a session (docs/specs/restart-resume.md 3). */

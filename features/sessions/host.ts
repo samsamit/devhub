@@ -78,6 +78,12 @@ import {
 import { composeBrief, withBrief, type BriefAnswer } from "./brief.ts";
 import { createHousekeeping } from "./housekeeping.ts";
 import {
+  createCompactor,
+  createIdleCompactionStore,
+  type IdleCompactionEvent,
+  type IdleCompactionSettings,
+} from "./idle-compaction.ts";
+import {
   agentOf,
   bindRefusal,
   HUB_SERVER,
@@ -275,6 +281,8 @@ export type HostOptions = {
   sdkVersion?: string;
   /** How long after start-up sessions a restart cut off resume; default RESUME_DELAY_MS. */
   resumeDelayMs?: number;
+  /** A minute's length for idle compaction's timers (idle-compaction.ts); tests shorten it. */
+  minuteMs?: number;
   /**
    * Reads a transcript's metadata, for the session's git branch after each turn: in
    * `configDir`, the session's own provider config folder (its `homeDirectory`), or with
@@ -463,10 +471,17 @@ const Questions = z
 function createInbox(ready: Promise<void> = Promise.resolve()) {
   let gate = ready;
   const queued: SDKUserMessage[] = [];
+  /** Messages that go ahead of the gate and the queue (idle compaction's `/compact`). */
+  const first: SDKUserMessage[] = [];
   let wake: (() => void) | undefined;
   let closed = false;
   async function* messages(): AsyncGenerator<SDKUserMessage> {
     while (true) {
+      const urgent = first.shift();
+      if (urgent) {
+        yield urgent;
+        continue;
+      }
       await gate;
       const next = queued.shift();
       if (next) {
@@ -474,6 +489,7 @@ function createInbox(ready: Promise<void> = Promise.resolve()) {
         continue;
       }
       if (closed) return;
+      if (first.length > 0) continue;
       await new Promise<void>((resolve) => (wake = resolve));
       wake = undefined;
     }
@@ -482,6 +498,15 @@ function createInbox(ready: Promise<void> = Promise.resolve()) {
     messages: messages(),
     push(message: SDKUserMessage) {
       queued.push(message);
+      wake?.();
+    },
+    /** Drops what is queued and not yet sent. */
+    dropQueued() {
+      queued.length = 0;
+    },
+    /** Sends this ahead of anything held or queued. */
+    pushFirst(message: SDKUserMessage) {
+      first.push(message);
       wake?.();
     },
     /** Holds messages until `work` settles. */
@@ -786,9 +811,47 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
   };
   const claudePath = options.claudePath ?? defaultClaudePath;
   const now = () => new Date().toISOString();
-  const emit = (event: SessionsEvent | ProvidersEvent | AutoSwitchEvent) => ctx.emit(event);
+  const emit = (event: SessionsEvent | ProvidersEvent | AutoSwitchEvent | IdleCompactionEvent) =>
+    ctx.emit(event);
   const providers = createProviderStore(ctx.db);
   const autoSwitch = createAutoSwitchStore(ctx.db);
+  const idleCompaction = createIdleCompactionStore(ctx.db);
+  /** Compacts agents' idle sessions while their prompt cache is warm (idle-compaction.ts). */
+  const compactor = createCompactor({
+    settings: () => idleCompaction.get(),
+    session: (id) => store.getSession(id),
+    quiet: (id) => {
+      const l = live.get(id);
+      return Boolean(
+        l &&
+        !l.stopping &&
+        !l.turnOpen &&
+        !l.carryOn &&
+        l.pending.size === 0 &&
+        l.queued.length === 0 &&
+        l.relaying.size === 0 &&
+        l.relayed.size === 0 &&
+        !l.rebind &&
+        !descendants(id).some((c) => LIVE.includes(c.status)),
+      );
+    },
+    send: (id, until) => {
+      const l = live.get(id);
+      if (!l || l.stopping) return null;
+      l.inbox.pushFirst({
+        type: "user",
+        message: { role: "user", content: "/compact" },
+        parent_tool_use_id: null,
+        session_id: "",
+        uuid: randomUUID(),
+      });
+      l.inbox.hold(until);
+      return l;
+    },
+    interrupt: (owner) => void (owner as Live).query?.interrupt?.().catch(() => undefined),
+    note: (id, text) => putItem(id, { id: randomUUID(), at: now(), kind: "system", text }),
+    minuteMs: options.minuteMs,
+  });
   const sdkVersion = options.sdkVersion ?? installedSdkVersion();
   /** Why a provider couldn't be read, in this run only. */
   const unread = new Map<string, string>();
@@ -1106,6 +1169,12 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         return;
       }
       case "item":
+        // dev-hub's idle compaction ends no turn: its result goes unseen, its notice is reworded.
+        if (effect.sessionId === l.rootId && compactor.compacting(l.rootId, l)) {
+          const { item } = effect;
+          if (item.kind === "result" || item.id.endsWith(":failure")) return;
+          if (item.kind === "system") return putItem(l.rootId, compactor.notice(l.rootId, l, item));
+        }
         // An interrupted turn ends with its "Interrupted." notice, not a failed
         // result; a message queued before the interrupt gets a turn of its own.
         if (l.interrupted && effect.item.kind === "result" && effect.sessionId === l.rootId) {
@@ -1135,6 +1204,15 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           offset: effect.item.text.length - effect.text.length,
         });
       case "status":
+        // The session stays idle through dev-hub's compaction; its end lets held messages go.
+        if (effect.sessionId === l.rootId && compactor.compacting(l.rootId, l)) {
+          if (effect.status === "running") return;
+          // What the compaction heard of a usage limit is no next turn's business.
+          l.limitReached = false;
+          l.limitError = false;
+          compactor.ended(l.rootId, l);
+          return;
+        }
         if (effect.sessionId === l.rootId && effect.status === "running" && !l.turnOpen) {
           beginTurn(l);
         }
@@ -1156,6 +1234,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           relayTurnEnded(l);
           if (l.rebind) void rebind(l);
           retryOnLimit(l, failed);
+          compactor.idle(l.rootId);
         }
         carryOn(l);
         return;
@@ -1177,6 +1256,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
    * Code started it), and the user's own otherwise.
    */
   function beginTurn(l: Live) {
+    compactor.busy(l.rootId);
     l.turnOpen = true;
     const taken = l.queued.splice(0);
     l.turnSelf = taken.length === 0;
@@ -1381,6 +1461,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         // Before the result's effects: the summary they save carries its cost.
         const costWas = message.type === "result" ? store.getSession(l.rootId) : undefined;
         noteTokens(l, message);
+        compactor.heard(l.rootId, l, message);
         for (const effect of l.mapper.map(message)) apply(l, effect);
         // A result that left the status as it was (a queued message goes on) still shows its cost.
         if (costWas && store.getSession(l.rootId)?.status === costWas.status) {
@@ -1407,6 +1488,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         setLive(l.rootId, false);
       }
       denyAll(l, "The session stopped.");
+      compactor.processEnded(l.rootId, l, l.stopping);
+      if (!replaced) compactor.busy(l.rootId);
       const root = replaced ? undefined : store.getSession(l.rootId);
       if (l.interrupted && !l.stopping && failure === undefined) {
         if (root && LIVE.includes(root.status)) update(l.rootId, { status: "idle" });
@@ -1922,6 +2005,18 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       return store.restartResume();
     },
 
+    idleCompaction(): IdleCompactionSettings {
+      return idleCompaction.get();
+    },
+
+    setIdleCompaction(patch: Partial<IdleCompactionSettings>): IdleCompactionSettings {
+      const settings = { ...idleCompaction.get(), ...patch };
+      idleCompaction.set(settings);
+      emit({ type: "sessions.idleCompaction", settings });
+      compactor.settingsChanged();
+      return settings;
+    },
+
     setRestartResume(on: boolean): boolean {
       store.setRestartResume(on);
       emit({ type: "sessions.restartResume", on });
@@ -2360,6 +2455,20 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       const session = mustGet(id);
       const l = ownQuery(session, "interrupt");
       if (!l || !LIVE.includes(session.status) || session.status === "starting") return session;
+      // The person's message waits behind dev-hub's idle compaction: it is dropped, unsent,
+      // and the compaction goes on.
+      if (compactor.pending(id)) {
+        l.inbox.dropQueued();
+        l.queued.length = 0;
+        putItem(id, {
+          id: `${INTERRUPTED_PREFIX}${randomUUID()}`,
+          at: now(),
+          kind: "system",
+          text: "Interrupted.",
+        });
+        update(id, { status: l.rest });
+        return mustGet(id);
+      }
       if (!l.query?.interrupt) throw new VerbFailure("this Agent SDK can't interrupt a turn");
       l.interrupted = true;
       denyAll(l, "The user interrupted.");
@@ -2797,6 +2906,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       } = {},
     ): Promise<void> {
       closing = true;
+      compactor.stopAll();
       for (const abort of probes) abort.abort();
       for (const timer of restart.timers) clearTimeout(timer);
       restart.timers.clear();
@@ -3292,6 +3402,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
   function betweenTurns(l: Live, session: SessionSummary): boolean {
     if (!BETWEEN_TURNS.includes(session.status)) return false;
     if (l.turnOpen || l.pending.size > 0 || l.queued.length > 0) return false;
+    // A compaction of dev-hub's runs: a restart would lose it; the next turn's end will do.
+    if (compactor.pending(l.rootId)) return false;
     return !descendants(l.rootId).some((c) => LIVE.includes(c.status));
   }
 

@@ -3,12 +3,12 @@
 // sessions in the sidebar's one tree (tree-part.ts), the
 // `session` view (center or right pane), the `sessions.new` view (offered by
 // the sidebar's New button), the default provider at the sidebar's foot, the Needs you deck (a modal
-// over the panes, NeedsYou.tsx), its Settings pages (Providers, Notifications), and its keyboard commands and
+// over the panes, NeedsYou.tsx), its Settings pages (Providers, Notifications, Permissions, Compaction), and its keyboard commands and
 // palette items (commands.ts).
 
 import { sessionsContext } from "./context.ts";
 import { defineFeatureUi, SETTINGS_GROUPS, useItem } from "@dev-hub/core/client";
-import { BellIcon, CircleUserIcon, ShieldCheckIcon } from "lucide-react";
+import { BellIcon, CircleUserIcon, FoldVerticalIcon, ShieldCheckIcon } from "lucide-react";
 import { PROVIDERS_SETTINGS, AccountWarning } from "./Account.tsx";
 import { ProviderFoot, providersPalette } from "./ProviderFoot.tsx";
 import { ProvidersSettings } from "./ProvidersPage.tsx";
@@ -17,6 +17,7 @@ import { externalStore } from "./external-data.ts";
 import { ExternalView } from "./ExternalView.tsx";
 import { sessionCommands, sessionsPalette } from "./commands.ts";
 import { NewSessionView } from "./NewSessionView.tsx";
+import { COMPACTION_SETTINGS, CompactionSettings } from "./CompactionSettings.tsx";
 import { PERMISSIONS_SETTINGS, PermissionsSettings } from "./PermissionsSettings.tsx";
 import {
   NOTIFICATIONS_SETTINGS,
@@ -110,6 +111,26 @@ export default defineFeatureUi({
         "resume",
       ],
       Page: PermissionsSettings,
+    },
+    {
+      id: COMPACTION_SETTINGS,
+      title: "Compaction",
+      description:
+        "Compact agents' idle sessions before their prompt cache expires, so their next turn costs less.",
+      group: SETTINGS_GROUPS.agents,
+      order: 230,
+      icon: FoldVerticalIcon,
+      keywords: [
+        "compact",
+        "idle",
+        "prompt cache",
+        "cache",
+        "context",
+        "tokens",
+        "usage",
+        "summary",
+      ],
+      Page: CompactionSettings,
     },
   ],
   views: [

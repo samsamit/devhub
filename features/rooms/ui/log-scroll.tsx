@@ -37,8 +37,10 @@ export function useLogScroll(props: {
   latest: number;
   lastOwn: number;
   estimate: number;
+  /** A new message to the person, taller than the log, shows from its start. */
+  startAtTop?: boolean;
 }) {
-  const { roomId, rows, latest, lastOwn, estimate } = props;
+  const { roomId, rows, latest, lastOwn, estimate, startAtTop = false } = props;
   // What the person had seen when the view opened marks the rest "new"; the live value
   // moves while they are at the end.
   const [seenAtOpen] = useState(() => seenOf(roomId));
@@ -211,6 +213,26 @@ export function useLogScroll(props: {
     },
     [toTop],
   );
+  // A message to the person comes whole, all at once: following its end would show only
+  // the last of one taller than the pane. It starts at the top instead, unread until they
+  // reach its end. With a request on screen nothing moves.
+  const lastForYou = rows.reduce((last, row) => (row.forYou ? Math.max(last, row.seq!) : last), 0);
+  const knownForYou = useRef(lastForYou);
+  useLayoutEffect(() => {
+    const known = knownForYou.current;
+    const el = viewport.current;
+    if (lastForYou <= known) return;
+    knownForYou.current = lastForYou;
+    if (!startAtTop || !el || !following.current || place.current.foot) return;
+    const index = rows.findIndex((row) => row.forYou && row.seq! > known);
+    // Read from what was just drawn: after a scroll the virtualizer measures rows only later.
+    let height = 0;
+    for (let i = index; i < rows.length; i++) {
+      const row = el.querySelector<HTMLElement>(`[data-index="${i}"]`);
+      height += row?.offsetHeight ?? virtualizer.options.estimateSize(i);
+    }
+    if (height > el.clientHeight) reveal(index);
+  }, [lastForYou, rows, startAtTop, virtualizer, reveal]);
   const jump = () => {
     following.current = true;
     setAtEnd(true);

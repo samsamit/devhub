@@ -3,8 +3,11 @@
 
 import { afterEach, beforeEach } from "vite-plus/test";
 
-const TALL = { pane: 100_000, row: 40 };
-/** The log's height and each row's (and request's), in px; back to tall after every test. */
+const TALL = { pane: 100_000, row: 40, long: 40 };
+/**
+ * The log's height, each row's (and request's) and that of a row that says "long
+ * answer", in px; back to tall after every test.
+ */
 export const layout = { ...TALL };
 
 const isLog = (el: Element) => el.getAttribute("role") === "log";
@@ -17,7 +20,9 @@ const heightOf = (el: Element) =>
     ? layout.pane
     : el.hasAttribute("data-log-foot")
       ? footHeight(el as HTMLElement)
-      : layout.row;
+      : el.textContent!.includes("long answer")
+        ? layout.long
+        : layout.row;
 
 export function withLayout() {
   const sizes = {

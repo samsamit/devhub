@@ -102,6 +102,7 @@ export function RoomChat(props: {
     latest: messages.at(-1)?.seq ?? 0,
     lastOwn: messages.findLast((m) => m.from === USER)?.seq ?? 0,
     estimate: 72,
+    startAtTop: true,
   });
 
   const asks = useRoomRequests(room);
@@ -321,9 +322,16 @@ const FullMessage = memo(function FullMessage(props: {
         {marksOf(message).failed && <NotDelivered />}
       </header>
       <div className="flex min-w-0 flex-col gap-1">
-        <Folded text={message.text} expanded={props.expanded} onToggle={toggle}>
-          <Markdown text={message.text} />
-        </Folded>
+        {message.to === USER ? (
+          // Theirs to read: whole, however long (T-94).
+          <div className="min-w-0 [&_p]:whitespace-pre-wrap">
+            <Markdown text={message.text} />
+          </div>
+        ) : (
+          <Folded text={message.text} expanded={props.expanded} onToggle={toggle}>
+            <Markdown text={message.text} />
+          </Folded>
+        )}
       </div>
     </ChatMessage>
   );

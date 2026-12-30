@@ -209,7 +209,13 @@ words.
   each message as one line (who to whom, its summary, its marks), which opens
   to the whole text. Messages carry their `#number`, which agents refer to.
 - The view opens at its end, or at the first unread message for the person.
-  "Jump to latest" and "Next for you" stay. Long messages fold as now.
+  "Jump to latest" and "Next for you" stay.
+- A message to the person is never folded, however long (T-94). Their own long
+  messages, the goal and a long message between others (the main lead's to the
+  lead) still fold, and so does every long message in Show everything.
+- A message to the person taller than the pane that arrives while they are at
+  the end shows from its start, and stays unread until they reach its end. A
+  request on screen still keeps its place (5.4).
 - Messages members sent to `user` before this change show in full, as they
   are.
 

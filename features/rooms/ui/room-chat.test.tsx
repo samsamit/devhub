@@ -87,6 +87,20 @@ it("shows the person's chat in full, and the crew's talk as lines that unfold", 
   expect(screen.queryByRole("button", { name: /planner to critic/ })).toBeNull();
 });
 
+it("shows a long message to the person whole, and folds a long one between others", () => {
+  const long = `The answer.\n\n${"- a step\n".repeat(20)}`;
+  chat([
+    msg(1, "lead", "user", long),
+    msg(2, "critic", "user", long),
+    msg(3, "main-lead", "lead", long),
+  ]);
+  const fold = (name: string) =>
+    within(screen.getByRole("article", { name })).queryByRole("button", { name: /Show all/ });
+  expect(fold("lead to You")).toBeNull();
+  expect(fold("critic to You")).toBeNull();
+  expect(fold("main lead to lead")).toBeTruthy();
+});
+
 it("says on the last line who works and at what, joined to the run it ends", () => {
   sessions({ s0: "idle", s1: "running", s2: "idle" });
   memberActivity.reset(
@@ -196,6 +210,24 @@ it("stays with a crew line opened at the end while messages arrive, until the pe
   addTo(store, msg(13, "user", "lead", "And?"));
   expect(log.scrollTop).toBeGreaterThan(top);
   expect(screen.queryByRole("button", { name: /Jump to latest/ })).toBeNull();
+});
+
+it("shows an answer taller than the pane from its start, unread until the person reaches its end", () => {
+  Object.assign(layout, { pane: 300, row: 100, long: 900 });
+  const { store } = chat(many());
+  const log = screen.getByRole("log");
+  const seen = () => localStorage.getItem("dev-hub.rooms.seen.r1");
+  addTo(store, msg(12, "lead", "user", "A short one"));
+  expect(seen()).toBe("12");
+  expect(screen.queryByRole("button", { name: /Jump to latest/ })).toBeNull();
+
+  // A browser says the log scrolled; the rows at its end are then the ones drawn.
+  fireEvent.scroll(log);
+  addTo(store, msg(13, "lead", "user", "A long answer"));
+  expect(seen()).toBe("12");
+  fireEvent.click(screen.getByRole("button", { name: "Jump to latest (1 new)" }));
+  expect(log.scrollTop).toBe(log.scrollHeight - log.clientHeight);
+  expect(seen()).toBe("13");
 });
 
 it("says a member added or removed in the crew's line, with who and why under it", () => {

@@ -11,12 +11,14 @@ export const nowVerb = (live: Live) =>
     scope: { lists: "projects" },
     description:
       "How dev-hub's projects stand right now, one row per project: sessions working, " +
-      "subagents, sessions needing the person, failed ones; and, from the features that run, " +
-      "open tickets by state, open PRs (drafts, checks failing, PRs needing the person), " +
+      "subagents, sessions waiting for the person, unread and failed ones; and, from the features that run, " +
+      "open tickets by state, open PRs (drafts, checks failing among those read, PRs needing the " +
+      "person; null for a project with no GitHub repo), " +
       "candidates waiting and the next schedule due. A part whose feature is switched off is " +
       "null (sources says which run), never 0, and so is one whose reads your tool switches " +
       "turn off; one that failed is named in the row's " +
-      "unavailable. Also every provider's usage windows (account data, about no project). " +
+      "unavailable. The lead's own session counts under its hidden project, not in the project it " +
+      "works on. Also every provider's usage windows (account data, about no project). " +
       "Rows only, never a total across projects: add them up for the projects you can see. " +
       "Omit projectIds for every visible project. The event dashboard.changed carries a row " +
       "whenever it changes. Use it to answer how things stand now; dashboard.series answers " +

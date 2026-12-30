@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Mark, SeriesRow } from "../contract.ts";
-import { bandBucket, clusterMarks, lanesOf, peakSteps } from "./timeline.ts";
+import { bandBucket, clusterMarks, lanesOf, peakSteps, toQuarters } from "./timeline.ts";
 
 const H = 3_600_000;
 
@@ -92,4 +92,9 @@ describe("lanesOf by session", () => {
     expect(lanes[0]!.scale).toBe(3);
     expect(yMax).toBe(1);
   });
+});
+
+it("widens a dragged stretch to the quarters cost is kept in", () => {
+  const t = (time: string) => Date.parse(`2026-12-20T${time}:00.000Z`);
+  expect(toQuarters(t("08:07"), t("09:31"))).toEqual({ from: t("08:00"), to: t("09:45") });
 });

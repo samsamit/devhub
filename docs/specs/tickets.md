@@ -1302,7 +1302,8 @@ from these actuals: the whole came to about 14,600 lines against about
 - State history (T-116): `tickets_history` keeps each change of a ticket's state
   (made, moved, or changed by a source's adoption) with the category the state had
   then, kept when the ticket is deleted and pruned past 60 days at start; it reads
-  through `tickets.history`. Only from when it shipped. A restructure that renames
+  through `tickets.history`, whose `recordedSince` says since when (when the table was
+  made, or 60 days ago once that is later): nothing before it means not recorded. A restructure that renames
   states writes none.
 
 ## 15. Open questions

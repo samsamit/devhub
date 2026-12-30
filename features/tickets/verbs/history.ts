@@ -1,6 +1,6 @@
 import { defineVerb } from "@dev-hub/core";
 import { z } from "zod";
-import { readHistory } from "../history.ts";
+import { historySince, readHistory } from "../history.ts";
 
 const Iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "Not a date and time.");
 const iso = (s: string) => new Date(s).toISOString();
@@ -17,8 +17,9 @@ export const history = defineVerb({
     "made (no previous state), moved by the person, an agent or a trigger, or changed in its " +
     "source (a tracker). Each change carries the state and its category (open or done) as " +
     "they were then, so tickets opened and closed over time can be counted even after the " +
-    "project's states were renamed. Feeds the dashboard's charts. Limits: only from when " +
-    "recording shipped, kept 60 days; a ticket deleted since has a null key and title. " +
+    "project's states were renamed. Feeds the dashboard's charts. Limits: only from " +
+    "`recordedSince` (when this dev-hub began recording; kept 60 days), so nothing before it " +
+    "means not recorded, not no change; a ticket deleted since has a null key and title. " +
     "Reads only. Agents get back each project's number of changes and its latest " +
     `${AGENT_CHANGES} changes.`,
   input: z.object({
@@ -32,6 +33,9 @@ export const history = defineVerb({
       ),
   }),
   output: z.object({
+    recordedSince: z
+      .string()
+      .describe("Since when the history is whole, ISO 8601; before it nothing is recorded."),
     projects: z
       .array(
         z.object({
@@ -64,6 +68,7 @@ export const history = defineVerb({
       .describe("Projects with state changes in the range."),
   }),
   agentReply: (output) => ({
+    recordedSince: output.recordedSince,
     projects: output.projects.map((p) => ({
       id: p.id,
       count: p.changes.length,
@@ -71,6 +76,7 @@ export const history = defineVerb({
     })),
   }),
   run: async ({ from, to, projectIds }, ctx) => ({
+    recordedSince: historySince(ctx.db),
     projects: readHistory(ctx.db, iso(from), iso(to), projectIds),
   }),
 });

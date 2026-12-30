@@ -90,3 +90,14 @@ export function migrate(db: DatabaseSync, features: readonly Feature[]): void {
     throw error;
   }
 }
+
+/**
+ * When a feature's migration was applied (ISO 8601), or null: from when the tables it made
+ * can hold anything, so a feature that records history can say since when it does.
+ */
+export function migratedAt(db: DatabaseSync, feature: string, id: string): string | null {
+  const row = db
+    .prepare("SELECT applied_at FROM _migrations WHERE feature = ? AND id = ?")
+    .get(feature, id) as { applied_at: string } | undefined;
+  return row?.applied_at ?? null;
+}

@@ -37,6 +37,7 @@ async function verb<T = Record<string, unknown>>(name: string, input: unknown): 
 }
 const activity = (input: object = WIDE) =>
   verb<{
+    recordedSince: string;
     projects: {
       id: string;
       spans: {
@@ -194,5 +195,14 @@ describe("cost", () => {
     );
     recordCost(db, session.id, null);
     expect((await activity()).projects[0]!.cost[0]).toMatchObject({ provider: "work", usd: 1 });
+  });
+});
+
+describe("since when it is recorded", () => {
+  it("says when recording began, then the 60 days it keeps", async () => {
+    // The migration that made the tables was applied as this test began, at T0.
+    expect((await activity()).recordedSince).toBe(new Date(T0).toISOString());
+    vi.setSystemTime(T0 + 100 * 86_400_000);
+    expect((await activity()).recordedSince).toBe(new Date(T0 + 40 * 86_400_000).toISOString());
   });
 });

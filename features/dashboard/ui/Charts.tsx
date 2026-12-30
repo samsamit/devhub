@@ -20,7 +20,15 @@ import {
   type ChartConfig,
 } from "@dev-hub/core/ui";
 import { useMemo } from "react";
-import { bucketsOf, costPerBucket, countPerBucket, type Bucket } from "../aggregate.ts";
+import {
+  bucketsOf,
+  costPerBucket,
+  countPerBucket,
+  covered,
+  known,
+  totals,
+  type Bucket,
+} from "../aggregate.ts";
 import type { SeriesRow, Sources } from "../contract.ts";
 import { tick, usd, when } from "./format.ts";
 
@@ -49,8 +57,8 @@ function Panel({
 }) {
   return (
     <section aria-label={title} className="min-w-0 rounded-lg border bg-card">
-      <header className="flex items-baseline gap-2 border-b px-3 py-2">
-        <h3 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h3>
+      <header className="flex flex-wrap items-baseline justify-between gap-x-2 border-b px-3 py-2">
+        <h3 className="text-sm font-medium">{title}</h3>
         {note && <span className="text-xs text-muted-foreground">{note}</span>}
       </header>
       <div className="px-2 pt-3 pb-1">{children}</div>
@@ -65,13 +73,22 @@ function axis(buckets: readonly Bucket[]) {
   return { hourly, days };
 }
 
+/** "since 12:45" for a history that began inside the range; empty when it covers it. */
+const sinceNote = (since: number | null, range: { from: number }, now: number) =>
+  since !== null && since > range.from ? `since ${when(since, now)}` : "";
+
 export function CostChart({
   rows,
   range,
+  now,
 }: {
   rows: readonly SeriesRow[];
   range: { from: number; to: number };
+  now: number;
 }) {
+  const { sessionsSince } = totals(rows, range.from, range.to, now);
+  const since = sinceNote(sessionsSince, range, now);
+  const recorded = covered(range.from, Math.min(range.to, now), sessionsSince) !== "none";
   const buckets = useMemo(() => bucketsOf(range), [range]);
   const { hourly, days } = axis(buckets);
   const { data, config, total } = useMemo(() => {
@@ -88,23 +105,38 @@ export function CostChart({
     for (const p of named)
       config[`p${rows.indexOf(p.row)}`] = { label: p.row.name, color: colours.get(p.row.id)! };
     if (rest.length) config.other = { label: `Other (${rest.length})`, color: OTHER };
+    const seen = named.map((p) => known(p.sums, buckets, now, sessionsSince));
+    const others = known(
+      buckets.map((_, i) => rest.reduce((n, p) => n + p.sums[i]!, 0)),
+      buckets,
+      now,
+      sessionsSince,
+    );
     const data = buckets.map((b, i) => {
-      const point: Record<string, number | string> = { t: b.start };
-      for (const p of named) point[`p${rows.indexOf(p.row)}`] = p.sums[i]!;
-      if (rest.length) point.other = rest.reduce((n, p) => n + p.sums[i]!, 0);
+      const point: Record<string, number | null> = { t: b.start };
+      named.forEach((p, k) => {
+        point[`p${rows.indexOf(p.row)}`] = seen[k]![i]!;
+      });
+      if (rest.length) point.other = others[i]!;
       return point;
     });
     return { data, config, total: per.reduce((n, p) => n + totalOf(p.sums), 0) };
-  }, [rows, buckets]);
+  }, [rows, buckets, now, sessionsSince]);
   const keys = Object.keys(config);
 
   return (
     <Panel
       title={hourly ? "Estimated cost per hour" : "Estimated cost per day"}
-      note={`${usd(total)} in all · an estimate`}
+      note={[recorded ? `${usd(total)} in all` : "", since && `recorded ${since}`]
+        .filter(Boolean)
+        .join(" · ")}
     >
       {total === 0 ? (
-        <Nothing text="No cost recorded in this range." />
+        <Nothing
+          text={
+            recorded ? "No cost recorded in this range." : "Cost wasn't recorded in this range."
+          }
+        />
       ) : (
         <ChartContainer config={config} className="aspect-auto h-48 w-full">
           <BarChart
@@ -164,17 +196,25 @@ export function WorkChart({
   rows,
   range,
   sources,
+  now,
 }: {
   rows: readonly SeriesRow[];
   range: { from: number; to: number };
   sources: Sources;
+  now: number;
 }) {
+  const { ticketsSince, prsReadTo } = totals(rows, range.from, range.to, now);
   const buckets = useMemo(() => bucketsOf(range), [range]);
   const { hourly, days } = axis(buckets);
   const series = useMemo(() => {
-    const out: { key: string; label: string; counts: number[]; dash?: string; colour: string }[] =
-      [];
-    if (sources.pulls === "on") {
+    const out: {
+      key: string;
+      label: string;
+      counts: (number | null)[];
+      dash?: string;
+      colour: string;
+    }[] = [];
+    if (sources.pulls === "on" && rows.some((r) => r.prsMerged !== null)) {
       // A PR merged into a repo two projects share counts once.
       const seen = new Set<string>();
       const times: string[] = [];
@@ -187,17 +227,22 @@ export function WorkChart({
       out.push({
         key: "prs",
         label: "PRs merged",
-        counts: countPerBucket(times, buckets),
+        counts: known(countPerBucket(times, buckets), buckets, now, null, prsReadTo),
         colour: "var(--foreground)",
       });
     }
-    if (sources.tickets === "on")
+    if (sources.tickets === "on" && rows.some((r) => r.ticketsDone !== null))
       out.push({
         key: "tickets",
         label: "Tickets done",
-        counts: countPerBucket(
-          rows.flatMap((r) => r.ticketsDone ?? []),
+        counts: known(
+          countPerBucket(
+            rows.flatMap((r) => r.ticketsDone ?? []),
+            buckets,
+          ),
           buckets,
+          now,
+          ticketsSince,
         ),
         dash: "5 4",
         colour: "var(--muted-foreground)",
@@ -205,15 +250,20 @@ export function WorkChart({
     out.push({
       key: "sessions",
       label: "Sessions started",
-      counts: countPerBucket(
-        rows.flatMap((r) => r.sessionsStarted),
+      counts: known(
+        countPerBucket(
+          rows.flatMap((r) => r.sessionsStarted),
+          buckets,
+        ),
         buckets,
+        now,
+        null,
       ),
       dash: "1 3",
       colour: "var(--muted-foreground)",
     });
     return out;
-  }, [rows, buckets, sources]);
+  }, [rows, buckets, sources, ticketsSince, prsReadTo, now]);
   const config: ChartConfig = Object.fromEntries(
     series.map((s) => [s.key, { label: s.label, color: s.colour }]),
   );
@@ -221,12 +271,28 @@ export function WorkChart({
     t: b.start,
     ...Object.fromEntries(series.map((s) => [s.key, s.counts[i]!])),
   }));
-  const any = series.some((s) => s.counts.some((c) => c > 0));
+  const any = series.some((s) => s.counts.some((c) => c !== null && c > 0));
 
   return (
-    <Panel title="Work moving" note={hourly ? "per hour" : "per day"}>
+    <Panel
+      title="Work moving"
+      note={[
+        hourly ? "per hour" : "per day",
+        ticketsSince !== null && ticketsSince > range.from
+          ? `tickets done ${sinceNote(ticketsSince, range, now)}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    >
       {!any ? (
-        <Nothing text="Nothing merged, done or started in this range." />
+        <Nothing
+          text={
+            ticketsSince !== null && ticketsSince > range.from
+              ? `Nothing merged or started in this range; tickets done are recorded ${sinceNote(ticketsSince, range, now)}.`
+              : "Nothing merged, done or started in this range."
+          }
+        />
       ) : (
         <ChartContainer config={config} className="aspect-auto h-48 w-full">
           <LineChart
@@ -262,7 +328,8 @@ export function WorkChart({
                 stroke={`var(--color-${s.key})`}
                 strokeWidth={2}
                 strokeDasharray={s.dash}
-                dot={false}
+                // A line of one point has nothing to draw but the point.
+                dot={s.counts.filter((c) => c !== null).length === 1 ? { r: 2.5 } : false}
                 isAnimationActive={false}
               />
             ))}

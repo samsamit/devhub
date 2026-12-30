@@ -15,7 +15,7 @@ import {
   SubagentProgress,
   type SessionSummary,
 } from "./chat.ts";
-import { recordCost, recordStatus } from "./activity.ts";
+import { ACTIVITY_MIGRATION, recordCost, recordStatus } from "./activity.ts";
 import { parseTokenState, tokenCostOf, type TokenState } from "./token-use.ts";
 
 export const migrations = [
@@ -220,7 +220,7 @@ export const migrations = [
   },
   // Status spans and cost per 15 minutes for the dashboard (T-116, activity.ts).
   {
-    id: "031-activity",
+    id: ACTIVITY_MIGRATION,
     sql: `CREATE TABLE sessions_activity (
       id INTEGER PRIMARY KEY,
       session_id TEXT NOT NULL,

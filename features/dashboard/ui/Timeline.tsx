@@ -20,6 +20,7 @@ import {
 } from "@dev-hub/core/ui";
 import { ChevronDownIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { covered } from "../aggregate.ts";
 import type { Mark } from "../contract.ts";
 import { clock, tick, when } from "./format.ts";
 import { canOpen, openRef } from "./open.ts";
@@ -30,6 +31,7 @@ import {
   lanesOf,
   peakSteps,
   ticksOf,
+  toQuarters,
   type Lane,
   type LaneMode,
 } from "./timeline.ts";
@@ -108,7 +110,7 @@ export function MarkGlyph({
   );
 }
 
-export function MarkLegend() {
+export function MarkLegend({ unrecorded }: { unrecorded: boolean }) {
   const items: { kind: Mark["kind"]; ok: boolean; label: string }[] = [
     { kind: "pr", ok: true, label: "PR merged" },
     { kind: "ticket", ok: true, label: "Ticket done" },
@@ -124,6 +126,12 @@ export function MarkLegend() {
         <span className="h-2 w-3 rounded-xs bg-chart-1" aria-hidden />
         Band height: agents at once
       </li>
+      {unrecorded && (
+        <li className="flex items-center gap-1.5">
+          <span className="h-2 w-3 rounded-xs border bg-muted" aria-hidden />
+          Agents at work not recorded
+        </li>
+      )}
       {items.map((i) => (
         <li key={i.kind} className="flex items-center gap-1.5">
           <svg viewBox="0 0 12 12" className="size-3" aria-hidden>
@@ -142,11 +150,14 @@ export function Timeline({
   rows,
   range,
   now,
+  since,
   onZoom,
 }: {
   rows: readonly SeriesRow[];
   range: { from: number; to: number };
   now: number;
+  /** Since when agents at work are recorded; the lanes are shaded before it. */
+  since: number | null;
   onZoom: (from: number, to: number) => void;
 }) {
   const single = rows.length === 1;
@@ -156,6 +167,7 @@ export function Timeline({
     () => lanesOf(rows, effective, range, now),
     [rows, effective, range, now],
   );
+  const unknown = covered(range.from, Math.min(now, range.to), since) === "none";
   const [showQuiet, setShowQuiet] = useState(false);
   const shown = showQuiet ? [...lanes, ...quiet] : lanes;
   const [cursor, setCursor] = useState<Cursor>(null);
@@ -210,7 +222,11 @@ export function Timeline({
     const at = cursor.t > now ? "later" : when(cursor.t, now);
     const parts = [
       `${l.label} · ${at}`,
-      cursor.t > now ? "" : `${count} ${count === 1 ? "agent" : "agents"} at work`,
+      cursor.t > now
+        ? ""
+        : since !== null && cursor.t < since
+          ? "agents at work not recorded yet"
+          : `${count} ${count === 1 ? "agent" : "agents"} at work`,
       ...marks
         .slice(0, 2)
         .map((m) => `${MARK_WORDS[m.kind]}${m.ok ? "" : " (failed)"}: ${m.label}`),
@@ -262,8 +278,10 @@ export function Timeline({
       const moved = Math.abs(drag.x1 - drag.x0) > 8;
       setDrag(null);
       if (moved) {
-        const a = toT(Math.min(drag.x0, drag.x1));
-        const b = toT(Math.max(drag.x0, drag.x1));
+        const { from: a, to: b } = toQuarters(
+          toT(Math.min(drag.x0, drag.x1)),
+          toT(Math.max(drag.x0, drag.x1)),
+        );
         if (b - a >= 15 * 60_000) onZoom(a, b);
         e.preventDefault();
       }
@@ -295,7 +313,9 @@ export function Timeline({
       <div className="px-3 pt-2 pb-3">
         {shown.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
-            No agents worked in this range, and nothing else happened.
+            {since !== null && since > range.from
+              ? `Nothing happened in this range that dev-hub recorded; agents at work are recorded since ${when(since, now)}.`
+              : "No agents worked in this range, and nothing else happened."}
           </p>
         ) : (
           <div ref={box} className="relative flex flex-col">
@@ -307,6 +327,7 @@ export function Timeline({
                 yMax={l.scale ?? yMax}
                 range={range}
                 now={now}
+                since={since}
                 cursor={cursor?.lane === i ? cursor.t : null}
                 pct={pct}
                 plotRef={i === 0 ? plot : undefined}
@@ -357,8 +378,10 @@ export function Timeline({
           >
             <ChevronDownIcon className={cn("transition-transform", !showQuiet && "-rotate-90")} />
             {showQuiet
-              ? "Hide quiet projects"
-              : `${quiet.length} quiet ${quiet.length === 1 ? "project" : "projects"}`}
+              ? "Hide them"
+              : unknown
+                ? `${quiet.length} ${quiet.length === 1 ? "project" : "projects"} with nothing recorded`
+                : `${quiet.length} quiet ${quiet.length === 1 ? "project" : "projects"}`}
           </Button>
         )}
         <p
@@ -370,7 +393,7 @@ export function Timeline({
             "Point at a lane, or focus it and use the arrow keys. Drag across a stretch to zoom in."}
         </p>
         <div className="mt-2">
-          <MarkLegend />
+          <MarkLegend unrecorded={since !== null && since > range.from} />
         </div>
       </div>
     </section>
@@ -406,6 +429,7 @@ function LaneRow({
   yMax,
   range,
   now,
+  since,
   cursor,
   pct,
   plotRef,
@@ -420,6 +444,7 @@ function LaneRow({
   yMax: number;
   range: { from: number; to: number };
   now: number;
+  since: number | null;
   cursor: number | null;
   pct: (t: number) => string;
   plotRef?: React.RefObject<HTMLDivElement | null>;
@@ -455,7 +480,14 @@ function LaneRow({
       })),
     [lane.marks, range, yMax],
   );
-  const summary = `${lane.label}: ${hoursText(lane.hours)} of agent time, at most ${lane.peak} at once${
+  const cover = covered(range.from, end, since);
+  const work =
+    cover === "none"
+      ? "agents at work not recorded in this range"
+      : `${hoursText(lane.hours)} of agent time, at most ${lane.peak} at once${
+          cover === "part" ? `, recorded since ${when(since!, now)}` : ""
+        }`;
+  const summary = `${lane.label}: ${work}${
     lane.marks.length
       ? `, ${lane.marks.length} ${lane.marks.length === 1 ? "event" : "events"}`
       : ""
@@ -501,6 +533,17 @@ function LaneRow({
         onKeyDown={onKey}
       >
         <div className="absolute inset-x-0 bottom-px border-b border-border" aria-hidden />
+        {since !== null && since > range.from && (
+          <div
+            aria-hidden
+            data-unrecorded
+            className="absolute top-2 bottom-px border-r border-muted-foreground bg-muted"
+            style={{
+              left: PAD,
+              width: `calc((100% - ${2 * PAD}px) * ${(Math.min(since, end) - range.from) / (range.to - range.from)})`,
+            }}
+          />
+        )}
         <ChartContainer
           config={config}
           className="aspect-auto size-full"

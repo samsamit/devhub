@@ -18,6 +18,7 @@ import {
   type ItemState,
 } from "@dev-hub/core/client";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { comparedTo } from "../aggregate.ts";
 import type { Account, NowRow, SeriesRow, Sources } from "../contract.ts";
 import type { Selection } from "./params.ts";
 
@@ -197,7 +198,7 @@ export type SeriesLoad =
 export const SERIES_REFRESH_MS = 30_000;
 
 /**
- * The projects' series over [from, to) and the same length before it, read
+ * The projects' series over [from, to) and the period before it (up to `at`'s moment), read
  * again when the range or the projects change, and at most every 30 seconds
  * while rows change (the last bucket fills as work goes on).
  */
@@ -234,10 +235,19 @@ export function useSeries(
         to: new Date(r.to).toISOString(),
         projectIds: ids,
       }).then((o) => o.projects);
-    Promise.all([read(range), previous ? read(previous) : Promise.resolve(null)]).then(
+    // The period before is read up to the moment it is compared to, so what happened later in
+    // it (a done ticket reopened) doesn't change it.
+    const at = Date.now();
+    const until = comparedTo(range, at);
+    Promise.all([
+      read(range),
+      previous && until > previous.from
+        ? read({ from: previous.from, to: until })
+        : Promise.resolve(null),
+    ]).then(
       ([rows, prev]) => {
         lastRead.current = Date.now();
-        if (live) setLoad({ state: "ready", rows, previous: prev, at: Date.now() });
+        if (live) setLoad({ state: "ready", rows, previous: prev, at });
       },
       (error: unknown) => live && setLoad({ state: "error", message: errorText(error) }),
     );

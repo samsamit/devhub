@@ -58,7 +58,7 @@ export function RangePicker({
 function customLabel(span: { from: number; to: number }) {
   const exact = (t: number) => new Date(t).getHours() !== 0 || new Date(t).getMinutes() !== 0;
   if (exact(span.from) || exact(span.to))
-    return `${when(span.from, span.to)} – ${when(span.to, span.to)}`;
+    return `${when(span.from, Date.now())} – ${when(span.to, Date.now())}`;
   const last = span.to - 1;
   return dayKey(span.from) === dayKey(last)
     ? shortDate(span.from)

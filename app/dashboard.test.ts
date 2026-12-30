@@ -94,7 +94,8 @@ it.runIf(all)("reads every running source's real output, naming none unavailable
   expect(row).toMatchObject({
     sessions: expect.objectContaining({ open: 1 }),
     tickets: expect.objectContaining({ open: 0 }),
-    pulls: expect.any(Object),
+    // Its folder has no GitHub remote: no PRs to count, which isn't 0.
+    pulls: null,
     hiring: expect.any(Object),
     schedules: expect.any(Object),
   });
@@ -108,5 +109,8 @@ it.runIf(all)("reads every running source's real output, naming none unavailable
   expect(history.ticketsDone).toHaveLength(1);
   expect(history.ticketsOpened).toHaveLength(1);
   expect((history.marks as { kind: string }[]).map((m) => m.kind)).toContain("ticket");
-  expect(history.prsMerged).toEqual([]);
+  expect(history.prsMerged).toBeNull();
+  // Recording began as this hub's database was made.
+  expect(Date.parse(history.sessionsSince as string)).toBeGreaterThan(Date.now() - 60_000);
+  expect(Date.parse(history.ticketsSince as string)).toBeGreaterThan(Date.now() - 60_000);
 });

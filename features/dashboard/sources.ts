@@ -85,9 +85,8 @@ const Sessions = z.object({ sessions: z.array(Session) });
 const working = (s: Session) => s.status === "running" || s.status === "starting";
 
 /**
- * Sessions needing the person, as the sidebar's count reads them: a waiting
- * session counts once along a subagent's chain (its waiting ancestors don't),
- * and a top-level session with an unread finished turn counts too.
+ * Sessions waiting for the person, as Needs you counts them: a waiting session
+ * counts once along a subagent's chain (its waiting ancestors don't).
  */
 export function needsYouCount(sessions: readonly Session[]): number {
   const byId = new Map(sessions.map((s) => [s.id, s]));
@@ -100,40 +99,55 @@ export function needsYouCount(sessions: readonly Session[]): number {
       parent = parent.parentId ? byId.get(parent.parentId) : undefined;
     }
   }
-  let n = 0;
-  for (const s of sessions) {
-    if (s.status === "waiting" && !above.has(s.id)) n++;
-    else if (
-      s.parentId === null &&
-      !s.archivedAt &&
-      s.unread === true &&
-      s.status !== "waiting" &&
-      s.status !== "error"
-    )
-      n++;
-  }
-  return n;
+  return sessions.filter((s) => s.status === "waiting" && !above.has(s.id)).length;
 }
+
+/** Whether a session's row shows its unread dot: waiting and failed ones show that instead. */
+const unread = (s: Session) =>
+  s.parentId === null && s.unread === true && s.status !== "waiting" && s.status !== "error";
 
 const Tickets = z.object({
   tickets: z.array(
     z.object({ projectId: z.string(), state: z.string(), createdAt: z.string() }).loose(),
   ),
 });
-const Pr = z
-  .object({
-    repo: z.string(),
-    number: z.number(),
-    title: z.string(),
-    url: z.string(),
-    state: z.string(),
-    mergedAt: z.string().nullable(),
-    checks: z.object({ state: z.string() }).loose().nullable(),
-  })
-  .loose();
+const notRead = (repo: string) => `${repo}'s PRs aren't all read yet`;
 const PullsForProject = z.object({
-  status: z.object({ state: z.string(), checkedAt: z.string().nullable() }).loose(),
-  prs: z.array(Pr),
+  status: z
+    .object({
+      repo: z.string().nullable(),
+      state: z.string(),
+      message: z.string().nullable(),
+      checkedAt: z.string().nullable(),
+      watched: z.boolean(),
+      indexed: z.boolean(),
+    })
+    .loose(),
+  counts: z.object({
+    open: z.number(),
+    draft: z.number(),
+    failing: z.number(),
+    checksUnread: z.number(),
+  }),
+});
+const PullsMerged = z.object({
+  projects: z.array(
+    z.object({
+      id: z.string(),
+      repo: z.string().nullable(),
+      indexed: z.boolean(),
+      current: z.boolean(),
+      readTo: z.string().nullable(),
+      prs: z.array(
+        z.object({
+          number: z.number(),
+          title: z.string(),
+          url: z.string(),
+          mergedAt: z.string(),
+        }),
+      ),
+    }),
+  ),
 });
 const PullsNeedsYou = z.object({
   projects: z.array(z.object({ id: z.string(), prs: z.array(z.unknown()) }).loose()),
@@ -155,24 +169,22 @@ async function part<T>(ctx: VerbContext, source: Source, read: () => Promise<T>)
   }
 }
 
-/** What waits now, per project, read in one pass: the PRs needing the person. */
-export async function sharedNow(ctx: VerbContext): Promise<Map<string, number>> {
-  const toReview = new Map<string, number>();
-  if (!readable(ctx, "pulls.needsYou")) return toReview;
+/** The PRs needing the person per project, read in one pass; null when that can't be read. */
+export async function sharedNow(ctx: VerbContext): Promise<ReadonlyMap<string, number> | null> {
+  if (!readable(ctx, "pulls.needsYou")) return null;
   try {
     const out = await call(ctx, "pulls.needsYou", {}, PullsNeedsYou);
-    for (const p of out.projects) toReview.set(p.id, p.prs.length);
+    return new Map(out.projects.map((p) => [p.id, p.prs.length]));
   } catch {
-    // pulls.forProject below names the failure on the row.
+    return null;
   }
-  return toReview;
 }
 
 /** One project's row now. */
 export async function nowRow(
   ctx: VerbContext,
-  project: { id: string; name: string },
-  toReview: ReadonlyMap<string, number>,
+  project: { id: string; name: string; hidden: boolean },
+  toReview: ReadonlyMap<string, number> | null,
 ): Promise<NowRow> {
   const projectId = project.id;
   const { sessions } = await call(ctx, "sessions.list", { projectId, archived: false }, Sessions);
@@ -192,14 +204,17 @@ export async function nowRow(
     }),
     part(ctx, "pulls", async () => {
       const out = await call(ctx, "pulls.forProject", { projectId }, PullsForProject);
-      const open = out.prs.filter((p) => p.state === "open" || p.state === "draft");
+      // No GitHub repo: there are no PRs to count, which isn't the same as none open.
+      if (out.status.repo === null) return null;
+      // Never read in full (gh signed out, the first read under way): a count would be of a part.
+      if (!out.status.indexed) throw new Error(out.status.message ?? notRead(out.status.repo));
       return {
-        open: open.length,
-        draft: open.filter((p) => p.state === "draft").length,
-        failing: open.filter((p) => p.checks?.state === "failing").length,
-        toReview: toReview.get(projectId) ?? 0,
+        repo: out.status.repo,
+        ...out.counts,
+        // pulls.needsYou leaves hidden projects out.
+        toReview: toReview === null || project.hidden ? null : (toReview.get(projectId) ?? 0),
         checkedAt: out.status.checkedAt,
-        watched: out.status.state === "ok",
+        current: out.status.watched && out.status.state === "ok",
       };
     }),
     part(ctx, "hiring", async () => {
@@ -223,6 +238,7 @@ export async function nowRow(
       running: top.filter(working).length,
       subagents: sessions.filter((s) => s.parentId !== null && working(s)).length,
       needsYou: needsYouCount(sessions),
+      unread: top.filter(unread).length,
       failed: top.filter((s) => s.status === "error").length,
       open: top.length,
     },
@@ -275,6 +291,7 @@ const pick = (w: z.infer<typeof Window>) => ({ utilization: w.utilization, reset
 // ---- History over a range ----
 
 const Activity = z.object({
+  recordedSince: z.string(),
   projects: z.array(
     z
       .object({
@@ -301,6 +318,7 @@ const Activity = z.object({
   ),
 });
 const History = z.object({
+  recordedSince: z.string(),
   projects: z.array(
     z
       .object({
@@ -325,6 +343,25 @@ const Runs = z.object({
   runs: z.array(z.object({ at: z.string(), outcome: z.string() }).loose()),
 });
 
+type Change = z.infer<typeof History>["projects"][number]["changes"][number];
+
+/**
+ * The tickets done in these changes (oldest first), each once, at its last move into done from
+ * another category: one reopened since isn't done, nor is one made or adopted already done.
+ */
+function doneIn(changes: readonly Change[]): Change[] {
+  const done = new Map<string, Change>();
+  for (const c of changes) {
+    if (c.category !== "done") done.delete(c.ticketId);
+    else if (c.prevCategory !== null && c.prevCategory !== "done") done.set(c.ticketId, c);
+  }
+  return [...done.values()];
+}
+
+/** The most runs schedules and triggers keep and give in one read. */
+const SCHEDULE_RUNS = 100;
+const TRIGGER_RUNS = 200;
+
 const inRange = (at: string, from: string, to: string) => at >= from && at < to;
 
 /** Every asked project's history in [from, to), one row each. */
@@ -335,13 +372,12 @@ export async function seriesRows(
   to: string,
 ): Promise<SeriesRow[]> {
   const projectIds = projects.map((p) => p.id);
-  const activity = readable(ctx, "sessions.activity")
-    ? await call(ctx, "sessions.activity", { from, to, projectIds }, Activity)
-    : { projects: [] };
+  const activity = await call(ctx, "sessions.activity", { from, to, projectIds }, Activity);
   const history = await part(ctx, "tickets", () =>
-    ctx.verb?.("tickets.history")
-      ? call(ctx, "tickets.history", { from, to, projectIds }, History)
-      : Promise.resolve({ projects: [] }),
+    call(ctx, "tickets.history", { from, to, projectIds }, History),
+  );
+  const merged = await part(ctx, "pulls", () =>
+    call(ctx, "pulls.merged", { from, to, projectIds }, PullsMerged),
   );
 
   return Promise.all(
@@ -362,11 +398,7 @@ export async function seriesRows(
           });
       }
 
-      const changes = history.value?.projects.find((p) => p.id === projectId)?.changes ?? [];
-      // Moved into done from another category; a ticket made or adopted already done isn't work done here.
-      const done = changes.filter(
-        (c) => c.category === "done" && c.prevCategory !== null && c.prevCategory !== "done",
-      );
+      const done = doneIn(history.value?.projects.find((p) => p.id === projectId)?.changes ?? []);
       for (const c of done)
         marks.push({
           kind: "ticket",
@@ -380,24 +412,31 @@ export async function seriesRows(
         return out.tickets.map((t) => t.createdAt).filter((at) => inRange(at, from, to));
       });
 
-      const pulls = await part(ctx, "pulls", async () => {
-        const out = await call(
-          ctx,
-          "pulls.forProject",
-          { projectId, open: false },
-          PullsForProject,
-        );
-        return out.prs.filter((p) => p.mergedAt !== null && inRange(p.mergedAt, from, to));
-      });
-      for (const pr of pulls.value ?? [])
+      const repo = merged.value?.projects.find((p) => p.id === projectId);
+      const pulls: Part<NonNullable<typeof repo>> = { value: null };
+      if (merged.failed) pulls.failed = merged.failed;
+      else if (merged.value && !repo)
+        pulls.failed = { source: "pulls", reason: "the project's repo isn't read yet" };
+      else if (repo && repo.repo !== null) {
+        // Not kept up to date, and no telling since when: nothing honest to count.
+        if (repo.indexed && (repo.current || repo.readTo !== null)) pulls.value = repo;
+        else pulls.failed = { source: "pulls", reason: notRead(repo.repo) };
+      }
+      for (const pr of pulls.value?.prs ?? [])
         marks.push({
           kind: "pr",
-          at: pr.mergedAt!,
+          at: pr.mergedAt,
           label: `#${pr.number} ${pr.title}`,
           ok: true,
           ref: { kind: "pr", id: pr.url },
         });
 
+      // A read that comes back full may have left older runs out: from its oldest on it is whole.
+      const cut: string[] = [];
+      const noteCut = (list: readonly { at: string }[], limit: number) => {
+        const oldest = list.map((run) => run.at).sort()[0];
+        if (list.length >= limit && oldest !== undefined && oldest > from) cut.push(oldest);
+      };
       const runs = await part(ctx, "schedules", async () => {
         const out = await call(ctx, "schedules.list", { projectId }, Schedules);
         const each = await Promise.all(
@@ -405,9 +444,10 @@ export async function seriesRows(
             const r = await call(
               ctx,
               "schedules.runs",
-              { projectId, scheduleId: s.id, limit: 100 },
+              { projectId, scheduleId: s.id, limit: SCHEDULE_RUNS },
               Runs,
             );
+            noteCut(r.runs, SCHEDULE_RUNS);
             return r.runs
               .filter((run) => inRange(run.at, from, to) && run.outcome !== "skipped")
               .map((run): Mark => ({
@@ -423,7 +463,8 @@ export async function seriesRows(
       });
       marks.push(...(runs.value ?? []));
       const triggered = await part(ctx, "triggers", async () => {
-        const out = await call(ctx, "triggers.runs", { projectId, limit: 200 }, Runs);
+        const out = await call(ctx, "triggers.runs", { projectId, limit: TRIGGER_RUNS }, Runs);
+        noteCut(out.runs, TRIGGER_RUNS);
         return out.runs
           .filter((run) => inRange(run.at, from, to))
           .map((run): Mark => ({
@@ -440,15 +481,22 @@ export async function seriesRows(
         id: projectId,
         name: project.name,
         spans,
+        sessionsSince: activity.recordedSince,
         cost: act?.cost ?? [],
         sessionsStarted: sessions
           .filter((s) => s.parentId === null && inRange(s.createdAt, from, to))
           .map((s) => s.createdAt),
         ticketsOpened: opened.value,
         ticketsDone: history.value === null ? null : done.map((c) => c.at),
+        ticketsSince: history.value?.recordedSince ?? null,
         prsMerged:
-          pulls.value?.map((p) => ({ key: `${p.repo}#${p.number}`, at: p.mergedAt! })) ?? null,
+          pulls.value?.prs.map((p) => ({
+            key: `${pulls.value!.repo}#${p.number}`,
+            at: p.mergedAt,
+          })) ?? null,
+        prsReadTo: pulls.value && !pulls.value.current ? pulls.value.readTo : null,
         marks: marks.toSorted((a, b) => a.at.localeCompare(b.at)),
+        runsSince: cut.sort().at(-1) ?? null,
         unavailable: [history, opened, pulls, runs, triggered]
           .flatMap((p) => (p.failed ? [p.failed] : []))
           .filter((f, i, all) => all.findIndex((o) => o.source === f.source) === i),

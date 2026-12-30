@@ -3335,6 +3335,7 @@ describe("the session brief (T-63)", () => {
 describe("tickets.history (T-116)", () => {
   const WIDE = { from: "2020-01-01T00:00:00Z", to: "2100-01-01T00:00:00Z" };
   type Changes = {
+    recordedSince: string;
     projects: {
       id: string;
       changes: {
@@ -3373,6 +3374,24 @@ describe("tickets.history (T-116)", () => {
       ["T-1", "First", "todo", "doing", "open", "open"],
       ["T-1", "First", "doing", "done", "open", "done"],
     ]);
+  });
+
+  it("says since when changes are recorded: before it, none means not known", async () => {
+    const before = new Date().toISOString();
+    const h = hub();
+    const { recordedSince } = await history(h);
+    expect(recordedSince >= before && recordedSince <= new Date().toISOString()).toBe(true);
+    // Later, the 60 days that are kept.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const later = Date.now() + 100 * 86_400_000;
+      vi.setSystemTime(later);
+      expect((await history(h)).recordedSince).toBe(
+        new Date(later - 60 * 86_400_000).toISOString(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("writes nothing for an update that leaves the state, or a rename", async () => {

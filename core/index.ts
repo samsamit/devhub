@@ -149,6 +149,7 @@ export {
   defaultDatabasePath,
   devHubHome,
   migrate,
+  migratedAt,
   openDatabase,
   type DatabaseSync,
 } from "./storage.ts";

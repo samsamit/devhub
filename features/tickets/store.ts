@@ -5,7 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "@dev-hub/core";
-import { pruneHistoryDaily } from "./history.ts";
+import { HISTORY_MIGRATION, pruneHistoryDaily } from "./history.ts";
 import type { Author, Comment, Enriched, Source, Ticket } from "./contract.ts";
 import {
   keyOf,
@@ -116,7 +116,7 @@ export const migrations = [
   {
     // Each change of a ticket's state (T-116, history.ts): kept when the ticket is deleted,
     // with the category the state had then, since a restructure renames states.
-    id: "009-history",
+    id: HISTORY_MIGRATION,
     sql: `CREATE TABLE tickets_history (
       id INTEGER PRIMARY KEY,
       ticket_id TEXT NOT NULL,

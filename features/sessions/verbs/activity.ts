@@ -1,6 +1,6 @@
 import { defineVerb } from "@dev-hub/core";
 import { z } from "zod";
-import { readActivity } from "../activity.ts";
+import { activitySince, readActivity } from "../activity.ts";
 
 const Iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)), "Not a date and time.");
 const iso = (s: string) => new Date(s).toISOString();
@@ -13,8 +13,9 @@ export const activity = defineVerb({
     "What the sessions did over a time range, per project: the spans each session spent in a " +
     "status (running, waiting for the person, error, idle, stopped, starting), which shows how " +
     "many agents worked at once and when, and the estimated cost per 15-minute bucket and " +
-    "provider. Feeds the dashboard's charts. Limits: history exists only from when recording " +
-    "shipped and is kept 60 days; sessions run outside dev-hub are not in it; a session " +
+    "provider, added when a turn ends. Feeds the dashboard's charts. Limits: history exists only " +
+    "from `recordedSince` (when this dev-hub began recording; kept 60 days), so nothing before it " +
+    "means not recorded, not no work; sessions run outside dev-hub are not in it; a session " +
     "deleted from dev-hub keeps its history (its title is then null); costs are Claude " +
     "Code's estimates at list price (a subscription shows proportions, not a bill), counted " +
     "once per root session, a subagent's inside its session's. Spans are whole, not clipped " +
@@ -31,6 +32,9 @@ export const activity = defineVerb({
       ),
   }),
   output: z.object({
+    recordedSince: z
+      .string()
+      .describe("Since when the history is whole, ISO 8601; before it nothing is recorded."),
     projects: z
       .array(
         z.object({
@@ -77,6 +81,7 @@ export const activity = defineVerb({
       .describe("Projects with spans or cost in the range."),
   }),
   agentReply: (output) => ({
+    recordedSince: output.recordedSince,
     projects: output.projects.map((p) => {
       const statuses: Record<string, number> = {};
       for (const span of p.spans) statuses[span.status] = (statuses[span.status] ?? 0) + 1;
@@ -89,6 +94,7 @@ export const activity = defineVerb({
     }),
   }),
   run: async ({ from, to, projectIds }, ctx) => ({
+    recordedSince: activitySince(ctx.db),
     projects: readActivity(ctx.db, iso(from), iso(to), projectIds),
   }),
 });

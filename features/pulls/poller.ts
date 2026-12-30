@@ -171,6 +171,18 @@ export type PullsEvent =
   | { type: "pulls.repo"; status: RepoStatus }
   | { type: "pulls.needsYou"; projects: NeedsYouList };
 
+/** A repo's open PRs counted; `checksUnread`: those whose checks dev-hub hasn't read. */
+export type PrCounts = { open: number; draft: number; failing: number; checksUnread: number };
+
+/** What pulls.merged answers for one project. */
+export type MergedIn = {
+  repo: string | null;
+  indexed: boolean;
+  current: boolean;
+  readTo: string | null;
+  prs: { number: number; title: string; url: string; mergedAt: string }[];
+};
+
 /** How a stored PR shows (5.2). */
 export function viewOf(pr: StoredPr): PrView {
   const state =
@@ -1238,6 +1250,49 @@ export function createPoller(options: { gh?: Runner; git?: Runner; clock?: Clock
         .filter((pr) => !open || pr.state === "open" || pr.state === "draft")
         .sort(byShownOrder)
         .slice(0, 50);
+    },
+
+    /** How many PRs the project's repo has open, over all of them, not only the 50 listed. */
+    counts(projectId: string): PrCounts {
+      ctx();
+      const repo = repoOf(projectId);
+      const open = repo
+        ? [...runtimeOf(repo).prs.values()].filter((pr) => pr.state === "OPEN").map(viewOf)
+        : [];
+      return {
+        open: open.length,
+        draft: open.filter((pr) => pr.state === "draft").length,
+        failing: open.filter((pr) => pr.checks?.state === "failing").length,
+        checksUnread: open.filter((pr) => pr.checks === null).length,
+      };
+    },
+
+    /** The PRs merged in [from, to), from the whole index, and how far that index is read; undefined for a project pulls doesn't know (yet). */
+    merged(projectId: string, from: string, to: string): MergedIn | undefined {
+      ctx();
+      if (!projects.has(projectId)) return undefined;
+      const repo = repoOf(projectId);
+      if (!repo) return { repo: null, indexed: false, current: false, readTo: null, prs: [] };
+      const rt = runtimeOf(repo);
+      const row = store().repo(repo);
+      const at = (iso: string) => Date.parse(iso);
+      return {
+        repo,
+        indexed: row.filled,
+        current: watched(repo) && rt.state === "ok",
+        readTo: rt.checkedAt === null ? row.cursor : new Date(rt.checkedAt).toISOString(),
+        prs: [...rt.prs.values()]
+          .filter(
+            (pr) => pr.mergedAt !== null && at(pr.mergedAt) >= at(from) && at(pr.mergedAt) < at(to),
+          )
+          .map((pr) => ({
+            number: pr.number,
+            title: pr.title,
+            url: pr.url,
+            mergedAt: pr.mergedAt!,
+          }))
+          .sort((a, b) => at(a.mergedAt) - at(b.mergedAt)),
+      };
     },
 
     /** Which of the project's tickets and sessions show which PRs, and those PRs. */

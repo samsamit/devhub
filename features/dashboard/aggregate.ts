@@ -159,9 +159,35 @@ export function dayKey(t: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** The same range one length earlier, for "compared with the period before". */
+/**
+ * The range one length earlier, for "compared with the period before". Whole local days move by
+ * the calendar, so a clock change doesn't shift them.
+ */
 export function before(range: { from: number; to: number }): { from: number; to: number } {
-  return { from: range.from - (range.to - range.from), to: range.from };
+  return { from: earlier(range, range.from), to: range.from };
+}
+
+/**
+ * Up to when the period before is compared: while the range still runs, the same moment of it
+ * (today at 11:00 against yesterday until 11:00), never its whole against a part.
+ */
+export function comparedTo(range: { from: number; to: number }, now: number): number {
+  return now >= range.to ? range.from : Math.min(range.from, earlier(range, now));
+}
+
+/** A time moved back by the range's length. */
+function earlier(range: { from: number; to: number }, t: number): number {
+  const midnight = (x: number) => new Date(x).setHours(0, 0, 0, 0) === x;
+  if (!midnight(range.from) || !midnight(range.to)) return t - (range.to - range.from);
+  const d = new Date(t);
+  d.setDate(d.getDate() - Math.round((range.to - range.from) / 86_400_000));
+  return d.getTime();
+}
+
+/** How much of [from, to) was recorded, when recording began at `since` (null: never). */
+export function covered(from: number, to: number, since: number | null): "all" | "part" | "none" {
+  if (since === null || since >= to) return "none";
+  return since <= from ? "all" : "part";
 }
 
 /** Hours for ranges up to two days, local days otherwise (DST days have 23 or 25 hours). */
@@ -203,6 +229,23 @@ export function costPerBucket(
   return sums;
 }
 
+/**
+ * A bucket's number, or null where there is none to give: it is still to come, ended before
+ * recording began (`since`), or starts after what was read ends (`until`).
+ */
+export const known = (
+  counts: readonly number[],
+  buckets: readonly Bucket[],
+  now: number,
+  since: number | null,
+  until: number | null = null,
+) =>
+  counts.map((n, i) => {
+    const b = buckets[i]!;
+    const missing = b.start > now || (since !== null && b.end <= since);
+    return missing || (until !== null && b.start > until) ? null : n;
+  });
+
 function indexOf(t: number, buckets: readonly Bucket[]): number {
   let lo = 0;
   let hi = buckets.length - 1;
@@ -216,6 +259,8 @@ function indexOf(t: number, buckets: readonly Bucket[]): number {
   return -1;
 }
 
+const COST_BUCKET_MS = 15 * 60_000;
+
 export type Totals = {
   /** Peak top-level agents at once across the projects, and when. */
   peak: { count: number; at: number } | null;
@@ -226,35 +271,59 @@ export type Totals = {
   ticketsOpened: number | null;
   ticketsDone: number | null;
   prsMerged: number | null;
+  /** Top-level sessions that failed, each once however often it did. */
   failed: number;
-  /** The earliest recorded span among the rows, as epoch ms; null when none. */
-  recordedSince: number | null;
+  /** Since when agents at work, hours, cost and failures are recorded, as epoch ms; null with no rows. */
+  sessionsSince: number | null;
+  /** Since when done tickets are; null when no project's row has them. */
+  ticketsSince: number | null;
+  /** Merges after this may be missing: the oldest `prsReadTo` of the rows; null when all are up to date. */
+  prsReadTo: number | null;
+  /** Schedule and trigger runs before this may be missing; null when none are. */
+  runsSince: number | null;
 };
 
 /**
- * The totals of several projects' rows over [from, to). Agents at once are
+ * The totals of several projects' rows over [from, to), of what falls in it only (the rows may
+ * hold more: a period compared up to the same moment). Agents at once are
  * counted over all the rows' spans together; a PR in a repo two projects
  * share counts once, by its key.
  */
 export function totals(rows: readonly SeriesRow[], from: number, to: number, now: number): Totals {
   const top = rows.flatMap((r) => r.spans.filter((s) => s.parentId === null && atWork(s)));
-  const sum = (pick: (r: SeriesRow) => readonly unknown[] | null) => {
-    const lists = rows.map(pick).filter((l): l is readonly unknown[] => l !== null);
-    return lists.length === 0 ? null : lists.reduce((n, l) => n + l.length, 0);
+  /** How much of a cost bucket is before `to`: a cut inside it takes its share. */
+  const share = (bucket: string) => Math.min(1, (to - ms(bucket)) / COST_BUCKET_MS);
+  const inside = (iso: string) => ms(iso) >= from && ms(iso) < to;
+  const sum = (pick: (r: SeriesRow) => readonly string[] | null) => {
+    const lists = rows.map(pick).filter((l): l is readonly string[] => l !== null);
+    return lists.length === 0 ? null : lists.reduce((n, l) => n + l.filter(inside).length, 0);
   };
-  const prs = rows.flatMap((r) => r.prsMerged ?? []);
+  const prs = rows.flatMap((r) => r.prsMerged ?? []).filter((p) => inside(p.at));
   const anyPulls = rows.some((r) => r.prsMerged !== null);
-  const firsts = rows.flatMap((r) => r.spans.map((s) => ms(s.from)));
+  const failed = rows.flatMap((r) =>
+    r.spans.filter((s) => s.parentId === null && s.status === "error" && inside(s.from)),
+  );
+  const times = (pick: (r: SeriesRow) => string | null) =>
+    rows.map(pick).flatMap((iso) => (iso === null ? [] : [ms(iso)]));
+  const latest = (list: number[]) => (list.length ? Math.max(...list) : null);
+  const readTo = times((r) => r.prsReadTo);
   return {
     peak: peak(concurrency(top, from, to, now)),
     agentHours: agentHours(top, from, to, now),
-    costUsd: rows.reduce((n, r) => n + r.cost.reduce((m, c) => m + c.usd, 0), 0),
-    sessionsStarted: rows.reduce((n, r) => n + r.sessionsStarted.length, 0),
+    costUsd: rows.reduce(
+      (n, r) =>
+        n + r.cost.reduce((m, c) => m + (inside(c.bucket) ? c.usd * share(c.bucket) : 0), 0),
+      0,
+    ),
+    sessionsStarted: sum((r) => r.sessionsStarted) ?? 0,
     ticketsOpened: sum((r) => r.ticketsOpened),
     ticketsDone: sum((r) => r.ticketsDone),
     prsMerged: anyPulls ? new Set(prs.map((p) => p.key)).size : null,
-    failed: rows.reduce((n, r) => n + r.marks.filter((m) => m.kind === "failed").length, 0),
-    recordedSince: firsts.length ? Math.min(...firsts) : null,
+    failed: new Set(failed.map((s) => s.sessionId)).size,
+    sessionsSince: latest(times((r) => r.sessionsSince)),
+    ticketsSince: latest(times((r) => r.ticketsSince)),
+    prsReadTo: readTo.length ? Math.min(...readTo) : null,
+    runsSince: latest(times((r) => r.runsSince)),
   };
 }
 

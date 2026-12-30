@@ -3,9 +3,19 @@
 // ticket is deleted; only from when this shipped; history older than 60 days goes at start
 // and, while dev-hub runs, at most once a day as changes are written.
 
-import type { DatabaseSync } from "@dev-hub/core";
+import { migratedAt, type DatabaseSync } from "@dev-hub/core";
 
 const KEEP_MS = 60 * 24 * 3_600_000;
+
+/** The migration that made the history table: recording began as it was applied. */
+export const HISTORY_MIGRATION = "009-history";
+
+/** Since when the history is whole: when recording began, or 60 days ago once that is later. */
+export function historySince(db: DatabaseSync, nowMs = Date.now()): string {
+  const kept = new Date(nowMs - KEEP_MS).toISOString();
+  const began = migratedAt(db, "tickets", HISTORY_MIGRATION) ?? kept;
+  return began > kept ? began : kept;
+}
 
 const pruned = new WeakMap<DatabaseSync, number>();
 

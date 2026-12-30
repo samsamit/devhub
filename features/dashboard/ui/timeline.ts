@@ -214,3 +214,9 @@ export function clusterMarks(marks: readonly Mark[], range: Range, bins = 120): 
   }
   return [...slots.values()].sort((a, b) => a.t - b.t);
 }
+
+/** A stretch widened to whole quarters, as cost is kept, so none of the cost in it is left out. */
+export function toQuarters(from: number, to: number): Range {
+  const quarter = 15 * 60_000;
+  return { from: Math.floor(from / quarter) * quarter, to: Math.ceil(to / quarter) * quarter };
+}

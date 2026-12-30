@@ -3,10 +3,20 @@
 // beside the session tables, never in them, and kept when a session is deleted: past
 // buckets never change. Only from when this shipped; sessions run outside dev-hub are not in it.
 
-import type { DatabaseSync } from "@dev-hub/core";
+import { migratedAt, type DatabaseSync } from "@dev-hub/core";
 
 const BUCKET_MS = 15 * 60_000;
 const KEEP_MS = 60 * 24 * 3_600_000;
+
+/** The migration that made the activity tables: recording began as it was applied. */
+export const ACTIVITY_MIGRATION = "031-activity";
+
+/** Since when the history is whole: when recording began, or 60 days ago once that is later. */
+export function activitySince(db: DatabaseSync, nowMs = Date.now()): string {
+  const kept = new Date(nowMs - KEEP_MS).toISOString();
+  const began = migratedAt(db, "sessions", ACTIVITY_MIGRATION) ?? kept;
+  return began > kept ? began : kept;
+}
 
 /** The ISO start of the 15-minute UTC bucket a time falls in. */
 export const bucketOf = (ms: number) =>

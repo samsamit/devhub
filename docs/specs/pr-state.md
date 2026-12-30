@@ -345,7 +345,8 @@ pr-attention.md, ticket-page.md, pr-session.md):
 
 | Verb | Input | Output | Scope |
 | --- | --- | --- | --- |
-| `pulls.forProject` | `projectId`, `open?` (only open PRs, default true) | The repo status (section 4: repo, account, state, checked at, budget left) and the project's PRs as shown, open first, at most 50 | `{ project: "projectId" }` |
+| `pulls.forProject` | `projectId`, `open?` (only open PRs, default true) | The repo status (section 4: repo, account, state, checked at, budget left) and the project's PRs as shown, open first, at most 50; `counts` of the open ones over the whole repo, with how many have no checks read (T-126) | `{ project: "projectId" }` |
+| `pulls.merged` | `from`, `to`, `projectIds` | Per project, the PRs merged in the range by GitHub's merge time, from every PR in the copy, and how far the copy is read (T-126; the dashboard's) | `{ lists: "projects" }` |
 | `pulls.forTicket` | `projectId`, `ticket` (id or key) | The ticket's matched PRs, ordered as 5.1, each with state, checks (with counts), review, url, updated | `{ project: "projectId" }` |
 | `pulls.forSession` | `sessionId` | The session's branch and its matched PRs | `{ session: "sessionId" }` |
 | `pulls.refresh` | `projectId` | The repo status after one tick (refused within 10 s of the last, with when the next may run) | `{ project: "projectId" }` |

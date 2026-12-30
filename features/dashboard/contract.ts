@@ -43,8 +43,12 @@ export const NowRow = z.object({
         .int()
         .describe(
           "Sessions waiting for the person (a permission or a question, counted once along a " +
-            "subagent's chain) plus top-level sessions with a finished turn not looked at yet.",
+            "subagent's chain). Unread and failed ones are counted apart.",
         ),
+      unread: z
+        .number()
+        .int()
+        .describe("Top-level sessions with a finished turn the person hasn't looked at yet."),
       failed: z
         .number()
         .int()
@@ -63,25 +67,38 @@ export const NowRow = z.object({
     .describe("Null while tickets is off or couldn't answer."),
   pulls: z
     .object({
+      repo: z
+        .string()
+        .describe("The GitHub repo; two projects on one repo have the same PRs, so count it once."),
       open: z.number().int().describe("Open PRs, drafts included."),
       draft: z.number().int().describe("Of those, drafts."),
-      failing: z.number().int().describe("Open PRs whose checks fail."),
+      failing: z.number().int().describe("Open PRs whose checks fail, of those read."),
+      checksUnread: z
+        .number()
+        .int()
+        .describe("Open PRs whose checks dev-hub hasn't read, so whether they fail isn't known."),
       toReview: z
         .number()
         .int()
+        .nullable()
         .describe(
-          "PRs that need the person (pulls.needsYou): a review asked, or theirs to act on.",
+          "PRs that need the person (pulls.needsYou): a review asked, or theirs to act on; one in a " +
+            "repo two projects share counts in one of them. Null when not known: a hidden project, " +
+            "or it couldn't be read.",
         ),
       checkedAt: z
         .string()
         .nullable()
         .describe("When GitHub last answered for the project's repo (ISO 8601), or null."),
-      watched: z
+      current: z
         .boolean()
-        .describe("Whether pulls reads the project's repo; false: no GitHub remote or not read."),
+        .describe(
+          "Whether pulls keeps the repo's PRs up to date now; false (not polled, or GitHub can't be " +
+            "read): these numbers are as last read.",
+        ),
     })
     .nullable()
-    .describe("Null while pulls is off or couldn't answer."),
+    .describe("Null while pulls is off or couldn't answer, or the project has no GitHub repo."),
   hiring: z
     .object({ waiting: z.number().int().describe("Candidates waiting for the person's decision.") })
     .nullable()
@@ -154,6 +171,11 @@ export const SeriesRow = z.object({
   spans: z
     .array(Span)
     .describe("Session status spans overlapping the range, from sessions.activity."),
+  sessionsSince: z
+    .string()
+    .describe(
+      "Since when spans and cost are recorded (ISO 8601); before it their absence means not recorded.",
+    ),
   cost: z
     .array(
       z.object({
@@ -162,27 +184,50 @@ export const SeriesRow = z.object({
         usd: z.number().describe("Estimated cost in US dollars spent in that bucket."),
       }),
     )
-    .describe("Estimated cost per 15 minutes in the range; an estimate, not a bill."),
+    .describe(
+      "Estimated cost per 15 minutes in the range, added when a turn ends; an estimate, not a bill.",
+    ),
   sessionsStarted: z
     .array(z.string())
-    .describe("When each top-level session in the range started."),
+    .describe("When each top-level session in the range started; deleted ones aren't known."),
   ticketsOpened: z
     .array(z.string())
     .nullable()
-    .describe("When each ticket in the range was opened; null while tickets is off."),
+    .describe(
+      "When each ticket in the range was added to dev-hub: made here, or first brought in from " +
+        "a tracker (not when it was opened there); null while tickets is off.",
+    ),
   ticketsDone: z
     .array(z.string())
     .nullable()
     .describe(
-      "When each ticket in the range moved into a done state (not one made or adopted already done); null while tickets is off.",
+      "When each ticket done in the range last moved into a done state: once per ticket, not one " +
+        "reopened since in the range, nor one made or adopted already done; null while tickets is off.",
     ),
+  ticketsSince: z
+    .string()
+    .nullable()
+    .describe("Since when done tickets are recorded (ISO 8601); null while tickets is off."),
   prsMerged: z
     .array(z.object({ key: z.string().describe("repo#number"), at: z.string() }))
     .nullable()
     .describe(
-      "PRs merged in the range, among the 50 newest pulls keeps per repo; null while pulls is off.",
+      "PRs merged in the range, by GitHub's merge time; null while pulls is off or hasn't read " +
+        "the repo, or the project has no GitHub repo.",
+    ),
+  prsReadTo: z
+    .string()
+    .nullable()
+    .describe(
+      "Set when pulls doesn't keep the repo up to date now: merges after this time (ISO 8601) may be missing.",
     ),
   marks: z.array(Mark).describe("What happened, for the timeline, oldest first."),
+  runsSince: z
+    .string()
+    .nullable()
+    .describe(
+      "Set when more schedule or trigger runs happened than are read: those before this time (ISO 8601) may be missing from the marks.",
+    ),
   unavailable: z.array(Unavailable),
 });
 export type SeriesRow = z.infer<typeof SeriesRow>;

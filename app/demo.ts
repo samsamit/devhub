@@ -2290,6 +2290,11 @@ function seedDashboardHistory(
   const iso = (t: number) => new Date(t).toISOString();
   const QUARTER = 15 * 60_000;
   const now = Date.now();
+  // Recorded since two weeks ago, as the history below is, not since this demo started.
+  db.prepare(
+    `UPDATE _migrations SET applied_at = ? WHERE (feature = 'sessions' AND id = '031-activity')
+       OR (feature = 'tickets' AND id = '009-history')`,
+  ).run(iso(now - 14 * 86_400_000));
   const top = sessions.filter((s) => s.parentId === null);
   for (const s of top) {
     const children = sessions.filter((c) => c.parentId === s.id);

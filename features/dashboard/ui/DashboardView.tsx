@@ -36,9 +36,11 @@ import {
   agentHours,
   before,
   bucketsOf,
+  comparedTo,
   concurrency,
   costPerBucket,
   countPerBucket,
+  covered,
   dayKey,
   peakPerBucket,
   rangeOf,
@@ -58,7 +60,7 @@ import {
   useSeries,
   useSources,
 } from "./data.ts";
-import { change, hours, shortDate, usd, when } from "./format.ts";
+import { change, hours, plural, shortDate, usd, when } from "./format.ts";
 import { NowStrip, Tiles, type TileData } from "./Overview.tsx";
 import { DASHBOARD, readParams, writeParams, type DashboardParams } from "./params.ts";
 import { ProjectFilter } from "./ProjectFilter.tsx";
@@ -210,7 +212,16 @@ function Body({
   const { load: series, retry } = useSeries(ids, range, previous);
 
   const off = (["tickets", "pulls", "schedules"] as const).filter((s) => sources[s] === "off");
-  const unavailable = rows.flatMap((r) => r.unavailable.map((u) => ({ ...u, project: r.name })));
+  const seriesRows = series.state === "ready" ? series.rows : [];
+  // The rows now and the range's rows may each name a source: said once per project.
+  const unavailable = [
+    ...new Map(
+      [...rows, ...seriesRows].flatMap((r) =>
+        r.unavailable.map((u) => [`${u.source}:${r.id}`, { ...u, project: r.name }] as const),
+      ),
+    ).values(),
+  ];
+  const uncounted = useProjects().hidden.filter((h) => !ids.includes(h.id));
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -222,7 +233,7 @@ function Body({
 
       <Group
         title={rangeTitle(p, range)}
-        note={p.range === "custom" ? undefined : `compared with the ${previousWords(p)}`}
+        note={`compared with the ${previousWords(p)}${now < range.to ? ", up to this time" : ""}`}
         busy={series.state === "loading"}
       >
         {series.state === "error" ? (
@@ -246,6 +257,8 @@ function Body({
             sources={sources}
             narrow={narrow}
             many={ids.length > 1}
+            uncounted={p.projects === "all" ? uncounted.map((h) => h.name) : []}
+            at={series.at}
             onZoom={(from, to) =>
               set({
                 range: "custom",
@@ -289,12 +302,18 @@ function rangeTitle(p: DashboardParams, range: { from: number; to: number }): st
   if (p.range === "30d") return "Last 30 days";
   const exact = p.from?.includes("T");
   return exact
-    ? `${when(range.from, range.to)} – ${when(range.to, range.to)}`
+    ? `${when(range.from, Date.now())} – ${when(range.to, Date.now())}`
     : `${shortDate(range.from)} – ${shortDate(range.to - 1)}`;
 }
 
 const previousWords = (p: DashboardParams) =>
-  p.range === "today" ? "day before" : p.range === "7d" ? "7 days before" : "30 days before";
+  p.range === "today"
+    ? "day before"
+    : p.range === "7d"
+      ? "7 days before"
+      : p.range === "30d"
+        ? "30 days before"
+        : "same length of time before";
 
 function Notes({
   off,
@@ -347,6 +366,8 @@ function RangeParts({
   sources,
   narrow,
   many,
+  uncounted,
+  at,
   onZoom,
 }: {
   rows: readonly SeriesRow[];
@@ -357,36 +378,43 @@ function RangeParts({
   sources: Sources;
   narrow: boolean;
   many: boolean;
+  /** The hidden projects not in these numbers, by name. */
+  uncounted: readonly string[];
+  /** When the rows were read: the period before is compared up to its same moment. */
+  at: number;
   onZoom: (from: number, to: number) => void;
 }) {
   const now = Date.now();
   const t = useMemo(() => totals(rows, range.from, range.to, now), [rows, range, now]);
   const before = useMemo(
-    () => (previous ? totals(previous, previousRange.from, previousRange.to, now) : null),
-    [previous, previousRange, now],
+    () => (previous ? totals(previous, previousRange.from, comparedTo(range, at), now) : null),
+    [previous, previousRange, range, at, now],
   );
-  // History-based numbers compare only when recording covered the whole period before.
-  const recordedBefore =
-    before !== null &&
-    before.recordedSince !== null &&
-    before.recordedSince <= previousRange.from + 3_600_000;
   const tiles = useMemo(
-    () => tilesOf(rows, t, before, recordedBefore, range, sources),
-    [rows, t, before, recordedBefore, range, sources],
+    () => tilesOf(rows, t, before, range, previousRange, sources, now),
+    [rows, t, before, range, previousRange, sources, now],
   );
   const [chartsOpen, setChartsOpen] = useState(false);
   const charts = (
     <div className="grid gap-4 @4xl/dash:grid-cols-2">
-      <CostChart rows={rows} range={range} />
-      <WorkChart rows={rows} range={range} sources={sources} />
+      <CostChart rows={rows} range={range} now={now} />
+      <WorkChart rows={rows} range={range} sources={sources} now={now} />
     </div>
   );
 
   return (
     <div className="flex flex-col gap-4">
       <Tiles tiles={tiles} loading={false} />
-      <Recording totals={t} range={range} />
-      <Timeline rows={rows} range={range} now={now} onZoom={onZoom} />
+      <Limits
+        rows={rows}
+        totals={t}
+        range={range}
+        now={now}
+        midTurn={nowRows.reduce((n, r) => n + r.sessions.running + r.sessions.needsYou, 0)}
+        previousRange={previousRange}
+        uncounted={uncounted}
+      />
+      <Timeline rows={rows} range={range} now={now} since={t.sessionsSince} onZoom={onZoom} />
       {narrow ? (
         <Collapsible
           open={chartsOpen}
@@ -417,42 +445,62 @@ function tilesOf(
   rows: readonly SeriesRow[],
   t: Totals,
   b: Totals | null,
-  recordedBefore: boolean,
   range: { from: number; to: number },
+  previousRange: { from: number; to: number },
   sources: Sources,
+  now: number,
 ): TileData[] {
-  const now = Date.now();
   // Buckets still to come are left out, so a trend ends at now rather than on a run of zeros.
   const buckets = bucketsOf(range).filter((x) => x.start <= now);
   const top = rows.flatMap((r) => r.spans.filter((s) => s.parentId === null && atWork(s)));
   const steps = concurrency(top, range.from, range.to, now);
   const sumBuckets = (lists: number[][]) =>
     buckets.map((_, i) => lists.reduce((n, l) => n + l[i]!, 0));
-  const hist = (n: number | undefined | null) =>
-    recordedBefore && n !== undefined ? (n ?? null) : null;
   const count = (n: number) => String(n);
+  /**
+   * A number that exists only since recording began: a dash when none of the range was recorded,
+   * since when it counts when part was, and a comparison only when both periods were in full.
+   */
+  const recorded = (
+    since: number | null,
+    value: number,
+    prior: number | null | undefined,
+    write: (n: number) => string,
+    otherwise: string | null = null,
+  ): Pick<TileData, "value" | "detail"> => {
+    const cover = covered(range.from, Math.min(range.to, now), since);
+    if (cover === "none") return { value: "–", detail: "Not recorded then" };
+    if (cover === "part") return { value: write(value), detail: `Since ${when(since!, now)}` };
+    const whole = covered(previousRange.from, previousRange.to, since) === "all";
+    return {
+      value: write(value),
+      detail: (whole ? change(value, prior ?? null, write) : null) ?? otherwise,
+    };
+  };
+  const hasSessions = covered(range.from, Math.min(range.to, now), t.sessionsSince) !== "none";
   const tiles: TileData[] = [
     {
       id: "peak",
       label: "Peak agents at once",
-      value: t.peak ? String(t.peak.count) : "0",
-      detail:
-        change(t.peak?.count ?? 0, hist(b?.peak?.count ?? 0), count) ??
-        (t.peak ? when(t.peak.at, now) : "None at work"),
+      ...recorded(
+        t.sessionsSince,
+        t.peak?.count ?? 0,
+        b && (b.peak?.count ?? 0),
+        count,
+        t.peak ? when(t.peak.at, now) : "None at work",
+      ),
       trend: peakPerBucket(steps, buckets),
     },
     {
       id: "hours",
       label: "Agent hours",
-      value: hours(t.agentHours),
-      detail: change(t.agentHours, hist(b?.agentHours), hours),
+      ...recorded(t.sessionsSince, t.agentHours, b?.agentHours, hours),
       trend: buckets.map((x) => agentHours(top, x.start, x.end, now)),
     },
     {
       id: "cost",
       label: "Estimated cost",
-      value: usd(t.costUsd),
-      detail: change(t.costUsd, hist(b?.costUsd), usd) ?? "An estimate, not a bill",
+      ...recorded(t.sessionsSince, t.costUsd, b?.costUsd, usd, "An estimate, not a bill"),
       trend: sumBuckets(rows.map((r) => costPerBucket(r.cost, buckets))),
     },
     {
@@ -460,7 +508,7 @@ function tilesOf(
       label: "Sessions started",
       value: String(t.sessionsStarted),
       detail: change(t.sessionsStarted, b ? b.sessionsStarted : null, count),
-      alert: t.failed > 0 ? `${t.failed} failed` : null,
+      alert: hasSessions && t.failed > 0 ? `${t.failed} failed` : null,
       trend: countPerBucket(
         rows.flatMap((r) => r.sessionsStarted),
         buckets,
@@ -472,47 +520,109 @@ function tilesOf(
       id: "prs",
       label: "PRs merged",
       value: String(t.prsMerged),
-      detail: change(t.prsMerged, b?.prsMerged ?? null, count),
+      // A repo not read to the end of the range would make a false trend.
+      detail:
+        t.prsReadTo !== null && t.prsReadTo < Math.min(range.to, now)
+          ? "Some may be missing"
+          : change(t.prsMerged, b?.prsMerged ?? null, count),
       trend: countPerBucket(
         [...new Map(rows.flatMap((r) => r.prsMerged ?? []).map((x) => [x.key, x.at])).values()],
         buckets,
       ),
     });
-  if (sources.tickets === "on" && t.ticketsDone !== null)
+  if (sources.tickets === "on" && t.ticketsDone !== null) {
+    const done = recorded(t.ticketsSince, t.ticketsDone, b?.ticketsDone, count);
     tiles.push({
       id: "tickets",
       label: "Tickets done",
-      value: String(t.ticketsDone),
-      detail: t.ticketsOpened !== null ? `${t.ticketsOpened} opened` : null,
+      value: done.value,
+      detail: [done.detail, t.ticketsOpened !== null ? `${t.ticketsOpened} added` : null]
+        .filter(Boolean)
+        .join(" · "),
       trend: countPerBucket(
         rows.flatMap((r) => r.ticketsDone ?? []),
         buckets,
       ),
     });
+  }
   return tiles;
 }
 
-/** Says from when agents and cost are counted, when recording began inside the range. */
-function Recording({ totals: t, range }: { totals: Totals; range: { from: number; to: number } }) {
-  if (t.recordedSince === null && t.costUsd === 0 && t.agentHours === 0) {
-    return (
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <InfoIcon className="size-3.5 shrink-0" aria-hidden />
-        Agents at work, agent hours and cost are counted from when dev-hub began recording them;
-        nothing is recorded in this range yet.
-      </p>
-    );
+/** What the range's numbers leave out, in words: time before recording, PRs not read, hidden projects. */
+function Limits({
+  rows,
+  totals: t,
+  range,
+  now,
+  midTurn,
+  previousRange,
+  uncounted,
+}: {
+  rows: readonly SeriesRow[];
+  totals: Totals;
+  range: { from: number; to: number };
+  now: number;
+  previousRange: { from: number; to: number };
+  /** Sessions in a turn now, at work or waiting for the person: what their turns cost isn't in yet. */
+  midTurn: number;
+  uncounted: readonly string[];
+}) {
+  const end = Math.min(range.to, now);
+  const missing = (since: number | null) =>
+    since !== null && covered(range.from, end, since) !== "all";
+  const lines: string[] = [];
+  const work = "Agents at work, agent hours, cost and failures";
+  const sessions = missing(t.sessionsSince);
+  const tickets = missing(t.ticketsSince);
+  const since = (at: number) => `recorded since ${when(at, now)}; nothing before that is counted.`;
+  // Both histories began with the same start of dev-hub, as a rule: said once then.
+  if (sessions && tickets && Math.abs(t.sessionsSince! - t.ticketsSince!) < 60_000)
+    lines.push(`${work.replace(" and", ",")} and tickets done are ${since(t.sessionsSince!)}`);
+  else {
+    if (sessions) lines.push(`${work} are ${since(t.sessionsSince!)}`);
+    if (tickets) lines.push(`Tickets done are ${since(t.ticketsSince!)}`);
   }
-  if (t.recordedSince !== null && t.recordedSince > range.from + 3_600_000) {
-    return (
-      <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <InfoIcon className="size-3.5 shrink-0" aria-hidden />
-        Agents at work and cost counted since {when(t.recordedSince, Date.now())}, when recording
-        began.
-      </p>
+  // Recorded in full now, but not the period before: say why no trend shows.
+  const uncompared = [
+    ...(!sessions && t.sessionsSince !== null && t.sessionsSince > previousRange.from
+      ? ["agents at work, agent hours and cost"]
+      : []),
+    ...(!tickets && t.ticketsSince !== null && t.ticketsSince > previousRange.from
+      ? ["tickets done"]
+      : []),
+  ];
+  if (uncompared.length > 0)
+    lines.push(
+      `No comparison yet for ${uncompared.join(" or ")}: the period before wasn't recorded in full.`,
     );
-  }
-  return null;
+  if (t.runsSince !== null)
+    lines.push(`Schedule and trigger runs before ${when(t.runsSince, now)} may be missing.`);
+  if (midTurn > 0 && now < range.to)
+    lines.push(
+      `A turn's cost is added when it ends: ${plural(midTurn, "session is", "sessions are")} mid-turn.`,
+    );
+  for (const r of rows)
+    if (r.prsReadTo !== null && Date.parse(r.prsReadTo) < end)
+      lines.push(
+        `${r.name}'s PRs were last read up to ${when(Date.parse(r.prsReadTo), now)}; later merges may be missing.`,
+      );
+  if (uncounted.length > 0)
+    lines.push(
+      `Not counted: hidden ${uncounted.length === 1 ? "project" : "projects"} ${uncounted.join(", ")}. Tick them in the project filter to add them.`,
+    );
+  if (lines.length === 0) return null;
+  return (
+    <div className="flex gap-2 text-xs text-muted-foreground">
+      <InfoIcon className="mt-px size-3.5 shrink-0" aria-hidden />
+      <ul className="flex min-w-0 flex-col gap-0.5" aria-label="What these numbers leave out">
+        {lines.map((line) => (
+          <li key={line} className="wrap-anywhere">
+            {line}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function TileSkeletons() {

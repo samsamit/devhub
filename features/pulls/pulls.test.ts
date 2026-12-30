@@ -1326,6 +1326,96 @@ describe("freshness (section 6)", () => {
   });
 });
 
+describe("counted over the whole repo, not the 50 listed (T-126)", () => {
+  type Merged = {
+    projects: {
+      repo: string | null;
+      indexed: boolean;
+      current: boolean;
+      readTo: string | null;
+      prs: { number: number; mergedAt: string }[];
+    }[];
+  };
+  const at = (ms: number) => new Date(ms).toISOString();
+  const merged = async (from: number, to: number, projectId = "p1") =>
+    (await verb<Merged>("pulls.merged", { from: at(from), to: at(to), projectIds: [projectId] }))
+      .projects[0]!;
+
+  it("gives every PR merged in the range by its merge time, past 50", async () => {
+    for (let i = 1; i <= 70; i++) {
+      github.open(REPO, { head: `m-${i}`, title: `m ${i}`, at: START - (i + 1) * 60 * MIN });
+      github.merge(REPO, i);
+    }
+    await boot();
+    const all = await merged(START - 60 * MIN, START + 60 * MIN);
+    expect(all).toMatchObject({ repo: REPO, indexed: true, current: true });
+    expect(all.prs).toHaveLength(70);
+    const first = Date.parse(all.prs[0]!.mergedAt);
+    // The range's start is in it, its end isn't.
+    expect((await merged(first - 1, first)).prs).toEqual([]);
+    expect((await merged(first, first + 1)).prs.length).toBeGreaterThan(0);
+  });
+
+  it("goes by when a PR merged, not by a later change to it", async () => {
+    github.open(REPO, { head: "old", title: "old", at: START - 3000 * MIN });
+    github.merge(REPO, 1, START - 2000 * MIN);
+    github.push(REPO, 1);
+    await boot();
+    expect((await merged(START - 60 * MIN, START + 60 * MIN)).prs).toEqual([]);
+    expect((await merged(START - 2001 * MIN, START - 1999 * MIN)).prs).toHaveLength(1);
+  });
+
+  it("gives agents the count and the newest", async () => {
+    for (let i = 1; i <= 40; i++) {
+      github.open(REPO, { head: `m-${i}`, title: `m ${i}`, at: START - 3000 * MIN });
+      github.merge(REPO, i, START - (100 - i) * MIN);
+    }
+    await boot();
+    const input = { from: at(START - 200 * MIN), to: at(START), projectIds: ["p1"] };
+    const v = feature.verbs.find((x) => x.name === "pulls.merged")!;
+    const reply = v.agentReply!((await v.run(input, ctx)) as never, input as never) as {
+      projects: { count: number; latest: { number: number }[] }[];
+    };
+    expect(reply.projects[0]!.count).toBe(40);
+    expect(reply.projects[0]!.latest.at(-1)!.number).toBe(40);
+  });
+
+  it("says when the repo was never read in full", async () => {
+    github.open(REPO, { head: "a", title: "a" });
+    github.signedOut();
+    await boot();
+    expect(await merged(START - MIN, START + MIN)).toMatchObject({
+      repo: REPO,
+      indexed: false,
+      current: false,
+    });
+  });
+
+  it("counts every open PR, and says how many have no checks read", async () => {
+    for (let i = 1; i <= 60; i++) {
+      github.open(REPO, { head: `b-${i}`, title: `t ${i}` });
+      github.detail(REPO, i, { author: "bob" });
+    }
+    github.open(REPO, { head: "eng-12-x", title: "x" });
+    github.checks(REPO, 61, "FAILURE", { FAILURE: 1 });
+    await boot();
+    const { counts } = await verb<{ counts: object }>("pulls.forProject", { projectId: "p1" });
+    // Only the PR a ticket shows had its checks read.
+    expect(counts).toEqual({ open: 61, draft: 0, failing: 1, checksUnread: 60 });
+  });
+
+  it("says the copy isn't current once nothing keeps the repo polled", async () => {
+    github.open(REPO, { head: "a", title: "a" });
+    await boot();
+    for (const t of [...tickets])
+      await hear({ type: "tickets.upserted", ticket: { ...t, category: "done" } });
+    for (const s of [...sessions]) await hear({ type: "sessions.removed", id: s.id });
+    const row = await merged(START - MIN, START + MIN);
+    expect(row.current).toBe(false);
+    expect(row.readTo).not.toBeNull();
+  });
+});
+
 describe("tickets switched off and on (6.5)", () => {
   it("matches sessions only while tickets isn't running", async () => {
     ticketsOn = false;

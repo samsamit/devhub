@@ -31,7 +31,7 @@ const world = (): World => ({
   ],
   prs: {
     web: [
-      { number: 1, state: "open", failing: true },
+      { number: 1, state: "open", checks: "failing" },
       { number: 2, state: "draft" },
     ],
   },
@@ -49,7 +49,15 @@ describe("dashboard.now", () => {
     const out = await call<Now>("dashboard.now", {});
     expect(out.projects.map((p) => p.id)).toEqual(["web", "api"]);
     const [web, api] = out.projects;
-    expect(web!.sessions).toEqual({ running: 1, subagents: 1, needsYou: 2, failed: 0, open: 3 });
+    expect(web!.sessions).toEqual({
+      running: 1,
+      subagents: 1,
+      // s2 waits; s3's unread turn is counted apart, as Needs you leaves it out.
+      needsYou: 1,
+      unread: 1,
+      failed: 0,
+      open: 3,
+    });
     expect(web!.tickets).toEqual({
       open: 3,
       byState: [
@@ -57,7 +65,17 @@ describe("dashboard.now", () => {
         { state: "To do", count: 1 },
       ],
     });
-    expect(web!.pulls).toMatchObject({ open: 2, draft: 1, failing: 1, toReview: 1, watched: true });
+    // The draft's checks aren't read: said, so 1 failing isn't taken for all of them.
+    expect(web!.pulls).toMatchObject({
+      open: 2,
+      draft: 1,
+      failing: 1,
+      checksUnread: 1,
+      toReview: 1,
+      current: true,
+    });
+    // No GitHub repo: no PRs to count, not 0 open.
+    expect(api!.pulls).toBeNull();
     // A request counts once along a subagent's chain; an error isn't waiting.
     expect(api!.sessions).toMatchObject({ needsYou: 1, failed: 1 });
     expect(api!.hiring).toEqual({ waiting: 2 });
@@ -112,6 +130,18 @@ describe("dashboard.now", () => {
     expect(web!.pulls).toBeNull();
     expect(web!.unavailable).toEqual([{ source: "pulls", reason: "gh isn't signed in" }]);
     expect(web!.tickets?.open).toBe(3);
+  });
+
+  it("counts no PRs of a repo never read in full, and marks ones GitHub can't be asked about", async () => {
+    const message = "gh isn't signed in";
+    const now = async (pullsRead: World["pullsRead"]) => {
+      const { call } = await hub({ ...world(), pullsRead }, ALL);
+      return (await call<Now>("dashboard.now", {})).projects[0]!;
+    };
+    const never = await now({ indexed: false, message });
+    expect(never.pulls).toBeNull();
+    expect(never.unavailable).toEqual([{ source: "pulls", reason: message }]);
+    expect((await now({ message })).pulls).toMatchObject({ open: 2, current: false });
   });
 
   it("reads only the projects asked for, a hidden one too", async () => {
@@ -304,6 +334,92 @@ describe("dashboard.series", () => {
       ["ticket", true],
       ["pr", true],
     ]);
+  });
+
+  it("counts a ticket done once, and not one reopened since", async () => {
+    const w = historyWorld();
+    const move = (ticketId: string, at: string, category: "open" | "done") => ({
+      ticketId,
+      key: ticketId,
+      title: ticketId,
+      at: `2026-12-21T${at}:00.000Z`,
+      state: category,
+      category,
+      prevState: "x",
+      prevCategory: category === "done" ? "open" : "done",
+    });
+    w.history![0]!.changes = [
+      move("twice", "08:00", "done"),
+      move("back", "09:00", "done"),
+      move("twice", "10:00", "open"),
+      move("back", "11:00", "open"),
+      move("twice", "12:00", "done"),
+    ];
+    const { call } = await hub(w, ALL);
+    const [web] = (await call<Series>("dashboard.series", range)).projects;
+    expect(web!.ticketsDone).toEqual(["2026-12-21T12:00:00.000Z"]);
+    expect(web!.marks.filter((m) => m.kind === "ticket")).toHaveLength(1);
+  });
+
+  it("gives no PR count for a project with no repo, or one not read in full, and says why", async () => {
+    const { call } = await hub({ ...historyWorld(), pullsRead: { indexed: false } }, ALL);
+    const [web, api] = (await call<Series>("dashboard.series", range)).projects;
+    expect(web!.prsMerged).toBeNull();
+    expect(web!.unavailable).toEqual([
+      { source: "pulls", reason: "acme/web's PRs aren't all read yet" },
+    ]);
+    expect(api!.prsMerged).toBeNull();
+    expect(api!.unavailable).toEqual([]);
+  });
+
+  it("says up to when merges are known once pulls no longer polls the repo", async () => {
+    const readTo = "2026-12-21T16:00:00.000Z";
+    const { call } = await hub({ ...historyWorld(), pullsRead: { readTo } }, ALL);
+    const [web] = (await call<Series>("dashboard.series", range)).projects;
+    expect(web!.prsMerged).toHaveLength(1);
+    expect(web!.prsReadTo).toBe(readTo);
+  });
+
+  it("tells agents what wasn't recorded as null, never 0, and since when it is", async () => {
+    const reply = async (recordedSince: string) => {
+      const { call } = await hub(
+        { ...historyWorld(), activity: [], history: [], recordedSince },
+        ALL,
+      );
+      const out = await call<Series>("dashboard.series", { ...range, projectIds: ["web"] });
+      return (seriesVerb.agentReply!(out as never, {} as never) as { projects: object[] })
+        .projects[0];
+    };
+    expect(await reply("2026-12-22T10:00:00.000Z")).toMatchObject({
+      sessionsSince: "2026-12-22T10:00:00.000Z",
+      agentHours: null,
+      peakAgents: null,
+      costUsd: null,
+      failed: null,
+      ticketsDone: null,
+      // These come from the sessions, tickets and PRs themselves.
+      sessionsStarted: 1,
+      ticketsOpened: 1,
+      prsMerged: 1,
+    });
+    // Recorded for part of the range: what was counted, and since when.
+    expect(await reply("2026-12-21T00:00:00.000Z")).toMatchObject({
+      sessionsSince: "2026-12-21T00:00:00.000Z",
+      agentHours: 0,
+      ticketsSince: "2026-12-21T00:00:00.000Z",
+      ticketsDone: 0,
+    });
+  });
+
+  it("says from when runs are whole once more happened than one read gives", async () => {
+    const w = historyWorld();
+    w.runs!.n = Array.from({ length: 100 }, (_, i) => ({
+      at: new Date(Date.parse("2026-12-21T12:00:00.000Z") - i * 60_000).toISOString(),
+      outcome: "started",
+    }));
+    const { call } = await hub(w, ALL);
+    const [web] = (await call<Series>("dashboard.series", range)).projects;
+    expect(web!.runsSince).toBe("2026-12-21T10:21:00.000Z");
   });
 
   it("gives agents each project's totals, not its spans", async () => {

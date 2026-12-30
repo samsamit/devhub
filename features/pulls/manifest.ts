@@ -60,7 +60,8 @@ export function createPullsFeature(
       "keeps a copy, polled every 1 to 5 minutes while a project has open tickets or sessions " +
       "active in the last day, slower as GitHub's hourly budget runs low. Read it with " +
       "pulls.forTicket, pulls.forSession and pulls.forProject (which also says why GitHub " +
-      "can't be read, e.g. gh signed out); pulls.refresh checks now. pulls.needsYou lists " +
+      "can't be read, e.g. gh signed out); pulls.merged lists what merged in a time range; " +
+      "pulls.refresh checks now. pulls.needsYou lists " +
       "the PRs that need the person across projects (by attention, with the ticket showing " +
       "each or none); pulls.unmatched lists a project's open PRs no ticket shows, and " +
       "pulls.makeTicket makes a local dev-hub ticket of one and links the PR to it (never a " +

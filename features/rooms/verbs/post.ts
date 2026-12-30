@@ -18,8 +18,9 @@ export const post = defineVerb({
     "In a member's session this tool already knows the room and the sender. `to: all` costs " +
     "every member a turn: use it only for what everyone needs. While the room is paused (the " +
     "loop guard) or Claude's usage limit holds, messages wait and go out in order later. A " +
-    "post from the user resets the loop guard and resumes a paused room. Returns the message " +
-    "with each recipient's delivery.",
+    "post from the user resets the loop guard and resumes a paused room. Agents get back " +
+    "{ seq, recipients }: the message's number and each recipient's delivery, not the text; " +
+    "the UI and the CLI get the whole message.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),
     roomId: z.string().min(1).describe("The room."),
@@ -44,6 +45,7 @@ export const post = defineVerb({
       ),
   }),
   output: z.object({ message: Message.describe("The message, with its deliveries.") }),
+  agentReply: ({ message }) => ({ seq: message.seq, recipients: message.recipients }),
   run: async ({ projectId, roomId, to, text, replyTo, from }, ctx) => {
     const store = createRoomsStore(ctx.db);
     const room = roomIn(store, projectId, roomId);

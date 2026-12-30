@@ -20,6 +20,7 @@
 // only the projects in scope.
 
 import {
+  agentAnswer,
   agentRefusal,
   agentTools,
   agentToolVerbs,
@@ -390,7 +391,10 @@ export function hubTools(
       async (args) => {
         try {
           const via = exempt ? scoped : scopedSwitched;
-          return answer(await via(verb, { ...args, ...bind }));
+          const input = { ...args, ...bind };
+          // The agent reads the verb's short reply (agentReply), not always the whole output.
+          const output = await via(verb, input);
+          return answer(agentAnswer(verb, output, verb.input.safeParse(input).data));
         } catch (error) {
           const text = error instanceof Error ? error.message : String(error);
           return { content: [{ type: "text" as const, text }], isError: true };

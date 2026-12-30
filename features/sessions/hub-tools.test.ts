@@ -47,10 +47,16 @@ const harness = defineFeature({
       name: "harness.list",
       risk: "read",
       scope: { project: "projectId" },
-      description: "Echoes the project it was asked about.",
+      description:
+        "Echoes the project it was asked about, with its files. Agents get back the project.",
       input: z.object({ projectId: z.string().describe("The project.") }),
-      output: z.object({ projectId: z.string().describe("The project.") }),
-      run: async ({ projectId }) => ({ projectId }),
+      output: z.object({
+        projectId: z.string().describe("The project."),
+        files: z.array(z.string()).describe("Its files."),
+      }),
+      // Tool calls below see only the project: they answer with this, not the output.
+      agentReply: ({ projectId }) => ({ projectId }),
+      run: async ({ projectId }) => ({ projectId, files: ["a.ts"] }),
     }),
     // A session read whose session field may be left out: a scoped caller must name one.
     defineVerb({

@@ -1,7 +1,7 @@
-import { defineVerb, VerbFailure } from "@dev-hub/core";
+import { applyEdits, defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
 import { Page, pageId, projectId, TITLE_MAX } from "../contract.ts";
-import { applyEdits, checkHtml, checkTitle, pageIn, saveRevision, type Deps } from "../pages.ts";
+import { checkHtml, checkTitle, noteOwnSave, pageIn, saveRevision, type Deps } from "../pages.ts";
 
 export const updateVerb = (deps: Deps) =>
   defineVerb({
@@ -15,7 +15,8 @@ export const updateVerb = (deps: Deps) =>
       "rewrite, never both. Give `revision` (the one you last read) when others may change the " +
       "page too (a room): a page changed since is refused, so read it again with pages.get. " +
       "The user sees each save at once. Adds one to the revision and emits pages.saved. " +
-      "Returns the page.",
+      "Agents get back { id, revision, chars } (chars: the HTML's length), not the page; the " +
+      "UI and the CLI get the page.",
     input: z.object({
       projectId,
       id: pageId,
@@ -41,6 +42,7 @@ export const updateVerb = (deps: Deps) =>
         .describe("The revision you last read; refused when the page has changed since."),
     }),
     output: z.object({ page: Page }),
+    agentReply: ({ page }) => ({ id: page.id, revision: page.revision, chars: page.html.length }),
     run: async ({ projectId, id, title, html, edits, revision }, ctx) => {
       if (html !== undefined && edits !== undefined) {
         throw new VerbFailure("send the whole html or edits, not both");
@@ -58,7 +60,9 @@ export const updateVerb = (deps: Deps) =>
       const change: Partial<Page> = {};
       if (title !== undefined) change.title = checkTitle(title);
       if (html !== undefined) change.html = checkHtml(html);
-      if (edits !== undefined) change.html = checkHtml(applyEdits(page.html, edits));
-      return { page: saveRevision(ctx, deps, page, change) };
+      if (edits !== undefined) change.html = checkHtml(applyEdits(page.html, edits, "the page"));
+      const saved = saveRevision(ctx, deps, page, change);
+      await noteOwnSave(ctx, page, saved);
+      return { page: saved };
     },
   });

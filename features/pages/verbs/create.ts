@@ -5,6 +5,7 @@ import {
   checkHtml,
   checkProject,
   checkTitle,
+  noteOwnSave,
   sessionTicket,
   ticketOf,
   writerChat,
@@ -27,7 +28,8 @@ export const createVerb = (deps: Deps) =>
       "a ticket (its id or key), shown on the ticket's page; left out, a ticket session's page " +
       "links to its own ticket, and null links none. Linked to your session (or your " +
       "room, for a room member), so it stays in that chat's context (pages.linkChat). Saves " +
-      "revision 1 and emits pages.saved. Returns the page.",
+      "revision 1 and emits pages.saved. Agents get back { id, revision, ticket } (ticket: the " +
+      "linked ticket's key or null), not the page; the UI and the CLI get the page.",
     input: z.object({
       projectId,
       title: z.string().describe(`The page's title: one line, at most ${TITLE_MAX} characters.`),
@@ -48,6 +50,11 @@ export const createVerb = (deps: Deps) =>
         ),
     }),
     output: z.object({ page: Page }),
+    agentReply: ({ page }) => ({
+      id: page.id,
+      revision: page.revision,
+      ticket: page.ticket?.key ?? null,
+    }),
     run: async ({ projectId, title, html, ticketId }, ctx) => {
       const clean = { title: checkTitle(title), html: checkHtml(html) };
       await checkProject(ctx, projectId);
@@ -74,6 +81,7 @@ export const createVerb = (deps: Deps) =>
       pagesStore(ctx.db).insert(page);
       if (chat) pagesStore(ctx.db).link(page.id, chat, at);
       ctx.emit({ type: "pages.saved", page });
+      await noteOwnSave(ctx, null, page);
       return { page };
     },
   });

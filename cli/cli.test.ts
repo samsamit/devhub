@@ -72,6 +72,15 @@ const demo = defineFeature({
       run: async ({ key }) => ({ held: true, length: key.length }),
     }),
     defineVerb({
+      name: "demo.save",
+      risk: "write",
+      description: "Saves a text. Agents get back its id and length.",
+      input: z.object({ text: z.string().describe("The text.") }),
+      output: z.object({ id: z.string(), text: z.string() }),
+      agentReply: ({ id }, { text }) => ({ id, chars: text.length }),
+      run: async ({ text }) => ({ id: "t1", text }),
+    }),
+    defineVerb({
       name: "demo.whoami",
       risk: "read",
       description: "Says who called, and the calling session if any. Reads only.",
@@ -255,6 +264,7 @@ describe("devhub mcp", () => {
     expect(tools.map((t) => t.name).sort()).toEqual([
       "demo_echo",
       "demo_refuse",
+      "demo_save",
       "demo_whoami",
       "hub_appearance",
       "hub_appearanceHistory",
@@ -292,6 +302,15 @@ describe("devhub mcp", () => {
     await client.callTool({ name: "hub_openView", arguments: { kind: "session", params: {} } });
     expect(seen).toEqual([{ type: "hub.openView", kind: "session", params: {}, pane: "right" }]);
     await client.close();
+  });
+
+  it("answers with the verb's agent reply, where the CLI prints the whole output", async () => {
+    const { client } = await connect();
+    const saved = await client.callTool({ name: "demo_save", arguments: { text: "hello" } });
+    expect(saved.content).toEqual([{ type: "text", text: '{"id":"t1","chars":5}' }]);
+    await client.close();
+    const { out } = await cli(["demo.save", "--text", "hello"]);
+    expect(JSON.parse(out)).toEqual({ id: "t1", text: "hello" });
   });
 
   it("calls as an agent, so a view asked for the center opens on the right", async () => {

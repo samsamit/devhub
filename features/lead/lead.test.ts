@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  agentAnswer,
   createEventBus,
   createRegistry,
   createVerbContext,
@@ -470,6 +471,34 @@ describe("the lead's notes", () => {
     expect(await h.call("lead.notes", {})).toEqual({ text: "", at: null, by: null });
   });
 
+  it("change by find-and-replace edits, all or none, and give agents a short reply", async () => {
+    const h = hub();
+    await h.call("lead.setNotes", { text: "- auth waits\n- small PRs" });
+    await h.call("lead.setNotes", { edits: [{ find: "auth waits", replace: "auth done" }] });
+    expect(await h.call("lead.notes", {})).toMatchObject({ text: "- auth done\n- small PRs" });
+    await expect(
+      h.call("lead.setNotes", {
+        edits: [
+          { find: "small", replace: "tiny" },
+          { find: "gone", replace: "x" },
+        ],
+      }),
+    ).rejects.toThrow("edit 2 of 2: its find text isn't in the notes");
+    await expect(
+      h.call("lead.setNotes", { text: "x", edits: [{ find: "a", replace: "b" }] }),
+    ).rejects.toThrow(/not both/);
+    await expect(h.call("lead.setNotes", {})).rejects.toThrow(/text or edits/);
+    expect(await h.call("lead.notes", {})).toMatchObject({ text: "- auth done\n- small PRs" });
+    const verb = h.ctx.verb!("lead.setNotes")!;
+    const out = await h.call("lead.setNotes", { text: "a\nbc" });
+    expect(agentAnswer(verb, out, {})).toEqual({
+      saved: true,
+      at: (out as { at: string }).at,
+      chars: 4,
+      lines: 2,
+    });
+  });
+
   it("say the lead changed them when one of its chats wrote them", async () => {
     const h = hub();
     await h.call("lead.start", {});
@@ -535,6 +564,14 @@ describe("the lead's project notes (T-40)", () => {
       text: "- PRs go to dev",
     });
     expect(await h.call("lead.notes", {})).toMatchObject({ text: "" });
+    // A small change by edits.
+    await asSession(h, "s1")("lead.setProjectNotes", {
+      projectId: "p1",
+      edits: [{ find: "dev", replace: "main" }],
+    });
+    expect(await h.call("lead.projectNotes", { projectId: "p1" })).toMatchObject({
+      text: "- PRs go to main",
+    });
   });
 
   it("aren't readable or writable by any agent for a project the lead doesn't see", async () => {

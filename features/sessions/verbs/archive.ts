@@ -15,10 +15,16 @@ export const archive = (hostOf: HostOf) =>
       "Archives a top-level session: it leaves the sidebar and sessions.list {archived: false}, and is never " +
       "deleted; sessions.search still finds it and sessions.list {archived: true} lists it. " +
       "It does not stop a live session (sessions.stop does). A new message to it, or " +
-      "sessions.unarchive, brings it back. Emits sessions.upserted.",
+      "sessions.unarchive, brings it back. Emits sessions.upserted. Agents get back { id, " +
+      "archivedAt } (and refused, when ifIdle left it alone); the UI and the CLI get the session.",
     input: z.object({ id: Id, ifIdle, includeWaiting }),
     output: z.object({
       session: SessionSummary.describe("The session, now archived."),
+      refused,
+    }),
+    agentReply: ({ session, refused }) => ({
+      id: session.id,
+      archivedAt: session.archivedAt,
       refused,
     }),
     run: async ({ id, ifIdle, includeWaiting }, ctx) => {
@@ -36,8 +42,9 @@ export const unarchive = (hostOf: HostOf) =>
     risk: "write",
     description:
       "Brings an archived session back into the sidebar and sessions.list {archived: false}. Emits " +
-      "sessions.upserted.",
+      "sessions.upserted. Agents get back { id, archivedAt }; the UI and the CLI get the session.",
     input: z.object({ id: Id }),
     output: z.object({ session: SessionSummary.describe("The session, no longer archived.") }),
+    agentReply: ({ session }) => ({ id: session.id, archivedAt: session.archivedAt }),
     run: async ({ id }, ctx) => ({ session: hostOf(ctx).unarchive(id) }),
   });

@@ -31,9 +31,12 @@ export const setFields = defineVerb({
     "the tracker lets dev-hub write (`source.writes`) are made there first, and a call naming " +
     "one it doesn't is refused whole; when the tracker can't take them now they are kept as " +
     "an unsent edit and the call fails saying so, writing nothing. The other fields are " +
-    "written as on any ticket. A field an enrichment fills (`enriched`) is refused. Emits tickets.upserted. Returns the ticket.",
+    "written as on any ticket. A field an enrichment fills (`enriched`) is refused. Emits tickets.upserted. " +
+    "Agents get back { key, set } (set: the names of the fields written), not the ticket; " +
+    "the UI and the CLI get the ticket.",
   input: z.object({ projectId, ticketId: ticketRef, fields: fieldValues, by }),
   output: z.object({ ticket: Ticket.describe("The ticket as it is now.") }),
+  agentReply: ({ ticket }, { fields }) => ({ key: ticket.key, set: Object.keys(fields) }),
   run: async (input, ctx) => {
     const { store, structure } = await projectStore(ctx, input.projectId);
     const found = ticketIn(store, input.projectId, input.ticketId);

@@ -36,7 +36,8 @@ export const addMember = defineVerb({
     "(hiring.request); once the user hires the agent, add it. The room's log shows who added " +
     "whom and why. An agent's add costs turns: it counts toward the loop guard, and is " +
     "refused while the room is paused or Claude's usage limit holds. At most " +
-    `${MAX_MEMBERS} members at a time besides the lead. Returns the room.`,
+    `${MAX_MEMBERS} members at a time besides the lead. Agents get back { name, role, ` +
+    "sessionId } of the new member, not the room; the UI and the CLI get the room.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),
     roomId: z.string().min(1).describe("The room."),
@@ -51,6 +52,10 @@ export const addMember = defineVerb({
     reason,
   }),
   output: z.object({ room: Room.describe("The room, with the new member.") }),
+  agentReply: ({ room }, { name }) => {
+    const member = room.members.find((m) => m.name === name);
+    return { name, role: member?.role ?? null, sessionId: member?.sessionId ?? null };
+  },
   run: ({ projectId, roomId, name, role, part, reason: why }, ctx) =>
     oneAtATime(roomId, async () => {
       const store = createRoomsStore(ctx.db);
@@ -93,7 +98,8 @@ export const removeMember = defineVerb({
     "part is done or it isn't the right role; the main lead and the user may too; other " +
     "agents can't. `lead` can't be removed: close the room instead. A session the user put " +
     "in a looser mode than auto is theirs: an agent's remove leaves it running (stopped: " +
-    "false), and it is archived once its turn ends. The room's log shows who removed whom and why. Returns the room.",
+    "false), and it is archived once its turn ends. The room's log shows who removed whom and why. Agents get back " +
+    "{ name, stopped }, not the room; the UI and the CLI get the room.",
   input: z.object({
     projectId: z.string().min(1).describe("The room's project."),
     roomId: z.string().min(1).describe("The room."),
@@ -104,6 +110,7 @@ export const removeMember = defineVerb({
     room: Room.describe("The room; the member has removedAt."),
     stopped: z.boolean().describe("Whether its session was stopped (or wasn't running)."),
   }),
+  agentReply: ({ stopped }, { name }) => ({ name, stopped }),
   run: ({ projectId, roomId, name, reason: why }, ctx) =>
     oneAtATime(roomId, async () => {
       const store = createRoomsStore(ctx.db);

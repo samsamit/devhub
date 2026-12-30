@@ -33,13 +33,15 @@ export const create = defineVerb({
   description:
     "Makes a ticket in a project from a title and optional field values. It takes the " +
     "project's first state (todo by default) and the project's next number, shown as its " +
-    "key (T-12). Emits tickets.upserted. Returns the ticket.",
+    "key (T-12). Emits tickets.upserted. Agents get back { id, key, state }, not the whole " +
+    "ticket; the UI and the CLI get the ticket.",
   input: z.object({
     projectId,
     title,
     fields: fieldValues.optional(),
   }),
   output: z.object({ ticket: Ticket.describe("The new ticket.") }),
+  agentReply: ({ ticket }) => ({ id: ticket.id, key: ticket.key, state: ticket.state }),
   run: async (input, ctx) => {
     // Checks and awaits first, then one synchronous write (spec 2.3).
     const { store, structure } = await projectStore(ctx, input.projectId);

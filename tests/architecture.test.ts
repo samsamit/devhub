@@ -88,6 +88,12 @@ describe("features", () => {
             expect(def.description, `${verb.name} ${label}.${prop} needs .describe()`).toBeTruthy();
           }
         }
+        // An agent reads the description, not the output schema: it says what comes back.
+        if (verb.agentReply) {
+          expect(verb.description, `${verb.name}: say what agents get back`).toMatch(
+            /Agents get back /,
+          );
+        }
       }
     }
   });

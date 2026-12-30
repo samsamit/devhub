@@ -16,7 +16,7 @@ export const linkChatVerb = (deps: Deps) =>
       "several chats; pages.create links the session that wrote it (or its room). You may link " +
       "a page to your own session or a room you are a member of; the user links any session " +
       "or room of the page's project. Unlinking works for any chat. Adds one to the revision " +
-      "and emits pages.saved. Returns the page.",
+      "and emits pages.saved. Agents get back { id, revision, chats }; the UI and the CLI get the page.",
     input: z.object({
       projectId,
       id: pageId,
@@ -24,6 +24,7 @@ export const linkChatVerb = (deps: Deps) =>
       linked: z.boolean().describe("True links the page to the chat; false unlinks it."),
     }),
     output: z.object({ page: Page }),
+    agentReply: ({ page }) => ({ id: page.id, revision: page.revision, chats: page.chats }),
     run: async ({ projectId, id, chat, linked }, ctx) => {
       const page = pageIn(ctx, projectId, id);
       if (linked) await checkChat(ctx, projectId, chat);

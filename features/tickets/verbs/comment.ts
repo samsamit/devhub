@@ -45,7 +45,8 @@ export const comment = defineVerb({
     "an agent's starts with a line saying so) and fails, kept as an unsent edit, when it " +
     "can't go out now. In a ticket's own session this " +
     "tool already knows the ticket. Emits tickets.commented and tickets.upserted (its " +
-    "commentCount). Returns the comment.",
+    "commentCount). Agents get back { seq } (the comment's place in the thread), not the " +
+    "text; the UI and the CLI get the comment.",
   input: z.object({
     projectId,
     ticketId: ticketRef,
@@ -64,6 +65,7 @@ export const comment = defineVerb({
       .meta({ internal: true }),
   }),
   output: z.object({ comment: Comment.describe("The comment as stored.") }),
+  agentReply: ({ comment }) => ({ seq: comment.seq }),
   run: async (input, ctx) => {
     const { store, structure } = await projectStore(ctx, input.projectId);
     mustHaveThread(structure, input.projectId);

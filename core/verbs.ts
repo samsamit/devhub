@@ -176,6 +176,14 @@ export type Verb<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodTyp
    * or is scoped by a session; `tests/architecture.test.ts` pins the list.
    */
   proposable?: Proposable<z.infer<I>>;
+  /**
+   * What an agent's tool call gets back, when it needs less than the output
+   * (an id and revision, not the whole page it just sent): dev-hub's
+   * in-session tools and `devhub mcp` answer with it. The UI, the CLI,
+   * `ctx.call` and events keep the whole output. Its description says what
+   * agents get back ("Agents get back …"), which `tests/architecture.test.ts` holds.
+   */
+  agentReply?: (output: z.infer<O>, input: z.infer<I>) => unknown;
   run: (input: z.infer<I>, ctx: VerbContext) => Promise<z.infer<O>>;
 };
 
@@ -256,6 +264,21 @@ export function agentRefusal(verb: Verb): string | undefined {
     return `${verb.name} takes a secret (${verb.secret.join(", ")}), which only the user gives, in the dev-hub UI; agents can't call it`;
   }
   return undefined;
+}
+
+/**
+ * What an agent's tool call gets back: the verb's `agentReply`, else the whole
+ * output. The verb has run by now, so a reply that throws gives the whole
+ * output rather than telling the agent a done write failed.
+ */
+export function agentAnswer(verb: Verb, output: unknown, input: unknown): unknown {
+  if (!verb.agentReply) return output;
+  try {
+    return verb.agentReply(output, input);
+  } catch (error) {
+    console.error(`${verb.name}: its agentReply failed; answering with the whole output`, error);
+    return output;
+  }
 }
 
 export function defineVerb<I extends z.ZodType, O extends z.ZodType>(

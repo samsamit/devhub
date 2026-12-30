@@ -45,7 +45,9 @@ export const stop = (hostOf: HostOf) =>
       "stops only that subagent through Claude Code (the parent goes on); a stopped subagent " +
       "continues as a fork. An agent may stop only sessions in default or plan mode, or in " +
       "auto ones its session (or a chat it continues) started, as with sessions.send: one " +
-      "the user put in another looser mode, and its subagents, are the user's.",
+      "the user put in another looser mode, and its subagents, are the user's. Agents get " +
+      "back { id, status } (and refused, when ifIdle left it alone); the UI and the CLI get " +
+      "the session.",
     input: z.object({
       id: z.string().min(1).describe("The session's or subagent's id (from sessions.list)."),
       ifIdle,
@@ -59,6 +61,7 @@ export const stop = (hostOf: HostOf) =>
       session: SessionSummary.describe("The session, now stopped."),
       refused,
     }),
+    agentReply: ({ session, refused }) => ({ id: session.id, status: session.status, refused }),
     run: async ({ id, steerKey, ifIdle, includeWaiting }, ctx) => {
       const host = hostOf(ctx);
       const why = busyFor(host, id, { ifIdle, includeWaiting });

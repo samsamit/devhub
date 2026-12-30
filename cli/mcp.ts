@@ -61,7 +61,10 @@ export function createMcpServer(client: HubClient): Server {
     if (!verb) return text(`no dev-hub tool "${request.params.name}"`, true);
     // As an agent, as every call without a paired browser's token: the server refuses
     // approve verbs too, and verbs may refuse more.
-    const result = await client.call(verb.name, request.params.arguments ?? {});
+    // An agent reads the verb's short reply, where it has one.
+    const result = await client.call(verb.name, request.params.arguments ?? {}, {
+      reply: "agent",
+    });
     return result.ok ? text(result.output) : text(result.error, true);
   });
 

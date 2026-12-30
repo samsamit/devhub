@@ -26,7 +26,8 @@ export const update = defineVerb({
     "first (where `source.writes` names it) and shows once the tracker took it; when it " +
     "can't go out now it is kept as an unsent edit and this fails saying so (don't repeat " +
     "it); a part the tracker doesn't let dev-hub write is refused. Emits tickets.upserted. " +
-    "Returns the ticket.",
+    "Agents get back { key, title, state } as they are now, not the whole ticket; the UI and " +
+    "the CLI get the ticket.",
   input: z.object({
     projectId,
     ticketId: ticketRef,
@@ -49,6 +50,7 @@ export const update = defineVerb({
       .meta({ internal: true }),
   }),
   output: z.object({ ticket: Ticket.describe("The ticket as it is now.") }),
+  agentReply: ({ ticket }) => ({ key: ticket.key, title: ticket.title, state: ticket.state }),
   run: async (input, ctx) => {
     if (input.trigger !== undefined && ctx.from !== "triggers") {
       throw new VerbFailure("only the triggers feature moves a ticket as a trigger");

@@ -258,7 +258,9 @@ describe.skipIf(!hiringInstalled)("hiring", () => {
       reason: "We need a planner.",
     });
     expect(out.isError).toBe(false);
-    const { candidate } = JSON.parse(out.text) as { candidate: Candidate };
+    // An agent gets the candidate's id, name, status and revision, not the file it sent.
+    const candidate = JSON.parse(out.text) as Pick<Candidate, "id" | "status">;
+    expect(Object.keys(candidate).sort()).toEqual(["id", "name", "revision", "status"]);
     const { candidate: declined } = await h.call<{ candidate: Candidate }>("hiring.decline", {
       projectId: h.projectId,
       candidateId: candidate.id,

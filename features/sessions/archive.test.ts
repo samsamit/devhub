@@ -2,6 +2,7 @@
 // search; a new message or sessions.unarchive brings it back.
 
 import {
+  agentAnswer,
   migrate,
   openDatabase,
   type DatabaseSync,
@@ -187,7 +188,13 @@ describe("ifIdle: a trigger never cuts a turn off", () => {
     const status = async () =>
       (await verb<{ sessions: SessionSummary[] }>("list", {})).sessions[0]!.status;
     expect(await status()).toBe("running");
-    expect(await verb("stop", { id: session.id, ifIdle: true })).toMatchObject({
+    const stop = feature.verbs.find((x) => x.name === "sessions.stop")!;
+    const left = await verb("stop", { id: session.id, ifIdle: true });
+    expect(left).toMatchObject({ refused: "mid-turn" });
+    // An agent's short reply still says why nothing was done.
+    expect(agentAnswer(stop, left, {})).toEqual({
+      id: session.id,
+      status: "running",
       refused: "mid-turn",
     });
     expect(await verb("archive", { id: session.id, ifIdle: true })).toMatchObject({

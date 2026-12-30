@@ -20,6 +20,9 @@ const reason = z
   .max(2000)
   .describe("Why the agent should be hired: what it does that the team is missing.");
 
+/** What an agent gets back for a candidate it proposed or revised: not the file it sent. */
+const short = ({ id, name, status, revision }: Candidate) => ({ id, name, status, revision });
+
 export const propose = defineVerb({
   name: "hiring.propose",
   scope: { project: "projectId" },
@@ -33,8 +36,9 @@ export const propose = defineVerb({
     "description, model, effort, systemPrompt and color) are called out to the person, who " +
     "may drop them. A name already in the destination proposes a change to that agent, shown " +
     "to the person as a diff. One waiting candidate per name: revise it with hiring.update. " +
-    "The chat shows the person the candidate with Hire, Review and Decline. Returns the " +
-    "candidate (status waiting).",
+    "The chat shows the person the candidate with Hire, Review and Decline. Agents get " +
+    "back { id, name, status, revision } (status waiting), not the file they sent; the UI " +
+    "and the CLI get the candidate.",
   input: z.object({
     projectId: z
       .string()
@@ -58,6 +62,7 @@ export const propose = defineVerb({
       ),
   }),
   output: z.object({ candidate: Candidate.describe("The candidate, waiting.") }),
+  agentReply: ({ candidate }) => short(candidate),
   run: async ({ projectId, content, reason, to, requestId }, ctx) => {
     const parsed = checkAgent(content);
     if ("problem" in parsed) throw new VerbFailure(`not proposed: ${parsed.problem}`);
@@ -121,7 +126,8 @@ export const update = defineVerb({
     "Revises a waiting candidate: its file, reason or suggested destination. The name stays. " +
     "Each revision bumps its revision number, and a hire the person started on an earlier " +
     "one is refused, so they always hire what they saw. `note` says what you changed and why: " +
-    "the candidate keeps it with the revision, for the person. Returns the candidate.",
+    "the candidate keeps it with the revision, for the person. Agents get back { id, " +
+    "name, status, revision }; the UI and the CLI get the candidate.",
   input: z.object({
     projectId: z.string().min(1).describe("The candidate's project."),
     candidateId: z.string().min(1).describe("The waiting candidate (hiring.list)."),
@@ -136,6 +142,7 @@ export const update = defineVerb({
       .describe('What you changed and why, in a line or two, e.g. "Dropped Bash: it only edits."'),
   }),
   output: z.object({ candidate: Candidate.describe("The candidate, revised.") }),
+  agentReply: ({ candidate }) => short(candidate),
   run: async ({ projectId, candidateId, content, reason, to, note }, ctx) => {
     const store = createHiringStore(ctx.db);
     const before = candidateIn(store, projectId, candidateId);

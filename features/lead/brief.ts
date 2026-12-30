@@ -160,16 +160,17 @@ export function leadBriefParts(
         "- You keep short notes that every new chat of yours starts with: decisions, the user's " +
           "preferences, and open items worth keeping beyond this chat. Write them as things " +
           "happen, as short dated items (YYYY-MM-DD), and drop what is done. Not a log of the chat.",
-        "- `lead_setNotes` replaces the whole text (at most 200 lines or 25 KB). Call `lead_notes` " +
-          "first and rewrite what it returns: the user may have edited them.",
+        "- `lead_setNotes` changes them by find-and-replace `edits` (best for a small change) or " +
+          "replaces the whole `text` (at most 200 lines or 25 KB). Call `lead_notes` first: the " +
+          "user may have edited them.",
         "- Two levels: these general notes hold how you work and what applies everywhere. Each " +
           "project has notes of its own (its conventions, rules, decisions, work in flight and " +
           "what waits for the user): keep what is about one project there, not here.",
         "- Project notes are not in this prompt; the index below lists the projects that have " +
           "them. Before you act in a project (start or steer a session there, answer about it), " +
           "read its notes with `lead_projectNotes` ({ projectId }). `lead_setProjectNotes` " +
-          "replaces one project's text (the same caps): read it first and rewrite what it " +
-          "returns, the user may have edited it.",
+          "changes one project's notes the same way (edits or the whole text, the same caps): " +
+          "read them first, the user may have edited them.",
         '- "Forget X": rewrite the notes without X. "Don\'t keep this": write nothing about it.',
         "- The notes below are as of this chat's launch. After a compaction, or before you rely " +
           "on a detail, call `lead_notes`. In a new chat or after a compaction, `lead_status` " +

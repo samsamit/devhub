@@ -17,7 +17,16 @@ import { lineDiff, pageContext, pageSectionContext } from "./context.ts";
 import type { Page } from "./contract.ts";
 import { createPagesFeature } from "./manifest.ts";
 
-const ROOMS = [{ id: "r-1", members: [{ sessionId: "member-1" }, { sessionId: null }] }];
+const ROOMS = [
+  {
+    id: "r-1",
+    members: [
+      { name: "lead", sessionId: "lead-1" },
+      { name: "builder", sessionId: "member-1" },
+      { name: "critic", sessionId: null },
+    ],
+  },
+];
 const SESSIONS = [{ id: "s-1" }, { id: "s-2" }];
 
 function harness(options: { rooms?: boolean } = {}) {
@@ -184,7 +193,9 @@ describe("a pinned page's Changes", () => {
   const chat = { kind: "session", id: "s-1" } as const;
 
   it("gives the page the first time, records only when sending, then says it is unchanged", async () => {
-    const { page } = await h.create({ html: "<h1>Plan</h1><p>one</p>" }, { session: "s-1" });
+    // The person writes it and links it: the chat hasn't had it.
+    const { page } = await h.create({ html: "<h1>Plan</h1><p>one</p>" });
+    await h.link(page.id, chat);
     const first = await h.read("page", page.id, "changes", { chat });
     expect(first!.text).toContain("First time in this chat");
     expect(first!.text).toContain("one");
@@ -194,7 +205,7 @@ describe("a pinned page's Changes", () => {
       "First time",
     );
     expect((await h.read("page", page.id, "changes", { chat }))!.text).toContain(
-      "Unchanged since revision 1",
+      "Unchanged since revision 2",
     );
   });
 
@@ -211,6 +222,54 @@ describe("a pinned page's Changes", () => {
     expect(text).toContain("Changed since revision 1");
     expect(text).toContain("- two\n+ three");
     expect(text).not.toContain("one");
+  });
+
+  it("doesn't send a chat its own saves back: what it saved is what it has", async () => {
+    const { page } = await h.create({ html: "<p>one</p>" }, { session: "s-1" });
+    expect((await h.read("page", page.id, "changes", { chat }))!.text).toContain(
+      "Unchanged since revision 1",
+    );
+    const edit = { projectId: "p1", id: page.id, edits: [{ find: "one", replace: "two" }] };
+    await h.run("pages.update", edit, { session: "s-1" });
+    expect((await h.read("page", page.id, "changes", { chat }))!.text).toContain(
+      "Unchanged since revision 2",
+    );
+  });
+
+  it("still gives a change the chat didn't make, when it saves after it", async () => {
+    const { page } = await h.create({ html: "<p>one</p><p>two</p>" }, { session: "s-1" });
+    const edit = (find: string, replace: string) => ({
+      projectId: "p1",
+      id: page.id,
+      edits: [{ find, replace }],
+    });
+    await h.run("pages.update", edit("one", "uno"));
+    await h.run("pages.update", edit("two", "dos"), { session: "s-1" });
+    const text = (await h.read("page", page.id, "changes", { chat }))!.text;
+    expect(text).toContain("Changed since revision 1");
+    expect(text).toContain("+ uno");
+  });
+
+  it("counts a room lead's save as the room's, not another member's", async () => {
+    const room = { kind: "room", id: "r-1" } as const;
+    const { page } = await h.create({ html: "<p>one</p>" }, { session: "member-1" });
+    expect((await h.read("page", page.id, "changes", { chat: room }))!.text).toContain(
+      "First time",
+    );
+    await h.read("page", page.id, "changes", { chat: room, sending: true });
+    const edit = (find: string, replace: string) => ({
+      projectId: "p1",
+      id: page.id,
+      edits: [{ find, replace }],
+    });
+    await h.run("pages.update", edit("one", "two"), { session: "lead-1" });
+    expect((await h.read("page", page.id, "changes", { chat: room }))!.text).toContain(
+      "Unchanged since revision 2",
+    );
+    await h.run("pages.update", edit("two", "three"), { session: "member-1" });
+    expect((await h.read("page", page.id, "changes", { chat: room }))!.text).toContain(
+      "Changed since revision 2",
+    );
   });
 
   it("is the brief for a chat the page isn't linked to, and records nothing there", async () => {

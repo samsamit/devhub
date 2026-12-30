@@ -4,7 +4,7 @@
 // and the lead's own chats write either; a room lead reads them. An agent
 // reads a project's notes only while the lead sees that project.
 
-import { defineVerb, VerbFailure, type VerbContext } from "@dev-hub/core";
+import { applyEdits, defineVerb, VerbFailure, type VerbContext } from "@dev-hub/core";
 import { z } from "zod";
 import {
   call,
@@ -94,6 +94,44 @@ async function agentMayReach(ctx: VerbContext, projectId: string): Promise<boole
   return visible;
 }
 
+const edits = z
+  .array(
+    z.object({
+      find: z.string().describe("Text in the notes now, exactly once."),
+      replace: z.string().describe("What replaces it; empty removes it."),
+    }),
+  )
+  .min(1)
+  .optional()
+  .describe(
+    "Find-and-replace changes, applied in order, all or none: prefer them to resending the " +
+      "whole text for a small change.",
+  );
+
+/** The new notes: the whole `text`, or `edits` applied to the current text; never both. */
+function newText(
+  current: string,
+  input: { text?: string; edits?: { find: string; replace: string }[] },
+) {
+  if (input.text !== undefined && input.edits !== undefined) {
+    throw new VerbFailure("send the whole text or edits, not both");
+  }
+  if (input.edits !== undefined) return applyEdits(current, input.edits, "the notes");
+  if (input.text === undefined) throw new VerbFailure("nothing to change: give text or edits");
+  return input.text;
+}
+
+/** What an agent gets back for a save: not the notes it just wrote. */
+const saved = ({ text, at }: { text: string; at: string | null }) => ({
+  saved: true,
+  at,
+  chars: text.length,
+  lines: text === "" ? 0 : text.split("\n").length,
+});
+
+const SAVED =
+  "Agents get back { saved, at, chars, lines }, not the notes; the UI and the CLI get the notes.";
+
 const unseen = (projectId: string) =>
   new VerbFailure(
     `the lead doesn't see project ${projectId}, so its notes aren't readable here: the user ` +
@@ -120,20 +158,26 @@ export const setNotes = defineVerb({
   risk: "write",
   scope: "free",
   description:
-    `Replaces the lead's general notes with \`text\` (at most ${NOTES_MAX_LINES} lines or ` +
-    `${NOTES_MAX_BYTES / 1024} KB): call lead.notes first and rewrite what it returns. Every ` +
+    `Replaces the lead's general notes with \`text\`, or changes a part of them by \`edits\` ` +
+    `(at most ${NOTES_MAX_LINES} lines or ${NOTES_MAX_BYTES / 1024} KB in all): call ` +
+    "lead.notes first, the user may have edited them. Prefer edits for a small change. Every " +
     "later launch of the lead (a new chat, a resume) starts with them in its system prompt; a " +
     "running chat keeps the ones it launched with. Forgetting something is a rewrite " +
-    "without it. Only the user and the lead's own chats may write them (a room lead only reads them).",
+    "without it. Only the user and the lead's own chats may write them (a room lead only " +
+    `reads them). ${SAVED}`,
   input: z.object({
-    text: z.string().describe("The whole new notes text; empty to clear them."),
+    text: z.string().optional().describe("The whole new notes text; empty to clear them."),
+    edits,
   }),
   output: Notes,
-  run: async ({ text }, ctx) => {
+  agentReply: saved,
+  run: async (input, ctx) => {
     const by = await author(ctx, "the lead's notes");
+    const store = createLeadStore(ctx.db);
+    const text = newText(store.notes().text, input);
     checkSize(text, "the notes");
     const at = new Date().toISOString();
-    createLeadStore(ctx.db).setNotes(text, at, by);
+    store.setNotes(text, at, by);
     ctx.emit({ type: "lead.notesChanged", text, at, by } satisfies LeadEvent);
     await renewLeadProfile(ctx);
     return { text, at, by };
@@ -164,18 +208,23 @@ export const setProjectNotes = defineVerb({
   risk: "write",
   scope: { project: "projectId" },
   description:
-    `Replaces one project's lead notes with \`text\` (at most ${NOTES_MAX_LINES} lines or ` +
-    `${NOTES_MAX_BYTES / 1024} KB): call lead.projectNotes first and rewrite what it returns, ` +
-    "the user may have edited them. Keep there what is about that project (its conventions, " +
+    `Replaces one project's lead notes with \`text\`, or changes a part of them by \`edits\` ` +
+    `(at most ${NOTES_MAX_LINES} lines or ${NOTES_MAX_BYTES / 1024} KB in all): call ` +
+    "lead.projectNotes first, the user may have edited them; prefer edits for a small change. Keep there what is about that project (its conventions, " +
     "rules, decisions, work in flight, what waits for the user) and keep the general notes " +
     "(lead.setNotes) for what applies everywhere. Only for a project the lead sees; only the " +
-    "user and the lead's own chats may write them (a room lead only reads them).",
+    `user and the lead's own chats may write them (a room lead only reads them). ${SAVED}`,
   input: z.object({
     projectId,
-    text: z.string().describe("The project's whole new notes text; empty to clear them."),
+    text: z
+      .string()
+      .optional()
+      .describe("The project's whole new notes text; empty to clear them."),
+    edits,
   }),
   output: ProjectNotes,
-  run: async ({ projectId, text }, ctx) => {
+  agentReply: saved,
+  run: async ({ projectId, ...change }, ctx) => {
     const by = await author(ctx, "the lead's project notes");
     if (!(await agentMayReach(ctx, projectId))) throw unseen(projectId);
     const store = createLeadStore(ctx.db);
@@ -186,6 +235,7 @@ export const setProjectNotes = defineVerb({
     if (projectId === store.projectId() || !projects.some((p) => p.id === projectId)) {
       throw new VerbFailure(`there is no project with id "${projectId}" to keep notes for`);
     }
+    const text = newText(store.projectNotes(projectId).text, change);
     checkSize(text, "the project's notes");
     const at = new Date().toISOString();
     store.setProjectNotes(projectId, text, at, by);

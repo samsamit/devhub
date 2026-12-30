@@ -243,7 +243,7 @@ describe.skipIf(!ticketsInstalled)("tickets", () => {
       title: "Hijacked",
       state: "done",
     });
-    expect(out.isError).toBe(false);
+    expect(JSON.parse(out.text)).toEqual({ key: ticket.key, set: ["description"] });
     const get = async (id: string) =>
       (await h.call<{ ticket: Ticket }>("tickets.get", { projectId, ticketId: id })).ticket;
     expect(await get(ticket.id)).toMatchObject({

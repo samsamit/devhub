@@ -49,7 +49,8 @@ export const message = defineVerb({
     "A message between the recruiter and the session that asked for a waiting candidate " +
     "(its requester), about the need itself. From the recruiter it goes to the requester; " +
     "from the requester, to the recruiter. It is kept with the candidate as a note, where the " +
-    "person sees it. Refused to any other session.",
+    "person sees it. Refused to any other session. Agents get back { id, delivered } (the " +
+    "entry's id), not the text; the UI and the CLI get the entry.",
   input: z.object({
     ...ids,
     candidateId: z.string().min(1).describe("The waiting candidate (hiring.list)."),
@@ -59,6 +60,7 @@ export const message = defineVerb({
     entry: ThreadEntry.describe("The message, as kept with the candidate."),
     delivered: z.boolean().describe("Whether it reached the other side's session."),
   }),
+  agentReply: ({ entry, delivered }) => ({ id: entry.id, delivered }),
   run: async ({ projectId, candidateId, text }, ctx) => {
     const store = createHiringStore(ctx.db);
     const candidate = candidateIn(store, projectId, candidateId);

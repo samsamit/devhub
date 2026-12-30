@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 import {
+  agentAnswer,
   createEventBus,
   createRegistry,
   createVerbContext,
@@ -147,5 +148,22 @@ describe("ctx.from", () => {
     expect(await ctx.as!("agent", { session: "s1" }).call!("demo.from", {})).toEqual({
       from: null,
     });
+  });
+});
+
+describe("agentAnswer", () => {
+  it("gives the whole output when the verb's agentReply throws: the verb already ran", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const verb = defineVerb({
+      name: "demo.save",
+      description: "Saves; its agent reply is broken. Agents get back nothing useful.",
+      input: z.object({}),
+      output: z.object({ id: z.string() }),
+      agentReply: () => {
+        throw new Error("broken");
+      },
+      run: async () => ({ id: "x" }),
+    });
+    expect(agentAnswer(verb, { id: "x" }, {})).toEqual({ id: "x" });
   });
 });

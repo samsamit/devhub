@@ -116,7 +116,11 @@ exact revision and hash shown makes it as the person; an architecture test
 pins the list.
 Every other verb declares its `scope` (how a call relates to projects; a test
 enforces it), which keeps a session's tools to their projects. Verbs that end
-work set `whileClosing` so they run during shutdown. Every dev-hub session gets
+work set `whileClosing` so they run during shutdown. A verb whose output an
+agent mostly sent itself (a page, a ticket, a room) declares `agentReply`: the
+short answer in-session tools and `devhub mcp` give instead (ids, revision,
+state, deliveries), which its description states ("Agents get back …"); the
+UI, the CLI, `ctx.call` and events keep the whole output. Every dev-hub session gets
 an in-process `devhub` MCP server (`features/sessions/hub-tools.ts`) with
 core's built-in `hub.openView` (right pane for agents) and, kept to its
 projects: what the session's agent's tool switches leave on, per feature,

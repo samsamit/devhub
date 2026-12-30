@@ -2,6 +2,7 @@
 // linking and deleting pages, and what happens when a ticket or project goes.
 
 import {
+  agentAnswer,
   migrate,
   openDatabase,
   VerbFailure,
@@ -153,6 +154,23 @@ describe("pages.update", () => {
     expect(next).toMatchObject({ html: "<p>two</p>", revision: 2, updatedBy: "s-2" });
     expect(next.updatedAt > page.updatedAt).toBe(true);
     expect(h.events.at(-1)).toEqual({ type: "pages.saved", page: next });
+  });
+
+  it("gives agents the id, revision and size, never the HTML back (create too)", async () => {
+    const input = { projectId: "p1", title: "Plan", html: "<p>one</p>", ticketId: "T-1" };
+    const created = await h.run("pages.create", input);
+    expect(agentAnswer(h.verb("pages.create"), created, input)).toEqual({
+      id: "page-1",
+      revision: 1,
+      ticket: "T-1",
+    });
+    const change = { projectId: "p1", id: "page-1", html: "<p>two!</p>" };
+    const updated = await h.run("pages.update", change);
+    expect(agentAnswer(h.verb("pages.update"), updated, change)).toEqual({
+      id: "page-1",
+      revision: 2,
+      chars: 11,
+    });
   });
 
   it("applies edits in order, each on the text the one before left", async () => {

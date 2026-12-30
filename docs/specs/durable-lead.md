@@ -381,8 +381,9 @@ copy.
 data about its own lead, and CLAUDE.md puts that in SQLite. No `notes.md`, no
 `CLAUDE.md` in the lead's folder, and not Claude Code's auto memory.
 
-- **One text, rewritten whole** with `lead.setNotes`. Forgetting is a rewrite
-  without the item.
+- **One text**, changed with `lead.setNotes` by find-and-replace `edits`
+  (T-101: a small change doesn't resend the whole text) or rewritten whole.
+  Forgetting is a change without the item.
 - **A cap:** 200 lines or 25 KB. The notes ride in every request's system
   prompt, so the cap holds back the context cost. It borrows the amount Claude
   Code loads of auto memory's `MEMORY.md`.

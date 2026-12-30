@@ -38,7 +38,7 @@ import { createVerbContext, redactError, runVerb } from "./context.ts";
 import type { EventBus } from "./events.ts";
 import type { Registry } from "./registry.ts";
 import { redact, secretValues } from "./secrets.ts";
-import { agentRefusal, VerbFailure, type VerbRisk } from "./verbs.ts";
+import { agentAnswer, agentRefusal, VerbFailure, type VerbRisk } from "./verbs.ts";
 import type { DatabaseSync } from "./storage.ts";
 import { createPairing, PERSON_HEADER, PERSON_PROTOCOL, type Pairing } from "./pairing.ts";
 
@@ -103,6 +103,13 @@ export type ServerDeps = {
   /** Read the UI from disk on each request, not once at start: the scratch tools only. */
   liveUi?: boolean;
 };
+
+/**
+ * A verb call's header asking for the agent's reply (`agent`): the verb's
+ * `agentReply`, not its whole output. `devhub mcp` sends it (cli/client.ts
+ * spells the same name).
+ */
+export const REPLY_HEADER = "x-devhub-reply";
 
 export type VerbInfo = {
   name: string;
@@ -275,7 +282,12 @@ export function createApp({
 
     try {
       const output = await runVerb(registry.secrets, verb, input.data, ctx, hide);
-      return c.json<VerbResult>({ ok: true, output });
+      // `devhub mcp` asks for what an agent's tool call gets back; the UI and the CLI get it all.
+      const short = c.req.header(REPLY_HEADER) === "agent";
+      return c.json<VerbResult>({
+        ok: true,
+        output: short ? redact(agentAnswer(verb, output, input.data), hide) : output,
+      });
     } catch (thrown) {
       const error = redactError(thrown, hide);
       if (error instanceof VerbFailure)

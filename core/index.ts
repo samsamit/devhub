@@ -1,4 +1,5 @@
 export {
+  agentAnswer,
   agentRefusal,
   defineVerb,
   VerbFailure,
@@ -18,6 +19,7 @@ export { systemClock, type Clock } from "./clock.ts";
 export { limitResetAt } from "./usage-limit.ts";
 export { canonicalJson, sha256 } from "./hash.ts";
 export { linesHash, shortHash, splitLines, visible } from "./text.ts";
+export { applyEdits, type TextEdit } from "./edits.ts";
 export {
   BRIEF_MAX,
   CONTEXT_ITEMS_MAX,

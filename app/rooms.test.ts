@@ -655,7 +655,8 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
 
     const builderTools = await toolsOf(h.runOf(h.session(room, "builder")));
     const one = await builderTools.call("rooms_post", { to: "reviewer", text: "Please review" });
-    expect(one.isError).toBe(false);
+    // The sender gets the number and the deliveries, not its own text back.
+    expect(JSON.parse(one.text)).toEqual({ seq: 1, recipients: { reviewer: "delivered" } });
     expect(h.sentTo(h.session(room, "reviewer")).at(-1)).toMatch(
       /^\[room "Fix the parser" · #1 · from builder · to reviewer\]\n\nPlease review/,
     );
@@ -821,9 +822,8 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       part: "Review the builder's change.",
     });
     expect(added.isError, added.text).toBe(false);
-    expect(JSON.parse(added.text).room.members.map((m: { name: string }) => m.name)).toContain(
-      "critic",
-    );
+    // An agent gets the new member, not the room.
+    expect(JSON.parse(added.text)).toMatchObject({ name: "critic", role: "dev-hub:reviewer" });
     expect(JSON.parse((await call("lead_roomScope", {})).text)).toMatchObject({
       projectIds: [h.projectId],
     });

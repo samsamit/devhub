@@ -17,8 +17,12 @@ export type CallResult =
 export type HubClient = {
   url: string;
   verbs: () => Promise<VerbInfo[]>;
-  call: (name: string, input: unknown) => Promise<CallResult>;
+  /** `reply: "agent"` asks for what an agent's tool call gets back (the verb's agentReply). */
+  call: (name: string, input: unknown, options?: { reply?: "agent" }) => Promise<CallResult>;
 };
+
+/** core/server.ts's REPLY_HEADER, spelled here so the CLI loads none of the server. */
+const REPLY_HEADER = "x-devhub-reply";
 
 /** DEV_HUB_URL, else the loopback server on DEV_HUB_PORT (5280 by default). */
 export function hubUrl(env: Record<string, string | undefined>): string {
@@ -44,10 +48,13 @@ export function createHubClient(url: string, fetchFn: Fetch = fetch): HubClient 
       if (!res.ok) throw new HubUnreachable(`GET /api/verbs answered ${res.status}`);
       return ((await res.json()) as { verbs: VerbInfo[] }).verbs;
     },
-    async call(name, input) {
+    async call(name, input, options = {}) {
       const res = await request(`/api/verbs/${encodeURIComponent(name)}`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(options.reply ? { [REPLY_HEADER]: options.reply } : {}),
+        },
         body: JSON.stringify(input ?? {}),
       });
       let body: { ok?: boolean; output?: unknown; error?: string };

@@ -3,6 +3,7 @@
 
 import { VerbFailure, type VerbContext } from "@dev-hub/core";
 import { HTML_MAX, TITLE_MAX, type Chat, type Page } from "./contract.ts";
+import { pageText } from "./context.ts";
 import { syncExport } from "./export.ts";
 import { pagesStore } from "./store.ts";
 
@@ -25,28 +26,6 @@ export function checkHtml(html: string): string {
     );
   }
   return html;
-}
-
-export type Edit = { find: string; replace: string };
-
-/** The text after each edit in turn; each `find` must be there exactly once when its turn comes. */
-export function applyEdits(html: string, edits: readonly Edit[]): string {
-  let text = html;
-  edits.forEach(({ find, replace }, i) => {
-    const at = text.indexOf(find);
-    const which = `edit ${i + 1} of ${edits.length}`;
-    if (find.length === 0) throw new VerbFailure(`${which}: find is empty`);
-    if (at < 0)
-      throw new VerbFailure(`${which}: its find text isn't in the page; nothing was saved`);
-    if (text.indexOf(find, at + 1) >= 0) {
-      throw new VerbFailure(
-        `${which}: its find text is in the page more than once; add context to make it unique. ` +
-          "Nothing was saved",
-      );
-    }
-    text = text.slice(0, at) + replace + text.slice(at + find.length);
-  });
-  return text;
 }
 
 function call(ctx: VerbContext) {
@@ -127,7 +106,42 @@ export function saveRevision(
   return next;
 }
 
-type RoomRow = { id: string; members: { sessionId?: string | null }[] };
+type RoomRow = { id: string; members: { name?: string; sessionId?: string | null }[] };
+
+/** A room's own lead member's name: rooms' `LEAD`, which pages can't import (D8). */
+const ROOM_LEAD = "lead";
+
+/**
+ * A page this session just saved is what the chat it is now has (page-context.md
+ * 3): its own session's chat, or a room's when it is that room's lead (a room's
+ * record is what its lead got). So the person's next message doesn't send the
+ * chat its own edits back as changes. Only a record that was current before the
+ * save moves (`before` null: the page is new): a change someone else made in
+ * between still shows. Best-effort: a failed room lookup moves only the session's.
+ */
+export async function noteOwnSave(ctx: VerbContext, before: Page | null, after: Page) {
+  if (!ctx.session) return;
+  const store = pagesStore(ctx.db);
+  const own = after.chats.filter((c) => c.kind === "session" && c.id === ctx.session);
+  if (after.chats.some((c) => c.kind === "room")) {
+    const led = await roomsOf(ctx, after.projectId).then(
+      (rooms) =>
+        rooms.filter((r) =>
+          r.members.some((m) => m.name === ROOM_LEAD && m.sessionId === ctx.session),
+        ),
+      () => [],
+    );
+    own.push(...after.chats.filter((c) => c.kind === "room" && led.some((r) => r.id === c.id)));
+  }
+  const had = before && pageText(before.html);
+  for (const chat of own) {
+    const sent = store.sent(after.id, chat);
+    const current = before
+      ? sent?.revision === before.revision && sent.text === had
+      : sent?.revision === null;
+    if (current) store.recordSent(after.id, chat, after.revision, pageText(after.html));
+  }
+}
 
 /** The project's rooms, through rooms' own verb; none while rooms is off. */
 async function roomsOf(ctx: VerbContext, projectId: string): Promise<RoomRow[]> {

@@ -65,6 +65,11 @@ ADR 0008.
   records nothing, so the others still get the changes. A send that fails
   after the read keeps the record: the next message's Changes may miss that
   diff (it still names the revision; the agent can read the page).
+- A chat's own save is what it has (T-101): when a session saves a page
+  (create or update), the record of its own session chat, or of a room chat
+  it is the lead of, moves to the new revision, so the person's next message
+  doesn't send the chat its own edits back. Only a record that was current
+  before the save moves: an edit someone else made in between still shows.
 - Pinned and picked chips together are at most 10 per message: pins go
   first, a pin past the tenth shows as skipped, and nothing is added or
   included past the cap.

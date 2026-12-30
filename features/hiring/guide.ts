@@ -19,7 +19,7 @@ export const DEFAULT_GUIDE = `# Hiring guide
 - YAML between --- lines: name (lowercase letters, digits, hyphens), description, then the rest.
 - Quote a description that holds a colon, a # or starts with a quote: \`description: "Plans: one change at a time"\`.
 - No anchors, aliases or << merge keys: write each field out.
-- The prompt after the frontmatter says who the agent is, what it does, how it reports, and what it never does.
+- The prompt after the frontmatter opens with who the agent is and the outcome it delivers (what done looks like, and how it reports it). Then what it does, as context, and what it never does, as rules.
 
 ## Model and effort
 - opus for planning, review and hard judgement; sonnet for building and most work; haiku for quick lookups and mechanical tasks.

@@ -11,9 +11,9 @@ export const prompt = z
   .string()
   .min(1)
   .describe(
-    "The first message of each run's session, written as for sessions.start: it may start " +
-      "with a /command and mention @files. Each run is a new session that knows nothing of " +
-      "the runs before it, so the prompt says everything it needs.",
+    "The first message of each run's session: what the run is for and everything it needs, " +
+      "since each run is a new session that knows nothing of the runs before it. Written as " +
+      "for sessions.start: it may start with a /command and mention @files.",
   );
 
 export const create = (scheduler: Scheduler) =>

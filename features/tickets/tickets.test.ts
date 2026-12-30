@@ -19,6 +19,7 @@ import {
 } from "@dev-hub/core";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
+import { DEFAULT_MESSAGE } from "./block.ts";
 import type { Ticket } from "./contract.ts";
 import { fieldValue, valuesFrom } from "./structure.ts";
 import { DEFAULT_BOARD } from "./board.ts";
@@ -654,7 +655,7 @@ describe("tickets.start", () => {
       "lead-1",
     );
     expect(h.starts[0]).toMatchObject({ caller: "user", session: "lead-1" });
-    expect(h.starts[0]!.input.prompt).toMatch(/---\n\nStart work on this ticket\.$/);
+    expect(h.starts[0]!.input.prompt.endsWith(`---\n\n${DEFAULT_MESSAGE}`)).toBe(true);
     expect(h.bound.get(session.id)).toHaveLength(3);
   });
 });

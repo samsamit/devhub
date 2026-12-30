@@ -28,14 +28,14 @@ export const RESERVED_NAMES: readonly string[] = [LEAD, MAIN_LEAD, ALL, USER, DE
  * this text, and a role's make-up page shows it from here.
  */
 export const ROOM_CONTRACT =
-  "How the room works: post with the rooms_post tool, giving `to` (a member's name, " +
-  "`all` or `user`) and `text`. You receive only messages addressed to you (or to all); " +
+  "How the room works: report to the member who asked, and to `lead` when your part is " +
+  "done. Post with the rooms_post tool, giving `to` (a member's name, `all` or `user`) and " +
+  "`text`. You receive only messages addressed to you (or to all); " +
   'each arrives as a new turn headed [room "…" · from … · to …]. If you need something ' +
   "you weren't sent, read the log with rooms_messages. When you answer a message, give " +
   "`replyTo` (the #number in its header) so the room shows your answer under it. " +
   "`to: all` costs every other " +
-  "member a turn, so use it only for what everyone needs. Report to the member who asked, " +
-  "and to `lead` when your part is done. Take questions and problems to `lead`, who decides " +
+  "member a turn, so use it only for what everyone needs. Take questions and problems to `lead`, who decides " +
   "whether the user is needed; state the decision needed in one line, then what you found, why it " +
   "matters and links to the files, PR or ticket it concerns, so the lead can ask the user " +
   "without looking it up. Write to `user` only to answer a message the user sent you, " +

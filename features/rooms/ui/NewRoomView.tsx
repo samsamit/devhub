@@ -315,8 +315,8 @@ export function NewRoomView({ params, pane }: { params: Record<string, string>; 
           <Field>
             <FieldLabel>First members (optional)</FieldLabel>
             <FieldDescription>
-              Each member's part says what it does and whom it reports to. The room's lead adds more
-              as the work needs them.
+              Each member's part says the outcome it owns, what it does for it and whom it reports
+              to. The room's lead adds more as the work needs them.
             </FieldDescription>
             {rosterError && (
               <p className="text-sm text-status-danger">

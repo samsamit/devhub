@@ -113,7 +113,7 @@ export const ActionInput = z.discriminatedUnion("type", [
       id: actionId,
       type: z.literal("startSession"),
       prompt: text(
-        "The new session's first message. Placeholders are filled in; with a looser mode, " +
+        "The new session's first message: what it is for. Placeholders are filled in; with a looser mode, " +
           "text an agent can write ({ticket.title}, fields, {session.title}) is a risk.",
       ),
       permissionMode: z

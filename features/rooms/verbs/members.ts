@@ -48,7 +48,9 @@ export const addMember = defineVerb({
       .min(1)
       .max(4000)
       .optional()
-      .describe("Its own part of the goal: what it should do, and whom it reports to."),
+      .describe(
+        "Its own part of the goal: the outcome it owns, what to do for it, and whom it reports to.",
+      ),
     reason,
   }),
   output: z.object({ room: Room.describe("The room, with the new member.") }),

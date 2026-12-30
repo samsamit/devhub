@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CUT_NOTE, firstPrompt, TICKET_TEXT_MAX, ticketBlock } from "./block.ts";
+import { CUT_NOTE, DEFAULT_MESSAGE, firstPrompt, TICKET_TEXT_MAX, ticketBlock } from "./block.ts";
 import type { LinkInfo, Ticket } from "./contract.ts";
 import { DEFAULT_STRUCTURE, type Structure } from "./structure.ts";
 
@@ -263,7 +263,7 @@ describe("the ticket block", () => {
     expect(firstPrompt("BLOCK", "Begin with the parser.")).toBe(
       "BLOCK\n\n---\n\nBegin with the parser.",
     );
-    expect(firstPrompt("BLOCK", "  ")).toBe("BLOCK\n\n---\n\nStart work on this ticket.");
-    expect(firstPrompt("BLOCK", undefined)).toMatch(/Start work on this ticket\.$/);
+    expect(firstPrompt("BLOCK", "  ")).toBe(`BLOCK\n\n---\n\n${DEFAULT_MESSAGE}`);
+    expect(firstPrompt("BLOCK", undefined)).toBe(`BLOCK\n\n---\n\n${DEFAULT_MESSAGE}`);
   });
 });

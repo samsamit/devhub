@@ -193,7 +193,8 @@ const DATA =
  * pulls_propose bound to its PR; one an agent started may have it through its tool switches.
  */
 const WRITES = (number: number, proposes: boolean) =>
-  "Don't write to GitHub yourself (comment, review, push or merge), with gh or otherwise. " +
+  "The person decides what goes to GitHub, so don't write to it yourself (comment, review, " +
+  "push or merge), with gh or otherwise. " +
   (proposes
     ? "Instead propose what to write with pulls_propose (comments, one review with line " +
       "comments, replies, threads resolved): the person sees it as GitHub will, edits, approves " +

@@ -163,7 +163,7 @@ export function AddMemberDialog(props: {
                 id="member-part"
                 value={part}
                 className="min-h-20"
-                placeholder="What it should do, and whom it reports to."
+                placeholder="The outcome it owns, what to do for it, and whom it reports to."
                 onChange={(e) => setPart(e.target.value)}
               />
             </Field>

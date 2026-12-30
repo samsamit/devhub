@@ -618,7 +618,8 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
     ]);
     for (const part of builder.firstMessage) expect(part.source).toBeTruthy();
     const contract = builder.firstMessage[1]!.text!;
-    expect(contract).toMatch(/^How the room works: post with the rooms_post tool/);
+    expect(contract).toMatch(/^How the room works: /);
+    expect(contract).toContain("rooms_post");
     expect(builder.prompt.parts.some((p) => p.text?.includes(contract))).toBe(false);
 
     // A real member: the contract is in the message that starts it, word for word, after the

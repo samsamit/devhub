@@ -95,6 +95,7 @@ const claude = (patch: Partial<ProviderSummary> = {}): ProviderSummary => ({
   default: true,
   account: state().account,
   signedIn: true,
+  path: "/usr/local/bin/claude",
   version: "2.1.332",
   versionNote: null,
   models: [{ value: "sonnet", displayName: "Sonnet", resolvedModel: "claude-sonnet-5-5" }],
@@ -180,6 +181,7 @@ describe("Settings → Providers", () => {
     const status = screen.getByRole("region", { name: "Claude's status" });
     expect(status.textContent).toContain("dev@example.com");
     expect(status.textContent).toContain("2.1.332");
+    expect(status.textContent).toContain("/usr/local/bin/claude");
     expect(status.textContent).toContain("just now");
     expect(screen.getByRole("button", { name: "Remove…" }).hasAttribute("disabled")).toBe(true);
   });

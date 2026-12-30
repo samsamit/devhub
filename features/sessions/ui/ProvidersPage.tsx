@@ -254,6 +254,7 @@ function ProviderStatus({
       <dl className="grid grid-cols-1 gap-x-4 gap-y-0.5 text-sm @md:grid-cols-2">
         <Fact label="Account">{accountText(provider)}</Fact>
         <Fact label="claude">{provider.version ?? "Not read yet"}</Fact>
+        <Fact label="Runs">{provider.path ?? "No claude found"}</Fact>
         <Fact label="Checked">
           {provider.checkedAt ? agoText(provider.checkedAt, now) : "Not yet"}
         </Fact>

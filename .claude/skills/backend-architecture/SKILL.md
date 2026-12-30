@@ -133,7 +133,8 @@ verb's output.
   user's own `defaultMode` setting applies (as in their terminal).
 - The session host owns SDK sessions: one `claude` child process each,
   started with `pathToClaudeCodeExecutable` pointing at the user's installed
-  `claude`. dev-hub creates no credentials (a token the person gave is in
+  `claude`, which only core's `findClaude` (`core/claude.ts`) looks for.
+  dev-hub creates no credentials (a token the person gave is in
   core's secret store, below); it shows the account from
   `initializationResult()` and clears `ANTHROPIC_API_KEY` unless the user
   chose it.

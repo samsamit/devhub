@@ -181,6 +181,9 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
      * Claude Code's own); null: the CLI fails the request.
      */
     skills?: string[] | null;
+    /** The version and models of the `claude` runs start from now on (an update between runs). */
+    version?: string;
+    models?: ModelInfo[];
   } = {};
   const query: QueryFn = ({ prompt, options }) => {
     const queue: (SDKMessage | Error | null)[] = [];
@@ -190,12 +193,16 @@ export function createFakeQuery(catalog = fakeCatalog, account?: AccountInfo) {
       wake?.();
     };
     let initialize!: (account: AccountInfo | Error) => void;
-    const initialized = new Promise<typeof catalog & { account: AccountInfo }>(
-      (resolve, reject) => {
-        initialize = (answer) =>
-          answer instanceof Error ? reject(answer) : resolve({ ...catalog, account: answer });
-      },
-    );
+    // Fixed when the process starts, as Claude Code's own answer is.
+    const own = {
+      ...catalog,
+      ...(settings.models ? { models: settings.models } : {}),
+      ...(settings.version ? { claude_code_version: settings.version } : {}),
+    };
+    const initialized = new Promise<typeof own & { account: AccountInfo }>((resolve, reject) => {
+      initialize = (answer) =>
+        answer instanceof Error ? reject(answer) : resolve({ ...own, account: answer });
+    });
     initialized.catch(() => undefined);
     if (account) initialize(account);
     const run: FakeRun = {

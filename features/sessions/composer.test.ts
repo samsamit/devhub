@@ -17,7 +17,7 @@ import {
 } from "@dev-hub/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ChatItem, SessionSummary } from "./chat.ts";
-import { createFakeQuery, sdk, type FakeRun } from "./fake-sdk.ts";
+import { createFakeQuery, fakeCatalog, sdk, type FakeRun } from "./fake-sdk.ts";
 import type { HostOptions } from "./host.ts";
 import { copyFiles } from "./attachments.ts";
 import { createSessionsFeature } from "./manifest.ts";
@@ -533,6 +533,7 @@ describe("sessions.commands", () => {
       cwd: "/work/repo",
       settingSources: ["user", "project", "local"],
       settings: { disableAllHooks: true },
+      settingsDelivery: "argv",
       persistSession: false,
       strictMcpConfig: true,
       mcpServers: {},
@@ -632,6 +633,87 @@ describe("sessions.commands", () => {
     expect(fake.runs).toHaveLength(2);
     await verb("commands", { projectId: "p1", refresh: true });
     expect(fake.runs).toHaveLength(3);
+  });
+
+  describe("once the user's claude was updated", () => {
+    type Models = { models: { resolvedModel: string | null }[] };
+    let version: string | null;
+    const models = async () =>
+      (await verb<Models>("commands", { projectId: "p1" })).models.map((m) => m.resolvedModel);
+    /** What `claude update` does: another version, whose new processes list other models. */
+    const update = () => {
+      version = "2.1.357";
+      fake.settings.version = version;
+      fake.settings.models = [{ ...fakeCatalog.models[0]!, resolvedModel: "claude-sonnet-5-6" }];
+    };
+    beforeEach(() => {
+      version = "2.1.351";
+      boot({ claudeVersion: async () => version });
+      fake.settings.version = version;
+    });
+
+    it("lists the new models without a refresh, and probes once per version", async () => {
+      expect(await models()).toEqual(["claude-sonnet-5-5", null]);
+      update();
+      expect(await models()).toEqual(["claude-sonnet-5-6"]);
+      expect(await models()).toEqual(["claude-sonnet-5-6"]);
+      expect(fake.runs).toHaveLength(2);
+      // A version that can't be read says nothing: the list stays.
+      version = null;
+      await models();
+      expect(fake.runs).toHaveLength(2);
+    });
+
+    it("lists them beside a session still running on the old version", async () => {
+      await start();
+      update();
+      expect(await models()).toEqual(["claude-sonnet-5-6"]);
+    });
+
+    it("moves a running session to the new version when a model is chosen in it", async () => {
+      const session = await start();
+      await push(sdk.init("c1"), sdk.result());
+      const old = lastRun();
+      update();
+      await verb("configure", { id: session.id, effort: "low" });
+      await verb("send", { id: session.id, text: "Same process" });
+      await push(sdk.init("c1"), sdk.result("r2"));
+      expect(fake.runs).toHaveLength(1);
+
+      await verb("configure", { id: session.id, model: "sonnet" });
+      await verb("send", { id: session.id, text: "New process" });
+      await settle();
+      expect(old.closed).toBe(true);
+      expect(lastRun().options).toMatchObject({ resume: "c1", model: "sonnet" });
+      const { items } = await verb<{ items: { kind: string; text?: string }[] }>("transcript", {
+        id: session.id,
+      });
+      expect(items.filter((i) => i.kind === "system").map((i) => i.text)).toContainEqual(
+        expect.stringContaining("claude 2.1.357"),
+      );
+    });
+
+    it("does so for the same model chosen again, and for one the old version refuses", async () => {
+      for (const model of ["sonnet", "claude-sonnet-5-6"]) {
+        boot({ claudeVersion: async () => version });
+        version = fake.settings.version = "2.1.351";
+        const session = await start({ model: "sonnet" });
+        await push(sdk.init("c1"), sdk.result());
+        lastRun().refuse.add("setModel");
+        update();
+        await verb("configure", { id: session.id, model });
+        await verb("send", { id: session.id, text: "Go on" });
+        await settle();
+        expect(fake.runs).toHaveLength(2);
+        expect(lastRun().options.model).toBe(model);
+      }
+    });
+
+    it("probes once for calls at the same time beside a live session", async () => {
+      await start();
+      await Promise.all([models(), models()]);
+      expect(fake.runs).toHaveLength(2);
+    });
   });
 
   type Defaults = { defaults: { model: string | null; effort: string | null } };

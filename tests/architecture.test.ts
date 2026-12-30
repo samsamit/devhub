@@ -255,6 +255,46 @@ describe("storage", () => {
   });
 });
 
+describe("the user's own claude (D6, T-125)", () => {
+  const sources = ["app", "cli", "core", "features", "scripts", "web/src"]
+    .flatMap((dir) => filesUnder(join(root, dir)))
+    .filter((file) => !/\.test\.tsx?$/.test(file));
+  const having = (pattern: RegExp) =>
+    sources
+      .filter((f) => pattern.test(readFileSync(f, "utf8")))
+      .map((f) => f.slice(root.length + 1));
+
+  // The host's QueryFn requires pathToClaudeCodeExecutable, so a launch through it can't fall
+  // back to the SDK's bundled claude; the SDK's own functions, which can, stay behind it.
+  const starts =
+    /(import|export)\s*\{[^}]*\b(?<!type )(query|startup|prewarm)\b[^}]*\}\s*from\s*"@anthropic-ai\/claude-agent-sdk[^"]*"|(import|export)\s*(\*|\()[^;]*"@anthropic-ai\/claude-agent-sdk/;
+  const looks =
+    /env(\.|\[")DEV_HUB_CLAUDE_PATH|"which",\s*\[[^\]]*"claude"|command -v claude|\b(spawn|spawnSync|exec|execSync|execFile|execFileSync)\(\s*["'`]claude\b|command:\s*"claude"/;
+
+  it("one file takes what starts claude from the Agent SDK", () => {
+    expect(having(starts)).toEqual(["features/sessions/manifest.ts"]);
+  });
+
+  it("only core/claude.ts looks for it, and nothing runs it by its bare name", () => {
+    expect(having(looks)).toEqual(["core/claude.ts"]);
+  });
+
+  it("knows a bypass when it sees one", () => {
+    for (const line of [
+      'export { query } from "@anthropic-ai/claude-agent-sdk";',
+      'import { type Options, query } from "@anthropic-ai/claude-agent-sdk/core";',
+      'const sdk = await import("@anthropic-ai/claude-agent-sdk");',
+    ])
+      expect(line).toMatch(starts);
+    for (const line of [
+      'spawn("claude", ["-p"])',
+      'runPersonCommand({ command: "claude" })',
+      'execFileSync("which", ["-a", "claude"])',
+    ])
+      expect(line).toMatch(looks);
+  });
+});
+
 describe("core", () => {
   it("never names a feature (D8)", () => {
     for (const file of filesUnder(join(root, "core"))) {

@@ -4,7 +4,7 @@
 
 import { TooltipProvider } from "@dev-hub/core/ui";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { Composer } from "./chat/Composer.tsx";
 import type { Catalog } from "./data.ts";
 import { focusPane } from "@dev-hub/core/client";
@@ -31,12 +31,15 @@ const catalog: Catalog = {
   defaults: { model: "claude-opus-5-5", effort: "high" },
 };
 
+/** What sessions.commands answers now. */
+const served = vi.hoisted(() => ({ catalog: undefined as unknown }));
+
 vi.mock("@dev-hub/core/client", async (importOriginal) => {
   const real = await importOriginal<typeof import("@dev-hub/core/client")>();
   return {
     ...real,
     callVerb: async (name: string) => {
-      if (name === "sessions.commands") return catalog;
+      if (name === "sessions.commands") return served.catalog;
       if (name === "sessions.applied")
         return { applied: { model: "claude-sonnet-5-5", effort: "max" } };
       throw new Error(`unexpected verb ${name}`);
@@ -45,7 +48,11 @@ vi.mock("@dev-hub/core/client", async (importOriginal) => {
   };
 });
 
-afterEach(cleanup);
+beforeEach(() => void (served.catalog = catalog));
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 const button = () => screen.getByRole("button", { name: /^Model and effort/ });
 
@@ -97,6 +104,21 @@ describe("ModelPicker", () => {
     openMenu();
     fireEvent.click(await screen.findByRole("menuitemradio", { name: /^Medium$/ }));
     expect(onChange).toHaveBeenCalledWith({ effort: "medium" });
+  });
+
+  it("lists what an updated claude offers when it is opened again", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    renderPicker();
+    await waitFor(() => expect(button().textContent).toBe("Opus 5.5 · High"));
+    const [own, sonnet] = catalog.models;
+    served.catalog = {
+      ...catalog,
+      models: [own, { ...sonnet!, resolvedModel: "claude-sonnet-5-6" }],
+    };
+    // Past the time a list counts as fresh.
+    vi.setSystemTime(Date.now() + 60_000);
+    openMenu();
+    expect(await screen.findByRole("menuitemradio", { name: /Sonnet 5\.6/ })).toBeTruthy();
   });
 
   it("goes back to the Claude Code setting from the first row of each list", async () => {

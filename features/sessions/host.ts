@@ -9,7 +9,6 @@
 // (SendMessage, `relayPrompt`); otherwise the subsession runs a query of its
 // own, seeded with its transcript (a fork).
 
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
   accessSync,
@@ -39,6 +38,8 @@ import type {
   SlashCommand,
 } from "@anthropic-ai/claude-agent-sdk";
 import {
+  claudeVersion,
+  findClaude,
   runPersonCommand,
   splitContext,
   VerbFailure,
@@ -180,7 +181,8 @@ const HUB_PREFIX = `mcp__${HUB_SERVER}__`;
 /** The SDK's `query`, narrowed to what the host uses, so tests can pass a fake. */
 export type QueryFn = (params: {
   prompt: AsyncIterable<SDKUserMessage>;
-  options: Options;
+  /** The path is required: without it the SDK runs the `claude` it bundles, not the person's. */
+  options: Options & { pathToClaudeCodeExecutable: string };
 }) => AsyncIterable<SDKMessage> & {
   close(): void;
   /** Stops one subagent (or other task) running inside the query. */
@@ -293,8 +295,10 @@ export function toCatalog(
 
 export type HostOptions = {
   query: QueryFn;
-  /** Path of the `claude` to run; default DEV_HUB_CLAUDE_PATH, else `claude` on PATH. */
+  /** Path of the `claude` to run; default core's `findClaude`, the person's own. */
   claudePath?: () => string;
+  /** The version the `claude` at a path is now; default core's `claudeVersion`. */
+  claudeVersion?: typeof claudeVersion;
   /** Model for new sessions; default: the user's own default. */
   model?: string;
   /** Where pasted images are kept; default `${DEV_HUB_HOME}/attachments`. */
@@ -435,6 +439,8 @@ type Live = {
    */
   providerId: string;
   launch: string;
+  /** The version of this `claude` process, which an update doesn't change; null until it answers. */
+  version: string | null;
   /** Claude refused the sign-in in the turn under way. */
   authFailed: boolean;
   /**
@@ -557,18 +563,6 @@ function createInbox(ready: Promise<void> = Promise.resolve()) {
       wake?.();
     },
   };
-}
-
-export function defaultClaudePath(): string {
-  const override = process.env.DEV_HUB_CLAUDE_PATH;
-  if (override) return override;
-  try {
-    return execFileSync("which", ["claude"], { encoding: "utf8" }).trim();
-  } catch {
-    throw new VerbFailure(
-      "Claude Code (`claude`) is not on PATH; install it or set DEV_HUB_CLAUDE_PATH",
-    );
-  }
 }
 
 /**
@@ -726,6 +720,7 @@ export function makeupOptions(
             ...(profile.upFront ? [TOOL_SEARCH] : []),
           ],
           settings: { autoMemoryEnabled: false },
+          settingsDelivery: "argv" as const,
           strictMcpConfig: true,
           systemPrompt: {
             type: "preset" as const,
@@ -852,7 +847,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     /** The one timer waiting for a usage limit's reset. */
     hold: undefined as NodeJS.Timeout | undefined,
   };
-  const claudePath = options.claudePath ?? defaultClaudePath;
+  const claudePath = options.claudePath ?? findClaude;
   const now = () => new Date().toISOString();
   const emit = (event: SessionsEvent | ProvidersEvent | AutoSwitchEvent | IdleCompactionEvent) =>
     ctx.emit(event);
@@ -911,6 +906,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     folder: shownFolder(p.directory),
     limits: currentLimits(p.limits, Date.now()),
     readings: readings.get(p.id),
+    path: pathOf(p),
     versionNote: versionNote(p.version, sdkVersion),
     error: unread.get(p.id) ?? null,
   });
@@ -942,8 +938,14 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
   let attachmentStore: Attachments | undefined;
   const attachments = () =>
     (attachmentStore ??= createAttachments(options.attachmentsDir ?? defaultAttachmentsDir()));
-  /** Commands and models per project, from a probe (sessions.commands). */
-  const catalogs = new Map<string, Promise<Catalog>>();
+  /**
+   * Commands and models per project, from a probe (sessions.commands), with the provider
+   * launch and the `claude` version it was read from: another one of either reads it again.
+   */
+  const catalogs = new Map<
+    string,
+    { on: string; version: string | null; catalog: Promise<Catalog> }
+  >();
   /**
    * The model and effort a query applies to its next turn, as Claude Code
    * reports them; nulls where it doesn't say (or doesn't answer in `waitMs`).
@@ -1724,6 +1726,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       rebuilding: Promise.resolve(),
       providerId: on.provider.id,
       launch: launchKey(on.provider),
+      version: null,
       authFailed: false,
       limitReached: false,
       limitError: false,
@@ -1813,6 +1816,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     query
       .initializationResult?.()
       .then((init) => {
+        l.version = init.claude_code_version ?? null;
         noteInit(l.providerId, init);
         if (session.claudeSessionId) refreshContext(l);
       })
@@ -1914,6 +1918,8 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           settingSources,
           ...(plugins.length > 0 ? { plugins } : {}),
           settings: { disableAllHooks: true },
+          // Nothing secret in them; the other way needs `claude` 2.1.327 or newer.
+          settingsDelivery: "argv",
           ...(mcp ? {} : { strictMcpConfig: true, mcpServers: {} }),
           tools: [],
         },
@@ -2680,8 +2686,13 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         }
       };
       const { model, effort } = patch;
+      // Chosen again counts in a process older than the installed `claude`: there "opus" is
+      // still the old Opus. That one may refuse a model it doesn't know; the next one won't.
+      const old = model !== undefined && l ? await leaveOldVersion(l) : false;
       if (model !== undefined && model !== session.model) {
-        await tell(() => l?.query?.setModel?.(model ?? undefined));
+        const change = () => l?.query?.setModel?.(model ?? undefined);
+        if (old) await change()?.catch(() => undefined);
+        else await tell(change);
         update(id, { model });
       }
       if (effort !== undefined && effort !== session.effort) {
@@ -2756,16 +2767,34 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
 
     /**
      * The commands, skills and models Claude Code offers in a project: from a
-     * live session there, else from a short probe. Claude Code's defaults come
-     * from the probe alone (cached per project): a live session's own may
-     * differ (/model, /effort typed in its chat).
+     * live session there, else from a short probe. The models and Claude Code's
+     * defaults come from the probe (cached until `claude` or the default provider
+     * changes): a live session answers what its process started with, which an
+     * update leaves behind, and its own defaults may differ (/model, /effort
+     * typed in its chat).
      */
     async commands(projectId: string, refresh = false): Promise<Catalog> {
-      let probed = refresh ? undefined : catalogs.get(projectId);
+      const provider = providers.byDefault();
+      const on = provider ? `${provider.id} ${launchKey(provider)}` : "";
+      const version = provider
+        ? await versionOf(provider, await projectPath(projectId).catch(() => undefined))
+        : null;
+      const cached = () => {
+        const known = catalogs.get(projectId);
+        // A version that can't be read says nothing about the list.
+        const fresh = known?.on === on && (version === null || known.version === version);
+        return refresh || !fresh ? undefined : known?.catalog;
+      };
+      let probed = cached();
       const probeOnce = () => {
+        // Another call may have started one meanwhile.
+        const under = cached();
+        if (under) return under;
         const next = probe(projectId);
-        catalogs.set(projectId, next);
-        next.catch(() => catalogs.delete(projectId));
+        catalogs.set(projectId, { on, version, catalog: next });
+        next.catch(() => {
+          if (catalogs.get(projectId)?.catalog === next) catalogs.delete(projectId);
+        });
         return next;
       };
       const running = [...live.values()].find(
@@ -2782,14 +2811,16 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
           const commands = (await running.query.supportedCommands?.()) ?? init.commands;
           probed ??= probeOnce();
           // Skills from the probe: reloading a live session's would drop its caches.
-          const { defaults, skills } = await probed.then(
+          const { defaults, skills, models } = await probed.then(
             (c) => ({
+              models: c.models,
               defaults: c.defaults,
               skills: new Set(c.commands.filter((x) => x.skill).map((x) => x.name)),
             }),
-            () => ({ defaults: { model: null, effort: null }, skills: null }),
+            () => ({ defaults: { model: null, effort: null }, skills: null, models: null }),
           );
-          return toCatalog({ commands, models: init.models }, defaults, skills);
+          const own = toCatalog({ commands, models: init.models }, defaults, skills);
+          return models ? { ...own, models } : own;
         } catch {
           // Fall back to the probe.
         }
@@ -3631,6 +3662,48 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       env: providerEnv(provider),
       extraArgs: provider.args,
     };
+  }
+
+  /** The program a provider runs, or null when there is none to run. */
+  function pathOf(provider: StoredProvider): string | null {
+    try {
+      return startOf(provider).claude;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The version a provider's `claude` is now, or null when it can't say. */
+  async function versionOf(provider: StoredProvider, cwd?: string): Promise<string | null> {
+    const path = pathOf(provider);
+    if (!path) return null;
+    return await (options.claudeVersion ?? claudeVersion)(path, providerEnv(provider), cwd);
+  }
+
+  /**
+   * A model chosen in a session whose process is older than the installed `claude`: "opus" there
+   * is still the old Opus, so the next message starts `claude` again on the new version.
+   * Whether it does.
+   */
+  async function leaveOldVersion(l: Live): Promise<boolean> {
+    const provider = providers.get(l.providerId);
+    const session = store.getSession(l.rootId);
+    if (!provider || !session || !l.version) return false;
+    const cwd = await folderOf(session).catch(() => undefined);
+    const version = await versionOf(provider, cwd);
+    if (!version || version === l.version || l.stopping) return false;
+    if (l.relaunch) return true;
+    l.relaunch = true;
+    putItem(l.rootId, {
+      id: randomUUID(),
+      at: now(),
+      kind: "system",
+      text:
+        `This session runs claude ${l.version}; the installed one is now claude ${version}. ` +
+        "To use the chosen model from it, dev-hub starts claude again once this turn is done, " +
+        "with your next message. Commands left running in the background end then.",
+    });
+    return true;
   }
 
   /** The provider and launch for a session's next start, or a VerbFailure saying why not. */

@@ -68,10 +68,25 @@ token source.
 | -------------- | ------------------------------------------------------------------------------------------------------ |
 | name           | The person's name for it, unique.                                                                      |
 | colour         | One of five tones (grey, blue, green, purple, amber), so a session's picker shows which one at a glance. |
-| binary         | A full path (`~` allowed) or empty: `claude` (DEV_HUB_CLAUDE_PATH, else `claude` on PATH). Passed as `pathToClaudeCodeExecutable`. |
+| binary         | A full path (`~` allowed) or empty: the person's own `claude` (below). Passed as `pathToClaudeCodeExecutable`. |
 | config folder  | A full path or empty: Claude's own folder. Set as `CLAUDE_CONFIG_DIR` only when not empty.            |
 | arguments      | Launch flags (`--flag value`), passed as the SDK's `extraArgs`.                                        |
 | environment    | `NAME=value` lines that aren't secret, passed to `claude`.                                             |
+
+**Which `claude` (T-125):** core's `findClaude` (`core/claude.ts`) is the one place
+that looks: DEV_HUB_CLAUDE_PATH, else the first on dev-hub's PATH
+(`node_modules/.bin` skipped: a package's isn't the person's), else the first
+on their login shell's PATH (asked at most every 30 s, for 3 s at most). It looks at every start, so an install needs no
+restart. With none, the start fails and says so; dev-hub never runs the copy
+the Agent SDK bundles, and `QueryFn` requires the path so that no launch can.
+Settings → Providers shows the path and version of each provider.
+
+**After a `claude update`:** `sessions.commands` asks `claude --version` (of the
+program, so a wrapper script counts) and reads its cached commands and models
+again when the version, or the default provider, changed. The models
+come from that read, not from a running session, whose process stays the
+version it started as (its list stands in only when the read fails). Choosing a model in such a session, the same one again included, starts `claude`
+again with the next message, once it is between turns, and says so in it.
 
 **The environment `claude` gets:** dev-hub's own, without `ANTHROPIC_API_KEY`
 (an API key would be billed instead of the plan, D6) and `DEV_HUB_SECRETS`;

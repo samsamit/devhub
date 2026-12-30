@@ -109,6 +109,25 @@ async function idle(run: FakeRun, claudeId = "claude-1") {
 }
 
 describe("the providers", () => {
+  it("says there is no claude to run, rather than failing the list", async () => {
+    feature = createSessionsFeature({
+      query: fake.query,
+      claudePath: () => {
+        throw new Error("no claude");
+      },
+    });
+    expect(await list()).toEqual([expect.objectContaining({ id: "own", path: null })]);
+  });
+
+  it("gives a project's commands and models from the new default once it changes", async () => {
+    const { id } = await add({ name: "Personal", binary: wrapper });
+    await verb("commands", { projectId: "p1" });
+    expect(lastRun().options.pathToClaudeCodeExecutable).toBe("/bin/claude");
+    await verb("setDefaultProvider", { id });
+    await verb("commands", { projectId: "p1" });
+    expect(lastRun().options.pathToClaudeCodeExecutable).toBe(wrapper);
+  });
+
   it("start as Claude alone, the default, on Claude's own folder", async () => {
     expect(await list()).toEqual([
       expect.objectContaining({
@@ -116,6 +135,7 @@ describe("the providers", () => {
         name: "Claude",
         default: true,
         binary: null,
+        path: "/bin/claude",
         directory: null,
         problem: null,
         sessions: 0,

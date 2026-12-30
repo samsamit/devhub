@@ -43,7 +43,7 @@ export const ProviderSettings = z.object({
     .nullable()
     .describe(
       "The `claude` to run, as a full path (a wrapper script that execs claude counts); null: " +
-        "`claude` itself (DEV_HUB_CLAUDE_PATH, else on PATH).",
+        "`claude` itself (DEV_HUB_CLAUDE_PATH, else on PATH, else on the login shell's PATH).",
     ),
   directory: z
     .string()
@@ -81,6 +81,12 @@ export const ProviderSummary = ProviderSettings.extend({
     .boolean()
     .nullable()
     .describe("Whether `claude` can authenticate there; null: not read."),
+  path: z
+    .string()
+    .nullable()
+    .describe(
+      "The program it runs now: its binary, else the user's own `claude`; null: none found.",
+    ),
   version: z.string().nullable().describe("The `claude` version it runs, as last read."),
   versionNote: z
     .string()
@@ -186,7 +192,10 @@ type Row = {
 };
 
 /** What is stored of a provider: its summary but what only this run knows. */
-export type StoredProvider = Omit<ProviderSummary, "error" | "folder" | "versionNote" | "readings">;
+export type StoredProvider = Omit<
+  ProviderSummary,
+  "error" | "folder" | "path" | "versionNote" | "readings"
+>;
 
 const Identity = z.object({
   account: Account.nullable(),

@@ -71,6 +71,7 @@ const provider = (patch: Partial<ProviderSummary>): ProviderSummary => ({
   default: false,
   account: null,
   signedIn: true,
+  path: "/usr/local/bin/claude",
   version: "2.1.332",
   versionNote: null,
   models: null,

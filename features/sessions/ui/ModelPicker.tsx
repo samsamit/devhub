@@ -22,7 +22,7 @@ import { focusPane, observable, type PaneId } from "@dev-hub/core/client";
 import { SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { EFFORTS } from "../chat.ts";
-import { useApplied, useCatalog, type Effort, type ModelOption } from "./data.ts";
+import { loadCatalog, useApplied, useCatalog, type Effort, type ModelOption } from "./data.ts";
 import {
   choiceLabels,
   effortLabel,
@@ -108,6 +108,11 @@ export function ModelPicker({
       setOpen(true);
     });
   }, [pane]);
+
+  // The list as it is now: the user's `claude` may have been updated since it was read.
+  useEffect(() => {
+    if (open && projectId) loadCatalog(projectId).catch(() => {});
+  }, [open, projectId]);
 
   useEffect(() => {
     if (!open || !focusOn.current) return;

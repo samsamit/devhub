@@ -14,7 +14,7 @@ export const commands = (hostOf: HostOf) =>
       "`claude` reports them, and the model and effort a session uses when it sets none. " +
       "Run a command by sending a message that starts with /name " +
       "(then its arguments). Asks a live session in the project, else starts a short " +
-      "`claude` there without a prompt or hooks (a few seconds; cached until refresh). Reads only.",
+      "`claude` there without a prompt or hooks (a few seconds; cached until refresh, or until `claude` is updated). Reads only.",
     input: z.object({
       projectId: z.string().min(1).describe("The project (an id from projects.list)."),
       refresh: z

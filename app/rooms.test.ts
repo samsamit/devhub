@@ -92,12 +92,17 @@ async function roomsHub() {
   vi.stubEnv("CLAUDE_CONFIG_DIR", join(home, "claude-home"));
   vi.stubEnv("DEV_HUB_HOME", home);
   const fake = createFakeQuery(fakeCatalog, ACCOUNT as never);
-  // Fails from the given start on (counted per launch), to test an OK that fails partway.
-  const claude = { failFrom: Infinity, launches: 0 };
+  // Fails from the given start on (counted by the runs), to test an OK that fails partway.
+  const claude = {
+    failFrom: Infinity,
+    get launches() {
+      return fake.runs.length;
+    },
+  };
   const sessions = createSessionsFeature({
     query: fake.query,
     claudePath: () => {
-      if (++claude.launches >= claude.failFrom) throw new Error("claude is gone");
+      if (claude.launches + 1 >= claude.failFrom) throw new Error("claude is gone");
       return "/bin/claude";
     },
   });
@@ -1384,7 +1389,7 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       { name: "reviewer", role: "dev-hub:reviewer" },
     ]);
     // The room lead's start counts as a launch; the reviewer's fails.
-    h.claude.failFrom = h.claude.launches + 3;
+    h.claude.failFrom = h.claude.launches + 2;
     await expect(h.call("rooms.approve", { projectId: h.projectId, roomId })).rejects.toThrow(
       /claude is gone/,
     );

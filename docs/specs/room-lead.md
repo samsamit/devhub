@@ -51,11 +51,12 @@ each delivery).
   lead's session reports to the main lead when
   - its turn ends (idle) after a message from the person reached it
     ("finished": what the person asked), with its last text;
-  - it waits for the person (a question or permission) ("asks the person");
   - it fails;
   - its room closes ("its room closed").
   Nothing else: messages between members, and the room lead's turns on
-  them, stay in the room. Reports use `lead_reports` (keyed by the room
+  them, stay in the room. So do its questions and permission prompts (T-92):
+  the room's chat and Needs you carry them, and the main lead would only ask
+  them again. Reports use `lead_reports` (keyed by the room
   lead's session), so restarts neither repeat nor lose them, and the pause,
   usage-limit and visible-project rules apply unchanged.
 

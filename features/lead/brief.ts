@@ -66,8 +66,8 @@ export function leadBriefParts(
           "the room arrive here as turns, and you lead the room's members toward its goal. " +
           "What happens in the room stays in the room: the main lead reads its log when it " +
           "wants, may post in it as `main-lead`, and hears from you only in short reports " +
-          "dev-hub sends it (when you finish what the user asked you, ask the user, or the room " +
-          "closes).",
+          "dev-hub sends it (when you finish what the user asked you, when you fail, or when " +
+          "the room closes), never your questions to the user.",
         "",
       ]
     : [

@@ -148,7 +148,7 @@ moves into one of these:
 | Status reached | Report |
 | --- | --- |
 | `idle` (its turn ended) | "finished", with its last assistant text cut to 1,500 characters |
-| `waiting` (a permission prompt or a question) | "asks the person", and what it asks. The lead can't answer (D17), but it can tell the person |
+| `waiting` (a permission prompt or a question) | "asks the person (still waiting)", and what it asks, unless it is answered by the time the wake goes out (3.2). The lead can't answer (D17), but it can tell the person |
 | `error` | "failed", with the error |
 
 A turn cut short by Claude's usage limit ends `idle`, not `error`, with "You've
@@ -168,8 +168,8 @@ Room messages `to: lead` already arrive as turns, through rooms' own delivery
 and loop guard (agent-teams 5.3). They stay as they are, and now carry `from`
 (3.3). Since T-44 (`room-lead.md`) they go to the room's own lead session,
 never the main lead's chat; the main lead is woken by a room lead only when
-it finishes what the person asked it, asks the person or fails, or its room
-closes.
+it finishes what the person asked it or fails, or its room closes; its
+questions stay in the room (T-92).
 
 Later, not now:
 
@@ -185,8 +185,11 @@ Later, not now:
   keeps one row per session it started in `lead_reports` (`session_id,
   last_status, text, at, told`).
   - `SessionSummary` carries only the status. The report's text (the last
-    assistant text, the pending question or prompt, the error) is read with
-    `sessions.transcript` when the move is recorded.
+    assistant text, the error) is read with `sessions.transcript` when the
+    move is recorded.
+  - **A question is read at delivery** (T-92), from `sessions.pending`: one
+    answered, cancelled or stopped since is dropped, and when nothing else is
+    left no wake goes out.
   - **A report** is a move from the stored `last_status` into a settling
     status. Settling emits the same status twice (spike c), so only a change
     counts.
@@ -210,8 +213,8 @@ Later, not now:
   ```
   [dev-hub · 2 sessions reported]
 
-  - "Fix flaky retry test" (session 4f2c…, project api): asks the person:
-    permission to run `pnpm test`
+  - "Fix flaky retry test" (session 4f2c…, project api): asks the person (still waiting):
+    permission to use Bash: {"command":"pnpm test"}
   - "Changelog for 1.4" (session 9a1e…, project web): finished:
     > Updated CHANGELOG.md with the three entries…
 
@@ -926,7 +929,7 @@ Where the spec left a choice, or the build differs:
 - **`lead.wakeGuard` returns the whole wake state** (`on`, `count`,
   `pauseAfter`, `paused`, `held`), the shape `lead.wakeChanged` carries, so
   the menu needs one read. `held` counts only reports from projects the lead
-  still sees.
+  still sees; a question answered since counts until the next flush drops it.
 - **A wake is sent only when the lead is idle, stopped or failed** (`error`):
   `sessions.send` resumes a failed chat from its transcript, as it does a
   stopped one, so the next report recovers it (LOCAL-35). The lead failing

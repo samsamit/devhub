@@ -159,6 +159,15 @@ async function hub(db: DatabaseSync = openDatabase(":memory:"), dir?: string) {
         "read",
       ),
       verb(
+        "sessions.pending",
+        () => ({
+          requests: [...items].flatMap(([sessionId, list]) =>
+            list.filter((i) => i.status === "pending").map((item) => ({ sessionId, item })),
+          ),
+        }),
+        "read",
+      ),
+      verb(
         "sessions.account",
         (input) => {
           state.asked.push(input);
@@ -257,7 +266,9 @@ describe("which status changes make a report", () => {
     expect(text).toContain(
       `"Finish" (session ${a}, project app): finished:\n    > Updated the changelog.`,
     );
-    expect(text).toContain(`"Ask" (session ${b}, project api): asks the person: Which?`);
+    expect(text).toContain(
+      `"Ask" (session ${b}, project api): asks the person (still waiting): Which?`,
+    );
     expect(text).toContain(`"Fail" (session ${c}, project app): failed: Claude Code exited.`);
     expect(text).toContain("Go on only with what they already asked for");
     expect(h.wakes()[0]!.id).toBe(lead);
@@ -295,11 +306,58 @@ describe("which status changes make a report", () => {
     expect(h.wakes()).toHaveLength(1);
     expect(h.wakes()[0]!.text).toMatch(/1 session reported/);
     expect(h.wakes()[0]!.text).toContain(": finished");
-    expect(h.wakes()[0]!.text).not.toContain("asks the person");
   });
 });
 
 describe("the batched turn", () => {
+  it("leaves out a question answered before delivery, and keeps one still pending", async () => {
+    const h = await hub();
+    const lead = await h.lead();
+    const question = (text: string, status: string) => [
+      { kind: "question", status, questions: [{ question: text }] },
+    ];
+    const answered = h.delegate(lead, "p1", "Answered");
+    h.move(lead, "running");
+    h.items.set(answered, question("Tabs?", "pending"));
+    h.move(answered, "waiting");
+    await settle();
+    h.items.set(answered, question("Tabs?", "answered"));
+    h.move(answered, "running");
+    h.move(lead, "idle");
+    await settle();
+    // Nothing else to tell: no wake at all, and none held.
+    expect(h.wakes()).toHaveLength(0);
+    expect(await h.call("lead.wakeGuard")).toMatchObject({ held: 0, count: 0 });
+
+    h.items.set(answered, question("Spaces?", "pending"));
+    h.move(answered, "waiting");
+    // This one asks twice: itself, and through its subagent, which holds that request.
+    const open = h.delegate(lead, "p1", "Open");
+    const sub = h.delegate(null);
+    h.sessions.get(sub)!.parentId = open;
+    h.items.set(open, question("Which port?", "pending"));
+    h.items.set(sub, [
+      { kind: "permission", status: "pending", toolName: "Bash", input: { command: "pnpm test" } },
+    ]);
+    h.move(open, "waiting");
+    await drain();
+    h.items.set(answered, question("Spaces?", "answered"));
+    h.move(answered, "running");
+    // A forked subagent's own request leaves its parent running: not the parent's question.
+    const fork = h.delegate(null);
+    h.sessions.get(fork)!.parentId = answered;
+    h.items.set(fork, question("Fork?", "pending"));
+    await settle();
+    expect(h.wakes()).toHaveLength(1);
+    const text = h.wakes()[0]!.text;
+    expect(text).toMatch(/1 session reported/);
+    expect(text).toContain(
+      `"Open" (session ${open}, project app): asks the person (still waiting): Which port?; permission to use Bash: {"command":"pnpm test"}`,
+    );
+    expect(text).not.toContain("Spaces?");
+    expect(text).toContain(`Still working: "Answered" (session ${answered}, project app): running`);
+  });
+
   it("waits the settle window, so sessions finishing together make one turn", async () => {
     const h = await hub();
     const lead = await h.lead();
@@ -774,7 +832,7 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     return { h, lead, rl };
   }
 
-  it("reports when its turn on the person's message ends, when it asks or fails, and when the room closes; nothing else", async () => {
+  it("reports when its turn on the person's message ends and when the room closes, not its questions or other turns", async () => {
     const { h, lead, rl } = await withRoomLead();
     // Its turns on members' messages stay in the room.
     h.bus.emit(roomMessage("builder", "delivered"));
@@ -800,18 +858,16 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     h.move(rl, "idle");
     await settle();
     expect(h.wakes()).toHaveLength(1);
-    // It asks the person.
+    // It asks the person: the room's chat and Needs you carry that.
     h.items.set(rl, [{ kind: "question", status: "pending", questions: [{ question: "Ship?" }] }]);
     h.move(rl, "waiting");
     await settle();
-    expect(h.wakes()).toHaveLength(2);
-    expect(h.wakes()[1]!.text).toContain("asks the person: Ship?");
+    expect(h.wakes()).toHaveLength(1);
     // The room closes.
-    h.move(lead, "idle");
     h.bus.emit({ type: "rooms.upserted", room: { id: "r1", projectId: "p1", status: "closed" } });
     await settle();
-    expect(h.wakes()).toHaveLength(3);
-    expect(h.wakes()[2]!.text).toContain(
+    expect(h.wakes()).toHaveLength(2);
+    expect(h.wakes()[1]!.text).toContain(
       `"lead · Fix the parser" (session ${rl}, project app): its room closed`,
     );
   });
@@ -912,8 +968,8 @@ describe("room leads (docs/specs/room-lead.md)", () => {
       title: "Fix the parser",
     })) as { sessionId: string };
     await h.call("lead.tookOverRoom", { sessionId: rl });
-    h.items.set(rl, [{ kind: "question", status: "pending", questions: [{ question: "Ship?" }] }]);
-    h.move(rl, "waiting");
+    h.items.set(rl, [{ kind: "system", text: "Claude Code exited." }]);
+    h.move(rl, "error");
     await settle();
     expect(h.wakes()).toHaveLength(0);
     h.move(lead, "idle");
@@ -922,7 +978,7 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     const text = h.wakes()[0]!.text;
     expect(text).toMatch(/2 sessions reported/);
     expect(text).toContain(`(session ${rl}, project app): took over`);
-    expect(text).toContain(`(session ${rl}, project app): asks the person: Ship?`);
+    expect(text).toContain(`(session ${rl}, project app): failed: Claude Code exited.`);
     expect(text).not.toContain("#took-over");
   });
 
@@ -948,8 +1004,7 @@ describe("room leads (docs/specs/room-lead.md)", () => {
     await settle();
     expect(h.wakes()).toHaveLength(1);
     h.move(lead, "idle");
-    h.items.set(rl, [{ kind: "question", status: "pending", questions: [{ question: "?" }] }]);
-    h.move(rl, "waiting");
+    h.move(rl, "error");
     await settle();
     expect(h.wakes()).toHaveLength(1);
   });

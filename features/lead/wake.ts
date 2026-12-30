@@ -115,7 +115,8 @@ export function createWakeStore(db: DatabaseSync) {
   return {
     state(): WakeState {
       const r = row();
-      // Only what a flush would send: a project un-ticked since is dropped then.
+      // A project un-ticked since is dropped at the flush, so it isn't counted. A question
+      // answered since is dropped then too, but counts until that flush looks.
       const held = (
         db
           .prepare(
@@ -199,8 +200,43 @@ type Item = {
   questions?: { question: string }[];
 };
 
-/** What a report says, read from the session's transcript when its status moves. */
+/** What an open request asks, as a report words it. */
+function askText(item: Item): string {
+  if (item.kind === "question") return (item.questions ?? []).map((q) => q.question).join(" ");
+  return cut(`permission to use ${item.toolName}: ${JSON.stringify(item.input ?? {})}`, 300);
+}
+
+/**
+ * What waits for the person right now (sessions.pending), by top-level session:
+ * a subagent's request counts as its parent's, whose status it holds at waiting
+ * (a forked subagent's doesn't hold it, so it isn't the parent's).
+ */
+async function openAsks(ctx: VerbContext): Promise<Map<string, string>> {
+  const asks = new Map<string, string>();
+  const { requests } = await call<{ requests: { sessionId: string; item: Item }[] }>(
+    ctx,
+    "sessions.pending",
+    {},
+  );
+  if (requests.length === 0) return asks;
+  const { sessions } = await call<{ sessions: Summary[] }>(ctx, "sessions.list", {});
+  const byId = new Map(sessions.map((s) => [s.id, s]));
+  for (const { sessionId, item } of requests) {
+    let root = sessionId;
+    for (let up = byId.get(root)?.parentId; up; up = byId.get(root)?.parentId) root = up;
+    if (byId.get(root)?.status !== "waiting") continue;
+    const before = asks.get(root);
+    asks.set(root, before ? `${before}; ${askText(item)}` : askText(item));
+  }
+  return asks;
+}
+
+/**
+ * What a report says, read from the session's transcript when its status moves.
+ * A waiting session's is read at delivery instead (openAsks): it may be answered by then.
+ */
 async function reportText(ctx: VerbContext, s: Summary): Promise<string> {
+  if (s.status === "waiting") return "";
   let items: Item[] = [];
   try {
     items = (await call<{ items: Item[] }>(ctx, "sessions.transcript", { id: s.id })).items;
@@ -211,23 +247,13 @@ async function reportText(ctx: VerbContext, s: Summary): Promise<string> {
     const last = items.findLast((i) => i.kind === "assistant" && i.text);
     return last?.text ? cut(last.text.trim(), TEXT_MAX) : "";
   }
-  if (s.status === "waiting") {
-    const open = items.findLast(
-      (i) => (i.kind === "permission" || i.kind === "question") && i.status === "pending",
-    );
-    if (open?.kind === "question") return (open.questions ?? []).map((q) => q.question).join(" ");
-    if (open?.kind === "permission") {
-      return cut(`permission to use ${open.toolName}: ${JSON.stringify(open.input ?? {})}`, 300);
-    }
-    return "";
-  }
   const failure = items.findLast((i) => i.kind === "system" && i.text);
   return failure?.text ? cut(failure.text, TEXT_MAX) : "";
 }
 
 const VERB = {
   idle: "finished",
-  waiting: "asks the person",
+  waiting: "asks the person (still waiting)",
   error: "failed",
   // A room lead's own (docs/specs/room-lead.md).
   closed: "its room closed",
@@ -411,7 +437,16 @@ export function createWake() {
       const pending = wake.untold();
       // A project the person has since un-ticked: dropped, as lead.status leaves it out.
       wake.markTold(pending.filter((r) => !visible.has(r.project_id)).map((r) => r.session_id));
-      const shown = pending.filter((r) => visible.has(r.project_id));
+      const seen = pending.filter((r) => visible.has(r.project_id));
+      // A question answered, cancelled or stopped since it was recorded: dropped.
+      const asks = seen.some((r) => r.report_status === "waiting") ? await openAsks(ctx) : null;
+      const settled = (r: Report) => r.report_status === "waiting" && !asks?.has(r.session_id);
+      wake.markTold(seen.filter(settled).map((r) => r.session_id));
+      const shown = seen
+        .filter((r) => !settled(r))
+        .map((r) =>
+          r.report_status === "waiting" ? { ...r, text: asks?.get(r.session_id) ?? "" } : r,
+        );
       const restarted = (wake.restartNote() ?? []).filter((x) => visible.has(x.projectId));
       if (restarted.length === 0) wake.setRestartNote(null);
       if (shown.length === 0 && restarted.length === 0) return changed(ctx);
@@ -464,8 +499,8 @@ export function createWake() {
 
   /**
    * A room lead's status moved: a report when its turn on the person's message
-   * ends, when it waits for the person, or fails; its turns on members'
-   * messages stay in the room.
+   * ends or when it fails; its turns on members' messages stay in the room, and
+   * so do its questions: the room's chat and Needs you carry them.
    */
   async function roomLeadMoved(ctx: VerbContext, lead: RoomLead, status: string) {
     // A closed room's lead is the person's to chat with now: nothing more reaches the main lead.
@@ -473,7 +508,7 @@ export function createWake() {
     const wake = createWakeStore(ctx.db);
     if (wake.lastStatus(lead.sessionId) === status) return;
     const s = { ...asReported(lead, status) };
-    const reports = status === "waiting" || status === "error" || (status === "idle" && lead.asked);
+    const reports = status === "error" || (status === "idle" && lead.asked);
     // Any end of the turn on the person's message settles it: a later turn isn't theirs.
     if (status === "idle" || status === "error" || status === "stopped") {
       createRoomLeadStore(ctx.db).setAsked(lead.sessionId, false);

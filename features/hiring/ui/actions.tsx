@@ -161,12 +161,24 @@ export function HireDialog(
             {DESTINATIONS.find((d) => d.value === candidate.to)!.detail}
           </DialogDescription>
         </DialogHeader>
+        {/* Why Hire is off, first: a long asks list may push the rest below the fold. */}
+        {current && (
+          <p className="text-sm text-status-warning">
+            {candidate.hiresAs} is hired already: this changes it. Review the change first.
+          </p>
+        )}
+        {changed && (
+          <p className="text-sm text-status-danger">
+            The proposer revised it since this opened; review it again.
+          </p>
+        )}
         {candidate.asks.length > 0 ? (
           <div className="flex flex-col gap-1 text-sm">
             <p className="font-medium text-status-warning">You grant what it asks for:</p>
-            <ul className="list-inside list-disc text-muted-foreground">
+            {/* Each grant whole, wrapped at any point: a long tools list or server command too. */}
+            <ul className="list-outside list-disc ps-4 text-muted-foreground">
               {candidate.asks.map((a) => (
-                <li key={a.field} className="truncate" title={`${a.field}: ${a.value}`}>
+                <li key={a.field} className="wrap-anywhere">
                   <span className="font-mono text-foreground">{a.field}</span>: {a.value}
                 </li>
               ))}
@@ -176,16 +188,6 @@ export function HireDialog(
         ) : (
           <p className="text-sm text-muted-foreground">
             It asks for nothing beyond a name, a description, a model and an effort.
-          </p>
-        )}
-        {current && (
-          <p className="text-sm text-status-warning">
-            {candidate.hiresAs} is hired already: this changes it. Review the change first.
-          </p>
-        )}
-        {changed && (
-          <p className="text-sm text-status-danger">
-            The proposer revised it since this opened; review it again.
           </p>
         )}
         {error && <p className="text-sm text-status-danger">{error}</p>}

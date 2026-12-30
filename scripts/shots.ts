@@ -157,9 +157,11 @@ type PaneBox = ScrollerBox & { tag: string; capped: boolean; sticky: boolean; in
  * pane's view box cut off below with nothing to scroll it (`clipped`, its
  * content past its height in px). Regions side by side may each scroll (the
  * board's columns, Settings' list and page). A text field scrolling its own
- * text, a capped box, or a sticky region, is not a scroller of the view.
+ * text, a capped box, or a sticky region, is not a scroller of the view. And a
+ * dialog wider than its own box (`sideways`, in px: T-121's Hire, whose long line
+ * pushed its buttons out of sight); a wide piece inside scrolls in a box of its own.
  */
-export function paneScrollProblems(boxes: PaneBox[], clipped: number): string[] {
+export function paneScrollProblems(boxes: PaneBox[], clipped: number, sideways = 0): string[] {
   const scrolls = (b: PaneBox) =>
     b.tag !== "textarea" && !b.capped && scrollingBoxes([b]).length === 1;
   const scrolling = boxes.flatMap((b, i) => (scrolls(b) ? [i] : []));
@@ -174,6 +176,7 @@ export function paneScrollProblems(boxes: PaneBox[], clipped: number): string[] 
   if (clipped > 1) {
     problems.push(`the view is ${clipped}px taller than its pane and nothing scrolls it`);
   }
+  if (sideways > 1) problems.push(`it is ${sideways}px wider than its box and scrolls sideways`);
   return problems;
 }
 
@@ -220,7 +223,13 @@ const measurePanes = (page: Page) =>
             )
           : 0;
       const name = pane.getAttribute("data-pane");
-      return { pane: name ? `${name} pane` : "dialog", boxes, clipped };
+      // A dialog that can scroll sideways holds what it shows within its width. One that clips
+      // (overflow hidden: Settings, Needs you's deck with its offset back cards) can't scroll.
+      const sideways =
+        !name && /^(auto|scroll)$/.test(getComputedStyle(pane).overflowX)
+          ? pane.scrollWidth - pane.clientWidth
+          : 0;
+      return { pane: name ? `${name} pane` : "dialog", boxes, clipped, sideways };
     }),
   );
 
@@ -376,8 +385,8 @@ async function main(args: string[]) {
         if (scrolling.length > 1) {
           sidebarScrolls.add(`${view} at ${width}×${height}:\n    ${scrolling.join("\n    ")}`);
         }
-        for (const { pane, boxes, clipped } of await measurePanes(page)) {
-          const problems = paneScrollProblems(boxes, clipped);
+        for (const { pane, boxes, clipped, sideways } of await measurePanes(page)) {
+          const problems = paneScrollProblems(boxes, clipped, sideways);
           if (problems.length > 0) {
             paneScrolls.add(
               `${view}, ${pane}, at ${width}×${height}:\n    ${problems.join("\n    ")}`,

@@ -418,10 +418,8 @@ function Review({ candidate }: { candidate: Candidate }) {
                         <span className="font-mono">{a.field}</span>
                         {kept ? "" : " · left out"}
                       </span>
-                      <span
-                        className="truncate font-mono text-xs text-muted-foreground"
-                        title={a.value}
-                      >
+                      {/* The grant whole, as the Hire dialog shows it: no part hidden. */}
+                      <span className="font-mono text-xs wrap-anywhere text-muted-foreground">
                         {a.value}
                       </span>
                       {a.note && <span className="text-xs text-muted-foreground">{a.note}</span>}

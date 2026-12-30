@@ -81,7 +81,12 @@ export const DiffView = memo(function DiffView({
           <CodeBlockTitle title={title}>{title}</CodeBlockTitle>
         </CodeBlockHeader>
       ) : null}
-      <CodeBlockContent className="max-h-80" aria-label={title ? `Changes to ${title}` : "Changes"}>
+      {/* A box that scrolls in place, under half a short window too (T-121): never a second
+          scroller of the view it sits in. */}
+      <CodeBlockContent
+        className="max-h-[min(20rem,40dvh)]"
+        aria-label={title ? `Changes to ${title}` : "Changes"}
+      >
         {lines.map((line, i) =>
           "fold" in line ? (
             <CodeBlockLine key={i} className="text-muted-foreground italic">

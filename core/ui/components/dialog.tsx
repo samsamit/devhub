@@ -41,6 +41,9 @@ function DialogOverlay({
  * dev-hub's one dialog rule (T-110): never taller than the window less 1rem each side, and
  * the dialog itself scrolls when its content is longer. A dialog that keeps a header or a
  * footer in place passes `flex flex-col overflow-hidden` and scrolls one region inside.
+ * Never wider than its box either (T-121): its one column shrinks below a child's longest
+ * unbroken line (a truncated value, a path), so that line wraps, truncates or scrolls in a
+ * box of its own, and the footer stays in sight at the foot while the rest scrolls.
  */
 function DialogContent({
   className,
@@ -56,7 +59,11 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground overflow-y-auto overscroll-contain ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid grid-cols-[minmax(0,1fr)] max-h-[calc(100dvh-2rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground overflow-y-auto overscroll-contain ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          // The title runs beside the close button, not under it: a margin on the title (in a
+          // form too) adds to whatever padding a caller's header has, and leaves the
+          // description its full width.
+          showCloseButton && "**:data-[slot=dialog-title]:me-6",
           className,
         )}
         {...props}
@@ -81,6 +88,11 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/**
+ * The dialog's buttons, kept at its foot while the rest scrolls (T-121). That holds for a
+ * footer that is the dialog's child (or a full-height form's) in a p-4 dialog: a sticky box
+ * stays inside its parent, and `-bottom-4` matches the dialog's padding.
+ */
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -93,7 +105,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end",
+        "sticky -bottom-4 -mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-popover bg-linear-to-b from-muted/50 to-muted/50 p-4 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}
@@ -112,7 +124,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-base leading-none font-medium", className)}
+      className={cn("text-base leading-snug font-medium wrap-anywhere", className)}
       {...props}
     />
   );

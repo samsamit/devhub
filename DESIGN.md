@@ -181,7 +181,11 @@ The shell (D15, `web/src/App.tsx`):
   height less 1rem on each side, and scrolls itself when its content is
   longer (`DialogContent` and `AlertDialogContent` hold the rule). A dialog
   that keeps a header or footer in place passes `flex flex-col
-  overflow-hidden` and scrolls one region inside, never two.
+  overflow-hidden` and scrolls one region inside, never two. It never
+  scrolls sideways (T-121): a long line wraps (`wrap-anywhere` for names,
+  paths and values), truncates, or scrolls in a box of its own (a diff),
+  and the footer's buttons stay at the dialog's foot while the rest scrolls.
+  `pnpm shots` lists a dialog wider than its box.
 - **Settings** (`web/src/shell/Settings.tsx`): one floating page, the same
   size on every page: the window less 1rem on each side (1.5rem from `lg`),
   at most 96rem by 72rem. Its page area is a container: a page lays

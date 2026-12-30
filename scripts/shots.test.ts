@@ -160,4 +160,11 @@ describe("shots paneScrollProblems", () => {
     ]);
     expect(paneScrollProblems([], 1)).toEqual([]);
   });
+
+  it("names a dialog wider than itself: its buttons scroll off sideways (T-121's Hire)", () => {
+    expect(paneScrollProblems([], 0, 747)).toEqual([
+      "it is 747px wider than its box and scrolls sideways",
+    ]);
+    expect(paneScrollProblems([], 0, 1)).toEqual([]);
+  });
 });

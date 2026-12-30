@@ -204,7 +204,12 @@ describe("the marks", () => {
 
 describe("the PR chip on a card and a row (T-24, T-69)", () => {
   const chip = async (props: Partial<Parameters<typeof PrChip>[0]> = {}) => {
-    render(<PrChip id="t1" passive form="full" size="xs" tone="auto" {...props} />);
+    // In a titled row, as a ticket's row in the sidebar.
+    render(
+      <div title="T-9 Checkout">
+        <PrChip id="t1" passive form="full" size="xs" tone="auto" {...props} />
+      </div>,
+    );
     // The loader reloads for this test: no PR an earlier test's events changed.
     await waitFor(() => expect(data.loadState.get().state).toBe("ready"));
     return screen.findByRole("link");
@@ -222,8 +227,8 @@ describe("the PR chip on a card and a row (T-24, T-69)", () => {
     expect(el.className).toContain("text-xs");
     expect(icon(el)!.dataset.icon).toBe("failing");
     expect(el.querySelector("[data-dot]")).toBeNull();
-    // Hover shows the PR's card, not a title tooltip as well.
-    expect(el.title).toBe("");
+    // Hover shows the PR's card only: the row's native title stops at the chip (T-120).
+    expect(el.closest("[title]")?.getAttribute("title")).toBe("");
     expect(el.getAttribute("aria-label")).toBe(
       "Open pull request #2731 · open · checks failing (1 of 3) · changes requested · +3 more, " +
         "failing: Checks: 1 failing · Review: changes requested, on GitHub",

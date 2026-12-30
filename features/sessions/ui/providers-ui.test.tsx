@@ -477,6 +477,8 @@ describe("the default provider at the sidebar's foot", () => {
     });
     expect(within(trigger).getByRole("progressbar")).toBeTruthy();
     expect(trigger.textContent).toContain("42%");
+    // The card is the foot's only tooltip (T-120).
+    expect(trigger.querySelector("[title]:not([title=''])")).toBeNull();
     act(() => trigger.focus());
     const card = await screen.findByRole("region", { name: "Second" });
     expect(card.textContent).toContain("Usage not read yet");

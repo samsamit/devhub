@@ -7,7 +7,10 @@ function HoverCard({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.
 }
 
 function HoverCardTrigger({ ...props }: React.ComponentProps<typeof HoverCardPrimitive.Trigger>) {
-  return <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />;
+  // The styled card is the only tooltip: an empty title keeps an ancestor's native one
+  // (a row's) from showing over it as well (T-120). A title of its own still wins, and so
+  // does `title={undefined}` on its child, which brings the row's back: leave the prop off.
+  return <HoverCardPrimitive.Trigger data-slot="hover-card-trigger" title="" {...props} />;
 }
 
 function HoverCardContent({

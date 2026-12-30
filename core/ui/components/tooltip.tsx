@@ -22,7 +22,10 @@ function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root
 }
 
 function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+  // The styled tooltip is the only one: an empty title keeps an ancestor's native one
+  // (a row's) from showing over it as well (T-120). A title of its own still wins, and so
+  // does `title={undefined}` on its child, which brings the row's back: leave the prop off.
+  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" title="" {...props} />;
 }
 
 function TooltipContent({

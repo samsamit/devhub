@@ -372,6 +372,8 @@ describe("the sidebar's foot lists every provider in use (T-61)", () => {
       name: "Claude, 5-hour 40% used, new sessions start here; Token B, 5-hour 40% used. Change the default",
     });
     expect(rowsIn(trigger)).toEqual(["Claudenew40%", "Token B40%"]);
+    // The card names them: no native tooltip of a name over it (T-120).
+    expect(trigger.querySelector("[title]:not([title=''])")).toBeNull();
   });
 
   it("a provider whose week is reached keeps its 5-hour bar, with a red mark (T-104)", async () => {

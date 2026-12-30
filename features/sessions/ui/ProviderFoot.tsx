@@ -172,7 +172,6 @@ export function ProviderFoot() {
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span
                         className={cn("min-w-0 truncate", detail && "font-medium text-foreground")}
-                        title={shown.name}
                       >
                         {shown.name}
                       </span>
@@ -269,7 +268,8 @@ export function ProviderFoot() {
                 {i > 0 ? <Separator /> : null}
                 <h3 className="flex min-w-0 items-center gap-2 text-sm font-medium">
                   <ColorDot color={p.color} />
-                  <span className="truncate">{p.name}</span>
+                  {/* Whole here: the foot cuts a long name, and its card is where it is read (T-120). */}
+                  <span className="min-w-0 break-words">{p.name}</span>
                   {p.default ? (
                     <span className="shrink-0 text-xs font-normal text-muted-foreground">
                       Default
@@ -351,10 +351,7 @@ function FootRowLine({ row: r, status }: { row: FootRow; status: FootStatus }) {
       <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
         <ColorDot color={r.provider.color} />
       </span>
-      <span
-        className={cn("min-w-0 truncate", r.target && "font-medium text-foreground")}
-        title={r.provider.name}
-      >
+      <span className={cn("min-w-0 truncate", r.target && "font-medium text-foreground")}>
         {r.provider.name}
       </span>
       {r.target ? (

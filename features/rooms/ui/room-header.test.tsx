@@ -125,6 +125,8 @@ it("lists the crew, the lead first: each one's status, what it does now and its 
     "planner",
     "critic",
   ]);
+  // Nobody left: no Left section.
+  expect(within(crew).queryByRole("button", { name: /^Left/ })).toBeNull();
   const row = (name: string) => crew.querySelector(`[data-member=${name}]`)!.textContent;
   expect(row("planner")).toContain("Running");
   expect(row("planner")).toContain("Read policy.ts");
@@ -252,7 +254,7 @@ it("adds a member: a hired role, a name made from it, its part (T-67)", async ()
   );
 });
 
-it("removes a member in two steps, and shows those who left apart", async () => {
+it("removes a member in two steps, and keeps those who left behind a closed Left", async () => {
   callVerb.mockImplementation(async (name: string) => {
     if (name === "rooms.settings") return { pauseAfter: 40 };
     if (name === "rooms.removeMember") return { room, stopped: true };
@@ -272,7 +274,12 @@ it("removes a member in two steps, and shows those who left apart", async () => 
   } as Room;
   header(withLeft);
   const panel = await crewPopover();
-  expect(within(panel).getByRole("heading", { name: "Left" })).toBeTruthy();
+  // Closed at first.
+  const left = within(panel).getByRole("button", { name: "Left (1)" });
+  expect(left.getAttribute("aria-expanded")).toBe("false");
+  expect(panel.querySelector("[data-member=old]")).toBeNull();
+  fireEvent.click(left);
+  expect(panel.querySelector("[data-member=old]")!.textContent).toContain("left just now");
   const more = within(panel).getByRole("button", { name: "Actions for planner" });
   fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: "mouse" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from the room…" }));
@@ -309,6 +316,7 @@ it.each([
   expect(within(crew).queryByRole("button", { name: "Add member" }) === null).toBe(
     status === "closed",
   );
+  if (name === "old") fireEvent.click(within(crew).getByRole("button", { name: "Left (1)" }));
   menu(`Actions for ${name}`);
   expect(await screen.findByRole("menuitem", { name: "Open its session" })).toBeTruthy();
   expect(screen.queryByRole("menuitem", { name: "Remove from the room…" })).toBeNull();

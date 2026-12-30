@@ -204,8 +204,9 @@ shows the title. In a narrow pane the buttons keep their icons and lose their
 words.
 
 - **Crew** holds what the members panel has: each member with role, state,
-  current activity and turns, Add member, Remove, and those who left. A click
-  opens the session on the right. The step bar goes.
+  current activity and turns, Add member, Remove, and those who left: below
+  the crew, behind a "Left (N)" toggle, closed at first (T-115); none, no toggle. A click opens the session
+  on the right. The step bar goes.
 - **Results** lists, newest first, the members' titled reports (a message from
   a member with a Markdown heading) and the pages linked
   in the log. A report jumps to its message, opening the crew line around it;

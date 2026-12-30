@@ -1,6 +1,6 @@
 // The room's crew (docs/specs/room-one-chat.md 5.1), in its header's popover:
 // each member's status, what it is doing now and its turns, its model and effort, Add member, Remove,
-// and those who left. A click opens a member's session on the right.
+// and those who left, behind a closed "Left (N)" (T-115). A click opens a member's session on the right.
 
 import {
   openView,
@@ -9,9 +9,22 @@ import {
   useItemState,
   type ItemStore,
 } from "@dev-hub/core/client";
-import { Button, RowMenus, cn, type RowAction } from "@dev-hub/core/ui";
-import { SquareArrowOutUpRightIcon, UserMinusIcon, UserPlusIcon } from "lucide-react";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import {
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  RowMenus,
+  cn,
+  type RowAction,
+} from "@dev-hub/core/ui";
+import {
+  ChevronRightIcon,
+  SquareArrowOutUpRightIcon,
+  UserMinusIcon,
+  UserPlusIcon,
+} from "lucide-react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { LEAD, USER, type Member, type Message, type Room } from "../contract.ts";
 import { memberActivity, memberSessions } from "./data.ts";
 import { AddMemberDialog, canChangeCrew, RemoveMemberDialog } from "./MemberActions.tsx";
@@ -104,13 +117,32 @@ export function CrewList(props: {
         )}
       </div>
       {rows.filter(({ m }) => !m.removedAt).map(row)}
-      {left.length > 0 && (
-        <section className="flex flex-col gap-1 border-t border-border pt-2">
-          <h3 className="px-2 text-xs font-medium text-muted-foreground">Left</h3>
-          {left.map(row)}
-        </section>
-      )}
+      {left.length > 0 && <LeftSection rows={left.map(row)} />}
     </div>
+  );
+}
+
+/** Those who left, closed at first: still there to open, out of the crew's way. */
+function LeftSection(props: { rows: ReactNode[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      className="flex flex-col gap-1 border-t border-border pt-2"
+    >
+      <CollapsibleTrigger asChild>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="me-auto ms-1 gap-1 px-1 text-muted-foreground aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
+        >
+          <ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} />
+          Left ({props.rows.length})
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="flex flex-col gap-1">{props.rows}</CollapsibleContent>
+    </Collapsible>
   );
 }
 

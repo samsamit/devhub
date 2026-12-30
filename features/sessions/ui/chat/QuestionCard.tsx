@@ -3,6 +3,8 @@
 // the same radio or checkbox as the options, chosen by focusing its box),
 // Submit, and Decline (tell Claude
 // the user chose not to answer). Once answered it shows the answers.
+// A question's first line is its heading and the rest a Markdown body of context;
+// option descriptions are Markdown too (T-114, docs/specs/questions.md).
 
 import {
   Badge,
@@ -11,11 +13,13 @@ import {
   ItemContent,
   ItemDescription,
   ItemTitle,
+  Markdown,
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
   QuestionnaireChoiceDescription,
   QuestionnaireChoices,
+  QuestionnaireDescription,
   QuestionnaireError,
   QuestionnaireInput,
   QuestionnaireItem,
@@ -27,6 +31,7 @@ import {
 } from "@dev-hub/core/ui";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { ChatItem } from "../../chat.ts";
+import { splitQuestion } from "../../question.ts";
 import { settle } from "./settle.ts";
 
 type QuestionItem = Extract<ChatItem, { kind: "question" }>;
@@ -41,6 +46,12 @@ const fieldName = (index: number) => `q${index}`;
  * typed in the box inside it. No option label holds this character.
  */
 const OTHER = "\u0000other";
+
+/**
+ * Links and mention chips in an option's description sit above its choice input, which
+ * covers the whole option: a click there opens the link rather than picking the option.
+ */
+const RAISED = "[&_a]:relative [&_a]:z-20 [&_button]:relative [&_button]:z-20";
 
 /** One question's state: the options picked, whether Other is chosen, its text. */
 type Chosen = { picked: string[]; other: boolean; text: string };
@@ -93,7 +104,7 @@ function Answered({ item }: { item: QuestionItem }) {
       <ItemContent className="min-w-0 gap-2">
         {item.questions.map((q) => (
           <div key={q.question} className="flex min-w-0 flex-col gap-0.5">
-            <ItemDescription>{q.question}</ItemDescription>
+            <ItemDescription>{splitQuestion(q.question).heading}</ItemDescription>
             <ItemTitle>{item.answers?.[q.question] ?? "No answer"}</ItemTitle>
           </div>
         ))}
@@ -254,6 +265,7 @@ export function QuestionCard({
         {item.questions.length > 1 ? <QuestionnaireProgress /> : null}
         {item.questions.map((q, i) => {
           const c = chosen[i] ?? NOTHING;
+          const { heading, body } = splitQuestion(q.question);
           return (
             <QuestionnaireItem
               key={q.question}
@@ -269,8 +281,16 @@ export function QuestionCard({
                 <Badge variant="secondary" className="me-2 align-middle">
                   {q.header}
                 </Badge>
-                {q.question}
+                {heading}
               </QuestionnaireTitle>
+              {body ? (
+                <QuestionnaireDescription
+                  render={<div />}
+                  className="mt-1.5 max-w-prose text-foreground"
+                >
+                  <Markdown text={body} />
+                </QuestionnaireDescription>
+              ) : null}
               <QuestionnaireChoices>
                 {q.options.map((o) => (
                   <QuestionnaireChoice
@@ -282,8 +302,8 @@ export function QuestionCard({
                   >
                     <span className="font-medium">{o.label}</span>
                     {o.description ? (
-                      <QuestionnaireChoiceDescription>
-                        {o.description}
+                      <QuestionnaireChoiceDescription className={RAISED}>
+                        <Markdown text={o.description} />
                       </QuestionnaireChoiceDescription>
                     ) : null}
                   </QuestionnaireChoice>
@@ -307,7 +327,7 @@ export function QuestionCard({
                       ref={(el) => {
                         boxes.current[i] = el;
                       }}
-                      aria-label={`Other answer to: ${q.question}`}
+                      aria-label={`Other answer to: ${heading}`}
                       placeholder="Your own answer"
                       onFocus={() => {
                         if (!moving.current) chooseOther(i, q.multiSelect);

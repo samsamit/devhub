@@ -36,7 +36,9 @@ export const ROOM_CONTRACT =
   "`to: all` costs every other " +
   "member a turn, so use it only for what everyone needs. Report to the member who asked, " +
   "and to `lead` when your part is done. Take questions and problems to `lead`, who decides " +
-  "whether the user is needed. Write to `user` only to answer a message the user sent you, " +
+  "whether the user is needed; state the decision needed in one line, then what you found, why it " +
+  "matters and links to the files, PR or ticket it concerns, so the lead can ask the user " +
+  "without looking it up. Write to `user` only to answer a message the user sent you, " +
   "with its `replyTo`.";
 
 export const MemberName = z

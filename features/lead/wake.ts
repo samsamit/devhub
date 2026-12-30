@@ -251,7 +251,9 @@ type Item = {
 
 /** What an open request asks, as a report words it. */
 function askText(item: Item): string {
-  if (item.kind === "question") return (item.questions ?? []).map((q) => q.question).join(" ");
+  // A question's first line is its heading, the rest context (T-114): the report gives headings.
+  if (item.kind === "question")
+    return (item.questions ?? []).map((q) => q.question.trim().split("\n")[0]!.trim()).join(" ");
   return cut(`permission to use ${item.toolName}: ${JSON.stringify(item.input ?? {})}`, 300);
 }
 

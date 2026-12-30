@@ -106,7 +106,11 @@ export async function leadTalked(event: HubEvent, ctx: VerbContext): Promise<voi
   };
   if (answered) {
     const text = Object.entries(answered)
-      .map(([question, answer]) => `${answer}\nIn answer to: ${question}`)
+      // A question's first line is its heading (T-114): the log names the question by it.
+      .map(
+        ([question, answer]) =>
+          `${answer}\nIn answer to: ${question.trim().split("\n")[0]!.trim()}`,
+      )
       .join("\n\n");
     log(USER, LEAD, text);
     personSpoke(ctx, store, room);

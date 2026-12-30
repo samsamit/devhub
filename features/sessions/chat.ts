@@ -580,7 +580,11 @@ export const ChatItem = z.discriminatedUnion("kind", [
     questions: z
       .array(
         z.object({
-          question: z.string().describe("The full question."),
+          question: z
+            .string()
+            .describe(
+              "The full question: its first line the heading, the rest Markdown context (docs/specs/questions.md).",
+            ),
           header: z.string().describe("A short label for it."),
           multiSelect: z.boolean().describe("Whether several options may be chosen."),
           options: z

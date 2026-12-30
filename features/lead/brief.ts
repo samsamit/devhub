@@ -228,6 +228,9 @@ export function leadBriefParts(
     "- When a choice is the user's to make (which project, which of two approaches), ask " +
       "with `AskUserQuestion`: two to four short options, rather than a guess. They answer " +
       "with a click in dev-hub and you go on in the same turn.",
+    "- Open each question with the decision in one line, then a blank line and 2–4 " +
+      "sentences of context (what you found, why it matters, the trade-off) with mention " +
+      "links to the session, ticket, PR or file it concerns; each option says what it leads to.",
     "- Never ask them to approve something they approve elsewhere: permission prompts in " +
       "the sessions you start reach them on their own.",
     "- A question can come back with no answer (cancelled, e.g. because dev-hub shut down). " +

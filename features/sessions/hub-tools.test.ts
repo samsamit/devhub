@@ -17,6 +17,7 @@ import { z } from "zod";
 import { createFakeQuery } from "./fake-sdk.ts";
 import { bindRefusal, profileToolVerbs, sessionToolVerbs, toolName } from "./hub-tools.ts";
 import { createSessionsFeature } from "./manifest.ts";
+import { QUESTION_GUIDE } from "./question.ts";
 
 const PROJECT = { id: "p1", name: "repo", path: "/work/repo", addedAt: "2026-01-01T00:00:00Z" };
 
@@ -81,9 +82,9 @@ async function startSession() {
   const events: HubEvent[] = [];
   bus.subscribe((e) => events.push(e));
   const ctx = createVerbContext({ registry, db, bus });
-  const begin = async (projectId: string, prompt: string) =>
+  const begin = async (projectId: string, prompt: string, more: Record<string, unknown> = {}) =>
     (
-      (await ctx.call!("sessions.start", { projectId, prompt })) as {
+      (await ctx.call!("sessions.start", { projectId, prompt, ...more })) as {
         session: { id: string; projectId: string };
       }
     ).session;
@@ -117,6 +118,14 @@ describe("dev-hub tools in a session", () => {
     expect(MENTION_GUIDE).toContain("[#12 a.ts:10-24](devhub:pr/12/src/a.ts:L10-L24?commit=<sha>)");
     expect(MENTION_GUIDE).toContain("&side=base");
     expect(MENTION_GUIDE).toContain("pulls.fileAt");
+  });
+
+  it("tells a session that may ask the user how a question reads, and not one that may not (T-114)", async () => {
+    const { run, begin, fake } = await startSession();
+    expect((await toolsOf(run)).client.getInstructions()).toContain(QUESTION_GUIDE);
+    await begin("p1", "Hi", { contact: "permissions" });
+    const quiet = await toolsOf(fake.runs.at(-1)!);
+    expect(quiet.client.getInstructions()).not.toContain(QUESTION_GUIDE);
   });
 
   it("launches every session with the devhub server and its tools pre-allowed", async () => {
@@ -354,6 +363,9 @@ describe("a session with a profile", () => {
       return tools.filter((t) => t._meta?.["anthropic/alwaysLoad"] === true).map((t) => t.name);
     };
     const all = await startProfiled();
+    // Without askUser it can't ask, so it isn't told how a question reads (T-114).
+    const quiet = await toolsOf((await startProfiled()).run);
+    expect(quiet.client.getInstructions()).not.toContain(QUESTION_GUIDE);
     expect(await loaded(all.run)).toEqual(expect.arrayContaining(["keeper_scope", "keeper_write"]));
 
     const some = await startProfiled({ ...profile, upFront: ["keeper.write"] });
@@ -364,6 +376,7 @@ describe("a session with a profile", () => {
   it("with askUser, offers AskUserQuestion alone and asks the user with it", async () => {
     const { run, ctx, session, events } = await startProfiled({ ...profile, askUser: true });
     expect(run.options.tools).toEqual(["AskUserQuestion"]);
+    expect((await toolsOf(run)).client.getInstructions()).toContain(QUESTION_GUIDE);
     expect(run.options.settings).toEqual({ autoMemoryEnabled: false });
     // Pre-allowed, it would skip canUseTool and return with no answers.
     expect(run.options.allowedTools).toBeUndefined();

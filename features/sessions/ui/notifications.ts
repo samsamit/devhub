@@ -21,6 +21,7 @@
 import { callVerb, layoutStore, openedByAgent, openView, type PaneId } from "@dev-hub/core/client";
 import { useSyncExternalStore } from "react";
 import type { ChatItem, SessionSummary } from "../chat.ts";
+import { splitQuestion } from "../question.ts";
 import { showsUnread } from "./unread.ts";
 
 export type NoticeKind = "waiting" | "finished" | "error";
@@ -193,7 +194,8 @@ export function needText(kind: NoticeKind, items: readonly ChatItem[] = []): str
       return `Asks to use ${item.toolName}.`;
     }
     if (item?.kind === "question" && item.status === "pending") {
-      return `Asks: ${item.questions[0]?.question ?? "a question"}`;
+      const first = item.questions[0];
+      return `Asks: ${first ? splitQuestion(first.question).heading : "a question"}`;
     }
   }
   return "Needs you: a permission or a question.";

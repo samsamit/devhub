@@ -7,7 +7,7 @@ import { layoutStore, setMentions } from "@dev-hub/core/client";
 import { Markdown } from "@dev-hub/core/ui";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { sessionsMentions } from "./mentions.tsx";
+import { asks, sessionsMentions } from "./mentions.tsx";
 import { cardFor } from "./NeedsYou.tsx";
 
 const callVerb = vi.hoisted(() => vi.fn());
@@ -41,6 +41,17 @@ describe("which card a request opens on", () => {
     expect(cardFor("s1", ["s0/r1", "s1/waiting", "s1/r2", "s1/r3"])).toBe("s1/r2");
     expect(cardFor("s1", ["s1/waiting"])).toBe("s1/waiting");
     expect(cardFor("s9", ["s1/r2"])).toBeNull();
+  });
+});
+
+describe("what a request asks, in a line", () => {
+  it("is a question's heading, its first line (T-114)", () => {
+    const question = (questions: { question: string }[]) =>
+      ({ kind: "question", questions }) as unknown as Parameters<typeof asks>[0];
+    expect(asks(question([{ question: "Merge the acme fix?\n\nIts tests pass." }]))).toBe(
+      "Merge the acme fix?",
+    );
+    expect(asks(question([]))).toBe("A question");
   });
 });
 

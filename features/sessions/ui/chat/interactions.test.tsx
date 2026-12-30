@@ -338,6 +338,44 @@ describe("QuestionCard", () => {
     expect(onDecline).toHaveBeenCalledTimes(2);
   });
 
+  // T-114: a question's first line is its heading; the rest is a Markdown body of context.
+  it("shows the first line as the heading and renders the body and option descriptions as Markdown", () => {
+    const text =
+      "Merge the acme fix before the release?\n\nThe fix touches **billing**; see [the run](https://example.com/run/1).";
+    const onAnswer = vi.fn();
+    const { container } = render(
+      <QuestionCard
+        item={{
+          ...question,
+          questions: [
+            {
+              question: text,
+              header: "Release",
+              multiSelect: false,
+              options: [
+                {
+                  label: "Merge",
+                  description: "Ships with [the notes](https://example.com/notes)",
+                },
+                { label: "Wait", description: "Holds the release" },
+              ],
+            },
+          ],
+        }}
+        onAnswer={onAnswer}
+      />,
+    );
+    const legend = container.querySelector("legend")!;
+    expect(legend.textContent).toBe("ReleaseMerge the acme fix before the release?");
+    expect(container.querySelector("strong")?.textContent).toBe("billing");
+    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["https://example.com/run/1", "https://example.com/notes"]);
+    fireEvent.click(screen.getByRole("radio", { name: /Merge/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    // The answer stays keyed by the whole question, as the SDK asked it.
+    expect(onAnswer).toHaveBeenCalledWith("req-2", { [text]: "Merge" });
+  });
+
   it("shows a declined question as declined", () => {
     render(
       <QuestionCard item={{ ...question, status: "answered", answers: null }} onAnswer={vi.fn()} />,

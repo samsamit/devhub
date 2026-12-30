@@ -2025,12 +2025,12 @@ describe.skipIf(!roomsInstalled)("rooms", () => {
       h.db
         .prepare("UPDATE rooms_rooms SET status = 'paused', since_person = 3 WHERE id = ?")
         .run(room.id);
-      const { asked, requestId } = await ask("Which way?");
+      const { asked, requestId } = await ask("Which way?\n\nTwo designs.");
       await h.call("sessions.answer", {
         id: lead,
         requestId,
         decision: "allow",
-        answers: { "Which way?": "Step back and look at the whole" },
+        answers: { "Which way?\n\nTwo designs.": "Step back and look at the whole" },
       });
       await asked;
       run.push(sdk.assistant("m2", [sdk.text("Seen as a whole, build the small one.")]));

@@ -21,6 +21,7 @@ import { askingStore, holdSessionsList, projectNamesStore, sessionsStore } from 
 import { openNeedsYouAt } from "./NeedsYou.tsx";
 import { providersStore, useProvidersLoad } from "./providers-data.ts";
 import type { RequestItem } from "./queue.ts";
+import { splitQuestion } from "../question.ts";
 import { statusLabel } from "./status.tsx";
 
 const UUID = /(?<![\w-])[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![\w-])/i;
@@ -87,7 +88,8 @@ function SessionChip({ target, label, exact }: MentionProps) {
 export function asks(request: RequestItem | undefined): string {
   if (!request) return "";
   if (request.kind === "permission") return ask(request);
-  return request.questions[0]?.question ?? "A question";
+  const first = request.questions[0];
+  return first ? splitQuestion(first.question).heading : "A question";
 }
 
 function RequestChip({ target, label }: MentionProps) {

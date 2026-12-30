@@ -594,12 +594,23 @@ async function seed() {
   void run.ask("AskUserQuestion", {
     questions: [
       {
-        question: "Move the staging database with the cluster, or keep it in eu-west-1?",
+        // A heading line, then Markdown context with links (T-114, docs/specs/questions.md).
+        question:
+          "Move the staging database with the cluster, or keep it in eu-west-1?\n\n" +
+          "The cluster plan in `stacks/staging/main.tf` moves every node to eu-north-1. " +
+          "The database is the one piece that needs a **write freeze** to move; left " +
+          "behind, every query crosses regions. See the [region guide](https://example.com/acme/regions).",
         header: "Database",
         multiSelect: false,
         options: [
-          { label: "Move it", description: "One region, a short write freeze" },
-          { label: "Keep it", description: "No freeze, cross-region latency" },
+          {
+            label: "Move it",
+            description: "One region, a **short write freeze** (about 20 minutes)",
+          },
+          {
+            label: "Keep it",
+            description: "No freeze; adds [cross-region latency](https://example.com/acme/latency)",
+          },
         ],
       },
     ],

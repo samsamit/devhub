@@ -254,7 +254,10 @@ describe("which status changes make a report", () => {
     const b = h.delegate(lead, "p2", "Ask");
     const c = h.delegate(lead, "p1", "Fail");
     h.items.set(a, [{ kind: "assistant", text: "Updated the changelog." }]);
-    h.items.set(b, [{ kind: "question", status: "pending", questions: [{ question: "Which?" }] }]);
+    // A report gives a question's heading, its first line (T-114).
+    h.items.set(b, [
+      { kind: "question", status: "pending", questions: [{ question: "Which?\n\nTwo ways." }] },
+    ]);
     h.items.set(c, [{ kind: "system", text: "Claude Code exited." }]);
     h.move(a, "idle");
     h.move(b, "waiting");
@@ -269,6 +272,7 @@ describe("which status changes make a report", () => {
     expect(text).toContain(
       `"Ask" (session ${b}, project api): asks the person (still waiting): Which?`,
     );
+    expect(text).not.toContain("Two ways.");
     expect(text).toContain(`"Fail" (session ${c}, project app): failed: Claude Code exited.`);
     expect(text).toContain("Go on only with what they already asked for");
     expect(h.wakes()[0]!.id).toBe(lead);

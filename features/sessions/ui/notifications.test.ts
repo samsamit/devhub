@@ -248,7 +248,10 @@ describe("needText", () => {
       at: "t",
       kind: "question",
       requestId: "r",
-      questions: [{ question: "Which file?", header: "File", multiSelect: false, options: [] }],
+      // A question's heading is its first line (T-114); the body stays on the card.
+      questions: [
+        { question: "Which file?\n\nTwo match.", header: "File", multiSelect: false, options: [] },
+      ],
       status: "pending",
       answers: null,
     };

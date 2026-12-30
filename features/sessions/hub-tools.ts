@@ -36,7 +36,8 @@ import {
 } from "@dev-hub/core";
 import { createSdkMcpServer, tool, type McpServerConfig } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import type { BoundVerb, SessionProfile, SessionRole } from "./chat.ts";
+import type { BoundVerb, Contact, SessionProfile, SessionRole } from "./chat.ts";
+import { QUESTION_GUIDE } from "./question.ts";
 
 export const HUB_SERVER = "devhub";
 
@@ -336,7 +337,7 @@ export const toolsMakeup = (specs: readonly HubToolSpec[]): AgentTool[] =>
  */
 export function hubTools(
   ctx: VerbContext,
-  session: { id: string; projectId: string },
+  session: { id: string; projectId: string; contact?: Contact },
   projectOfSession: (id: string) => string | undefined,
   profile: SessionProfile | null = null,
   boundVerbs: readonly BoundVerb[] = [],
@@ -410,6 +411,10 @@ export function hubTools(
       },
     ),
   );
+  // A session that may ask the user learns how a question reads on dev-hub's card (T-114).
+  // A session that may only ask for permissions has no AskUserQuestion, profile or not.
+  const asks = (profile ? profile.askUser : true) && session.contact !== "permissions";
+  const asking = asks ? ` ${QUESTION_GUIDE}` : "";
   const server = createSdkMcpServer({
     name: HUB_SERVER,
     version: "0.1.0",
@@ -418,12 +423,13 @@ export function hubTools(
     instructions: profile
       ? `This conversation is dev-hub session ${session.id}. These tools are dev-hub's verbs, ` +
         "kept to the projects the user lets this session reach. " +
-        MENTION_GUIDE
+        MENTION_GUIDE +
+        asking
       : `This conversation is dev-hub session ${session.id} in project ${session.projectId}; ` +
         "the user is watching it in dev-hub's center pane. Subagents you start become its " +
         `subsessions (sessions_list: parentId ${session.id}). To show the user a session, ` +
         'subsession or other view, call hub_openView (kind "session", params { id }) and it ' +
-        `opens in the right pane. ${MENTION_GUIDE}` +
+        `opens in the right pane. ${MENTION_GUIDE}${asking}` +
         (agentRef?.key === PROJECT_SESSIONS.key
           ? ` ${switchedOffNote(ctx.db, agent.verbs())}`
           : ""),

@@ -10,13 +10,14 @@ import type { Candidate } from "../contract.ts";
 import { CandidateCard } from "./CandidateCard.tsx";
 import { applyCandidate, candidateStore, entryStore, recruiterState } from "./data.ts";
 import { HiringGuide } from "./HiringGuide.tsx";
-import { openView } from "@dev-hub/core/client";
+import { getSettings, openSettings, openView, treeExpansion } from "@dev-hub/core/client";
 import type { ThreadEntry } from "../contract.ts";
 import { HiringRow } from "./HiringRow.tsx";
 import { candidatesContext, chatPins, focusRecruiterChat, storedPins } from "./chat.ts";
 import { MessageNote } from "./MessageNote.tsx";
 import { RecruiterView } from "./RecruiterChat.tsx";
-import { HiringView } from "./HiringView.tsx";
+import { HIRED_SECTION, HiringView } from "./HiringView.tsx";
+import { ProjectHirings } from "./ProjectHirings.tsx";
 import { candidatesKind, DeckCandidate, waitingOf } from "./needs-you.tsx";
 import { fromItems } from "@dev-hub/core/client";
 
@@ -91,6 +92,7 @@ afterEach(() => {
   entryStore.reset(fromItems([], (e: ThreadEntry) => e.id));
   recruiterState.set(undefined);
   vi.mocked(openView).mockClear();
+  treeExpansion.forget([HIRED_SECTION]);
 });
 
 const entry = (over: Partial<ThreadEntry> = {}): ThreadEntry => ({
@@ -280,6 +282,58 @@ describe("the Hirings page", () => {
     fireEvent.click(hire());
     await waitFor(() => expect(hireCall()).toMatchObject({ revision: 1 }));
     expect(hireCall()).not.toHaveProperty("content");
+  });
+});
+
+describe("the Hirings page's Hired section (T-108)", () => {
+  const twoHired = async () => {
+    hub.verbs.set("hiring.list", async () => ({
+      candidates: [
+        candidate(),
+        candidate({ id: "c2", name: "tester", status: "hired", hiredAs: "dev-hub:tester" }),
+        candidate({ id: "c3", name: "writer", status: "hired", hiredAs: "dev-hub:writer" }),
+      ],
+    }));
+  };
+  const hiredToggle = () => screen.getByRole("button", { name: /Hired · 2/ });
+
+  it("starts collapsed, still lists the hired candidate on screen, and remembers the toggle", async () => {
+    await twoHired();
+    const { unmount } = render(<HiringView params={{ id: "c2" }} pane="center" />);
+    expect(await screen.findByRole("button", { name: /Hired · 2/ })).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "Candidates" });
+    expect(hiredToggle().getAttribute("aria-expanded")).toBe("false");
+    expect(within(nav).getByText("tester")).toBeTruthy();
+    expect(within(nav).queryByText("writer")).toBeNull();
+    fireEvent.click(hiredToggle());
+    expect(within(nav).getByText("writer")).toBeTruthy();
+    unmount();
+    render(<HiringView params={{ id: "c1" }} pane="center" />);
+    expect(hiredToggle().getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("Project settings → Hiring candidates (T-108)", () => {
+  it("lists only this project's candidates, and each opens on the Hirings page", async () => {
+    hub.verbs.set("hiring.list", async () => ({
+      candidates: [
+        candidate({ id: "c2", name: "tester", status: "hired", hiredAs: "dev-hub:tester" }),
+        candidate({ createdAt: "2026-12-01T10:00:00.000Z" }),
+        candidate({ id: "c9", name: "elsewhere", projectId: "p2" }),
+      ],
+    }));
+    openSettings();
+    render(<ProjectHirings project="p1" />);
+    fireEvent.click(await screen.findByRole("button", { name: /tester/ }));
+    // Waiting first, though older; another project's candidate not at all.
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      "builderWaiting for you",
+      "testerHired",
+    ]);
+    expect(openView).toHaveBeenLastCalledWith({ kind: "hiring", params: { id: "c2" } }, "center");
+    expect(getSettings().open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Open Hirings" }));
+    expect(openView).toHaveBeenLastCalledWith({ kind: "hiring", params: {} }, "center");
   });
 });
 

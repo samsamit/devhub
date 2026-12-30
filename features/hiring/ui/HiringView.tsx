@@ -5,9 +5,10 @@
 // agent already hired, a diff against that agent's file. Hire and Decline are
 // the person's verbs. The hire names the revision and the current file shown
 // here, so a revision that arrives meanwhile is never hired unseen. Its header,
-// and each waiting candidate, open the chat with the recruiter (T-54).
+// and each waiting candidate, open the chat with the recruiter (T-54). The
+// Hired group starts collapsed and keeps the person's toggle (T-108).
 
-import { errorText, openView, type PaneId } from "@dev-hub/core/client";
+import { errorText, openView, useTreeExpanded, type PaneId } from "@dev-hub/core/client";
 import {
   Alert,
   AlertAction,
@@ -35,7 +36,8 @@ import {
   TabsTrigger,
   cn,
 } from "@dev-hub/core/ui";
-import { useEffect, useState } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
 import { asksOf, parseAgent } from "../candidate.ts";
 import type { Candidate, Destination } from "../contract.ts";
 import { DeclineDialog, destinationLabel, STATUS } from "./actions.tsx";
@@ -61,6 +63,9 @@ const GROUPS: { status: Candidate["status"]; title: string }[] = [
   { status: "hired", title: "Hired" },
   { status: "declined", title: "Declined" },
 ];
+
+/** The remembered open state of the Hired group (core's expansion store, per browser). */
+export const HIRED_SECTION = "hiring.hired";
 
 export function HiringView({ params, pane }: { params: Record<string, string>; pane: PaneId }) {
   const load = useHiringLoad();
@@ -123,35 +128,25 @@ export function HiringView({ params, pane }: { params: Record<string, string>; p
           {GROUPS.map(({ status, title }) => {
             const group = candidates.filter((c) => c.status === status);
             if (group.length === 0) return null;
+            const rows = (list: Candidate[]) =>
+              list.map((c) => (
+                <CandidateRow
+                  key={c.id}
+                  candidate={c}
+                  project={projects.get(c.projectId)}
+                  selected={c.id === selectedId}
+                  onSelect={() => select(c.id)}
+                />
+              ));
+            if (status === "hired") {
+              return <HiredGroup key={status} group={group} selectedId={selectedId} rows={rows} />;
+            }
             return (
               <section key={status} className="flex flex-col gap-0.5">
                 <h3 className="px-2 text-xs font-medium text-muted-foreground">
                   {title} · {group.length}
                 </h3>
-                {group.map((c) => (
-                  <Button
-                    key={c.id}
-                    variant="ghost"
-                    size="sm"
-                    aria-current={c.id === selectedId ? "true" : undefined}
-                    className={cn(
-                      "h-auto w-full flex-col items-start gap-0 px-2 py-1.5 text-start font-normal",
-                      c.id === selectedId && "bg-accent",
-                    )}
-                    onClick={() => select(c.id)}
-                  >
-                    <span className="w-full truncate text-sm" title={c.name}>
-                      {c.name}
-                    </span>
-                    <span
-                      className="w-full truncate text-xs text-muted-foreground"
-                      title={projects.get(c.projectId)}
-                    >
-                      {projects.get(c.projectId) ?? "A removed project"}
-                      {c.asks.length > 0 ? ` · asks for ${c.asks.length}` : ""}
-                    </span>
-                  </Button>
-                ))}
+                {rows(group)}
               </section>
             );
           })}
@@ -163,6 +158,74 @@ export function HiringView({ params, pane }: { params: Record<string, string>; p
         </div>
       </div>
     </div>
+  );
+}
+
+// Hired grows with every hire and is rarely looked at: closed until the person
+// opens it, but the candidate on screen keeps its row so the list shows where it is.
+function HiredGroup({
+  group,
+  selectedId,
+  rows,
+}: {
+  group: Candidate[];
+  selectedId: string;
+  rows: (list: Candidate[]) => ReactNode;
+}) {
+  const [open, setOpen] = useTreeExpanded(HIRED_SECTION, false);
+  // A plain toggle, not a Collapsible: the selected row shows even while closed.
+  return (
+    <section className="flex flex-col gap-0.5">
+      <h3>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-expanded={open}
+          aria-controls="hiring-hired-rows"
+          onClick={() => setOpen(!open)}
+          className="group w-full justify-start gap-1 px-2 text-xs font-medium text-muted-foreground aria-expanded:bg-transparent aria-expanded:text-muted-foreground aria-expanded:hover:bg-muted"
+        >
+          Hired · {group.length}
+          <ChevronRightIcon className="transition-transform group-aria-expanded:rotate-90" />
+        </Button>
+      </h3>
+      <div id="hiring-hired-rows" className="flex flex-col gap-0.5">
+        {rows(open ? group : group.filter((c) => c.id === selectedId))}
+      </div>
+    </section>
+  );
+}
+
+function CandidateRow({
+  candidate: c,
+  project,
+  selected,
+  onSelect,
+}: {
+  candidate: Candidate;
+  project: string | undefined;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-current={selected ? "true" : undefined}
+      className={cn(
+        "h-auto w-full flex-col items-start gap-0 px-2 py-1.5 text-start font-normal",
+        selected && "bg-accent",
+      )}
+      onClick={onSelect}
+    >
+      <span className="w-full truncate text-sm" title={c.name}>
+        {c.name}
+      </span>
+      <span className="w-full truncate text-xs text-muted-foreground" title={project}>
+        {project ?? "A removed project"}
+        {c.asks.length > 0 ? ` · asks for ${c.asks.length}` : ""}
+      </span>
+    </Button>
   );
 }
 

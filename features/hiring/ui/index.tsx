@@ -1,7 +1,8 @@
 // Hiring in the shell: the `hiring` view (the Hirings page), reached from
 // Settings → Agents (an entry that opens the view in the center, like the
-// harness), from the sidebar's top row while candidates wait, and from the
-// hiring card a chat shows under each hiring.propose or hiring.update call.
+// harness), a project's settings (Agents → Hiring candidates, T-108), the "Show
+// hirings" command, the sidebar's top row only while candidates wait, and
+// the hiring card a chat shows under each hiring.propose or hiring.update call.
 // Every waiting candidate is also a card in Needs you (T-37). "Chat with
 // recruiter" opens the recruiter's session with the candidate pinned (T-54).
 
@@ -14,6 +15,7 @@ import { HiringGuide } from "./HiringGuide.tsx";
 import { HiringView } from "./HiringView.tsx";
 import { candidatesContext } from "./chat.ts";
 import { MessageNote } from "./MessageNote.tsx";
+import { ProjectHirings } from "./ProjectHirings.tsx";
 import { RECRUITER_VIEW, RecruiterView } from "./RecruiterChat.tsx";
 import { candidatesKind } from "./needs-you.tsx";
 
@@ -42,6 +44,16 @@ export default defineFeatureUi({
       icon: BookOpenCheckIcon,
       keywords: ["recruiter", "hire", "rules", "least privilege", "guide"],
       Page: HiringGuide,
+    },
+  ],
+  projectSettings: [
+    {
+      id: "hiring.project",
+      title: "Hiring candidates",
+      group: "Agents",
+      order: 30,
+      icon: UserPlusIcon,
+      Part: ProjectHirings,
     },
   ],
   views: [

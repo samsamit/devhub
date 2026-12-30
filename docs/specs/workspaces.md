@@ -143,7 +143,10 @@ Only the `dirty` check is skipped; the unpushed-commits and process checks stay.
   included, ignored ones not.
 - **Merged**: `git merge-base --is-ancestor <branch> <base>` in the project
   folder (custom: unknown, so removal is offered once the ticket is done).
-  It is git's alone: a squash merge stays "not merged" here.
+  It is git's alone: a squash merge of several commits stays "not merged" here.
+  A branch whose commits are all in the base as the same patches (`git cherry`,
+  no merge among them) counts too: branch sync may have rebased local main
+  since (ADR 0020).
 - **Pull** and **mergeOk** (T-84, ADR 0018): `pull` is the state of the
   ticket's PR on the workspace's branch (only that branch's) (`merged`, `closed`, `open`, `draft`,
   `none`; null with pulls off), by one `pulls.forProject` per list. `mergeOk`

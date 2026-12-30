@@ -242,7 +242,8 @@ it). The way in was missing.
 - **The kinds today.** Rooms: every proposal (status proposed), in every
   project, by when it was proposed. Hiring: every waiting candidate.
   Workspaces: every workspace a trigger would remove but for its uncommitted
-  changes (`workspace-cleanup-ask.md` 2.6). A permission or a question stays the sessions' own, as before.
+  changes (`workspace-cleanup-ask.md` 2.6). Sync: each project's branch sync that is
+  blocked and waits for the person (`branch-sync.md` 6). A permission or a question stays the sessions' own, as before.
 - **The deck.** Items join the requests by `since` (keys `@<kind>/<id>`); the
   To review cards stay last. Their card is the kind's: a proposal shows its
   title, project, linked ticket (the tickets feature's `room` badge, plain

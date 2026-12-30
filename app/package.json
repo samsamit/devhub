@@ -18,6 +18,7 @@
     "@dev-hub/feature-scripts": "workspace:*",
     "@dev-hub/feature-sessions": "workspace:*",
     "@dev-hub/feature-settings": "workspace:*",
+    "@dev-hub/feature-sync": "workspace:*",
     "@dev-hub/feature-tickets": "workspace:*",
     "@dev-hub/feature-triggers": "workspace:*",
     "@dev-hub/feature-workspaces": "workspace:*"

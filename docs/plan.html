@@ -524,7 +524,7 @@ td.how { color: var(--ink-soft); }
           </ul>
         </div>
         <div class="col v1">
-          <div class="col-head"><h3>Next: layers 2–4</h3><span class="count">31 items</span></div>
+          <div class="col-head"><h3>Next: layers 2–4</h3><span class="count">32 items</span></div>
           <ul>
             <li>Read-only harness view: skills, agents, rules, merged settings and where each comes from <b>(built 2026-11-20, <code>b830642</code>; redesigned 2026-11-23, <code>f0a38b3</code>, <code>8265336</code>, <code>5f25509</code>)</b></li>
             <li>Create and edit harness files <b>(built 2026-11-20, <code>a656b8d</code>)</b></li>
@@ -564,6 +564,7 @@ td.how { color: var(--ink-soft); }
             <li>Rooms: one chat with the lead (T-81) <b>(asked 2026-12-15, built 2026-12-15)</b>: the room lead is the person's only contact; members answer only the person's own messages to them, and permission prompts come through the room. The room view becomes one chat with crew work folded into lines and a composer that defaults to the lead; a room is one line in the sidebar. Spec: <a href="specs/room-one-chat.md">docs/specs/room-one-chat.md</a></li>
             <li>Scripts folder (T-85) <b>(asked 2026-12-15, built 2026-12-15)</b>: the commands dev-hub runs for the person (workspace adapters, trigger scripts, an editor wrapper) live in <code>$DEV_HUB_HOME/scripts</code> by default; Settings → Scripts lists each file, what uses it and its pin state, re-pins, opens, reveals, moves an outside script in and writes starting files. Agents may write drafts there, never pin or set them. Spec: <a href="specs/scripts.md">docs/specs/scripts.md</a></li>
             <li>Provider limits and pace (T-89) <b>(asked 2026-12-15, built 2026-12-15)</b>: both plan windows show for every provider and login, setup-tokens too, read from each turn's events and merged with the usage request, the newer reading winning; the provider hover says where each window lands at its reset at this pace, and when it runs out. Spec: <a href="specs/providers.md">docs/specs/providers.md</a> (section 2)</li>
+            <li>Branch sync (T-93) <b>(asked 2026-12-16, built 2026-12-16)</b>: a switch per project by which dev-hub keeps its main branch up to date with the remote: it fetches on an interval and moves the local branch only when nothing can be lost, never pushes, and puts what blocks it to the person in Needs you or to an agent session. Off until the person switches it on. Spec: <a href="specs/branch-sync.md">docs/specs/branch-sync.md</a>, ADR: <a href="adr/0020-branch-sync.md">0020</a></li>
           </ul>
         </div>
         <div class="col later">

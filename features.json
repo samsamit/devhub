@@ -1,1 +1,1 @@
-{ "enabled": ["projects", "sessions", "harness", "library", "settings", "scripts"] }
+{ "enabled": ["projects", "sessions", "harness", "library", "settings", "scripts", "sync"] }

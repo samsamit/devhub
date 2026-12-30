@@ -69,6 +69,9 @@ importers:
       '@dev-hub/feature-settings':
         specifier: workspace:*
         version: link:../features/settings
+      '@dev-hub/feature-sync':
+        specifier: workspace:*
+        version: link:../features/sync
       '@dev-hub/feature-tickets':
         specifier: workspace:*
         version: link:../features/tickets
@@ -586,6 +589,37 @@ importers:
         version: 19.3.1(react@19.3.1)
 
   features/settings:
+    dependencies:
+      '@dev-hub/core':
+        specifier: workspace:*
+        version: link:../../core
+      lucide-react:
+        specifier: 1.75.0
+        version: 1.75.0(@types/react@19.3.0)(react@19.3.1)
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+
+  features/sync:
     dependencies:
       '@dev-hub/core':
         specifier: workspace:*

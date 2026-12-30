@@ -135,6 +135,14 @@ PreToolUse hook refuses every `mcp__devhub__*` call it answers. A feature is don
 when the lead can use it: its verbs are registered and its manifest describes
 them well enough for the lead to understand.
 
+## Branch sync: the one place dev-hub moves a person's branch (ADR 0020)
+
+`features/sync` (`docs/specs/branch-sync.md`) keeps a project's main branch in
+step with its remote while the person has it on for the project. It fetches and
+moves the local branch only by a checked, prepared ref transaction
+(`features/sync/move.ts`); it never pushes, stashes, resets or runs a checkout
+or merge in the folder. Keep any new git step of it to that rule.
+
 ## Claude Code's pieces only (P1)
 
 dev-hub maps every concept onto a Claude Code file or feature: projects are

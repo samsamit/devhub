@@ -1,5 +1,5 @@
 ---
-status: accepted 2026-12-14 (T-55), approved by the person; amended by ADR 0018 (T-84): a merged PR counts as merged, and the person may discard changes with one click
+status: accepted 2026-12-14 (T-55), approved by the person; amended by ADR 0018 (T-84): a merged PR counts as merged, and the person may discard changes with one click; amended by ADR 0020 (T-93): the same commits under other hashes count as merged
 ---
 
 # Automatic workspace removal, only with the person's approval

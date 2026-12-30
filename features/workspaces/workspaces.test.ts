@@ -555,6 +555,36 @@ it("lists changes, merged and ready", async () => {
   expect(w).toMatchObject({ changes: 1, ready: false });
 });
 
+it("still reads a merged branch as merged once local main was rebased on its remote (ADR 0020)", async () => {
+  await verb("setSetting", { projectId: "p1", kind: "worktree" });
+  const { workspace } = await ensure();
+  for (const name of ["a", "b"]) {
+    writeFileSync(join(workspace!.path, name), name);
+    sh(workspace!.path, "add", ".");
+    sh(workspace!.path, "commit", "-q", "-m", name);
+  }
+  // A merge main has is none of the branch's own.
+  sh(root, "switch", "-q", "-c", "pr");
+  sh(root, "commit", "-q", "--allow-empty", "-m", "pr");
+  sh(root, "switch", "-q", "main");
+  sh(root, "merge", "-q", "--no-ff", "-m", "Merge the PR", "pr");
+  sh(workspace!.path, "rebase", "-q", "main");
+  // Main has the first commit only, under another hash.
+  writeFileSync(join(root, "theirs"), "theirs");
+  sh(root, "add", "theirs");
+  sh(root, "commit", "-q", "-m", "theirs");
+  sh(root, "cherry-pick", `${workspace!.branch}~1`);
+  expect((await list())[0]).toMatchObject({ merged: false });
+  sh(root, "cherry-pick", workspace!.branch!);
+  expect((await list())[0]).toMatchObject({ merged: true, mergeOk: true });
+  // What only a merge of its own holds shows in no patch: never called merged.
+  sh(workspace!.path, "merge", "-q", "--no-ff", "--no-commit", "main");
+  writeFileSync(join(workspace!.path, "only-here"), "work");
+  sh(workspace!.path, "add", ".");
+  sh(workspace!.path, "commit", "-q", "-m", "merge");
+  expect((await list())[0]).toMatchObject({ merged: false, mergeOk: false });
+});
+
 it("uses a custom command's create, status and remove, inside the project only", async () => {
   const log = join(root, "..", `custom-${Date.now()}.log`);
   const cmd = script(

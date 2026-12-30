@@ -23,13 +23,16 @@ export const KEPT_ENV = ["PATH", "HOME", "LANG", "TMPDIR"] as const;
 /** Why a command gave no answer: it couldn't start, took too long or said too much. */
 export class CommandError extends Error {}
 
-/** The process groups of the commands running now; killed when dev-hub exits, so none outlives it. */
-const running = new Set<number>();
+/**
+ * The process groups of the commands running now and the signal that ends each; killed when dev-hub
+ * exits, so none outlives it.
+ */
+const running = new Map<number, "SIGKILL" | "SIGTERM">();
 let hooked = false;
 const killAll = () => {
-  for (const pid of running) {
+  for (const [pid, signal] of running) {
     try {
-      process.kill(-pid, "SIGKILL");
+      process.kill(-pid, signal);
     } catch {
       // Gone already.
     }
@@ -46,6 +49,11 @@ export type CommandRun = {
   stdin?: string;
   timeoutMs?: number;
   maxBytes?: number;
+  /**
+   * For a command that cleans up when asked to end (git removes its lock files): it gets SIGTERM and
+   * this long before SIGKILL; when dev-hub exits, SIGTERM only.
+   */
+  graceMs?: number;
   /** Folders whose programs the command must not find: PATH entries under them (or relative) are dropped. */
   notUnder?: readonly string[];
 };
@@ -133,7 +141,7 @@ export function runPersonCommand(run: CommandRun): Promise<CommandResult> {
       detached: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
-    if (child.pid) running.add(child.pid);
+    if (child.pid) running.set(child.pid, run.graceMs ? "SIGTERM" : "SIGKILL");
     if (!hooked) {
       hooked = true;
       process.once("exit", killAll);
@@ -142,13 +150,20 @@ export function runPersonCommand(run: CommandRun): Promise<CommandResult> {
     let size = 0;
     let err = "";
     let why: string | null = null;
+    let last: ReturnType<typeof setTimeout> | undefined;
+    const signal = (name: "SIGKILL" | "SIGTERM") => {
+      try {
+        if (child.pid) process.kill(-child.pid, name);
+      } catch {
+        child.kill(name);
+      }
+    };
     const kill = (reason: string) => {
       why ??= reason;
-      try {
-        if (child.pid) process.kill(-child.pid, "SIGKILL");
-      } catch {
-        child.kill("SIGKILL");
-      }
+      if (!run.graceMs) return signal("SIGKILL");
+      if (last) return;
+      signal("SIGTERM");
+      last = setTimeout(() => signal("SIGKILL"), run.graceMs);
     };
     const timer = setTimeout(
       () => kill(`the command took longer than ${timeoutMs / 1000} seconds`),
@@ -169,6 +184,7 @@ export function runPersonCommand(run: CommandRun): Promise<CommandResult> {
     });
     child.on("close", (code) => {
       clearTimeout(timer);
+      clearTimeout(last);
       if (child.pid) running.delete(child.pid);
       if (why) return reject(new CommandError(why));
       resolve({ code, stdout: Buffer.concat(out).toString("utf8"), stderr: err });

@@ -103,6 +103,7 @@ describe("features", () => {
       "projects.setEditor",
       "schedules.update",
       "sessions.setStartMode",
+      "sync.setSetting",
       "workspaces.setSetting",
     ];
     const registry = createRegistry(await runnableFeatures());

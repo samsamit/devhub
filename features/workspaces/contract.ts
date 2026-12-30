@@ -102,8 +102,9 @@ export const CheckedWorkspace = Workspace.extend({
   mergeOk: z
     .boolean()
     .describe(
-      "What requireMerged accepts: no commits of its own, its branch merged into the base, or " +
-        "its pull request merged (a squash merge leaves the commits out of the base).",
+      "What requireMerged accepts: no commits of its own, its branch merged into the base (by its " +
+        "commits, or by the same changes under other hashes after a rebase), or its pull request " +
+        "merged (a squash of several commits leaves them out of the base).",
     ),
   ticket: z
     .object({

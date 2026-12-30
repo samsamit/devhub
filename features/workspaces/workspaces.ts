@@ -26,6 +26,7 @@ import {
   runPersonCommand,
   VerbFailure,
   type VerbContext,
+  takenCommits,
 } from "@dev-hub/core";
 import type { Ask, CheckedWorkspace, Command, Setting, Status, Workspace } from "./contract.ts";
 import {
@@ -157,7 +158,12 @@ export async function ticketOf(
  */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 
-type GitOptions = { env?: Record<string, string>; maxBytes?: number; timeoutMs?: number };
+type GitOptions = {
+  env?: Record<string, string>;
+  maxBytes?: number;
+  timeoutMs?: number;
+  stdin?: string;
+};
 type GitAnswer = { ok: boolean; out: string; err: string; stderr: string; big: boolean };
 
 /** Runs git with arguments (never a shell) in `cwd`; its answer as it came, or a refusal saying why. */
@@ -169,6 +175,7 @@ async function gitRaw(cwd: string, args: string[], o: GitOptions = {}): Promise<
       cwd,
       env: { GIT_NO_LAZY_FETCH: "1", LC_ALL: "C", ...o.env },
       ...(o.maxBytes ? { maxBytes: o.maxBytes } : {}),
+      ...(o.stdin === undefined ? {} : { stdin: o.stdin }),
       timeoutMs: o.timeoutMs ?? limits.git,
     });
     // What went wrong, not a warning before it.
@@ -877,6 +884,26 @@ export async function checked(
   };
 }
 
+/**
+ * Whether the base has every commit of the branch's own as the same change under another hash: a
+ * branch merged into local main, which was then rebased on its remote (ADR 0020). A merge of the
+ * branch's own can hold work no patch shows, so it counts as not there; with git older than 2.40
+ * so does all.
+ */
+async function inByPatch(root: string, branch: string, base: string, start: string) {
+  const at = await git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", base]);
+  if (!at.ok) return false;
+  const range = ["--count", "--min-parents=2", `${start}..${branch}`, `^${at.out}`];
+  const merges = await git(root, ["rev-list", ...range]);
+  if (!merges.ok || merges.out !== "0") return false;
+  const own = await takenCommits((args, stdin) => gitRaw(root, args, { stdin }), {
+    theirs: at.out,
+    own: branch,
+    not: start,
+  });
+  return !!own && own.commits.length > 0 && own.commits.every((c) => own.taken.has(c));
+}
+
 /** Commits of its own on a worktree's branch and whether they are in its base; null where unknown. */
 async function mergeState(ctx: VerbContext, w: StoredWorkspace) {
   let merged: boolean | null = null;
@@ -892,9 +919,9 @@ async function mergeState(ctx: VerbContext, w: StoredWorkspace) {
     ]);
     commits = count.ok ? Number(count.out) : null;
     if (commits) {
-      merged = (
-        await git(root, ["merge-base", "--is-ancestor", "--end-of-options", branch, w.base])
-      ).ok;
+      merged =
+        (await git(root, ["merge-base", "--is-ancestor", "--end-of-options", branch, w.base])).ok ||
+        (await inByPatch(root, branch, w.base, w.startCommit));
     }
   }
   return { commits, merged };

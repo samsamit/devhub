@@ -99,6 +99,28 @@ _Avoid_: prompt, confirmation
 A hash of a workspace's uncommitted changes (`git status` and each path's size and times), so an ask is answered only for the changes the person saw.
 _Avoid_: checksum, version
 
+## Branch sync (`docs/specs/branch-sync.md`)
+
+**Sync**:
+One pass that brings a project's main branch up to date with its remote: fetch, compare, and move the local branch when nothing can be lost. It never pushes.
+_Avoid_: pull, connectors' sync (tickets with their source)
+
+**Local commits**:
+Commits on the local branch its remote doesn't have; normal, since sessions merge tickets into local main without pushing.
+
+**Blocker**:
+What keeps a needed sync from moving the branch (uncommitted changes, a file in the way, commits on both sides).
+
+**Sync setting**:
+Whether and how dev-hub syncs a project's main branch; per project, off until the person switches it on.
+
+**Problem**:
+A project's one open item made from a blocker that stands: it asks the person once, or a session looks into it first. Skipped, it stays quiet until something else blocks.
+_Avoid_: blocker (what one sync found)
+
+**Connection**:
+The repo's own git config that decides where git connects and what it runs; pinned when the person saves the sync setting.
+
 ## Ticket sources (connectors)
 
 **Connector**:

@@ -90,6 +90,29 @@ if (empty) {
 // A browser (or `pnpm shots <link>`) pairs with the link this prints (ADR 0006).
 pairing.showLink();
 
+/** A repo whose main has local commits, one in conflict with what its remote got since. */
+function seedConflict(folder: string, remote: string) {
+  const as = ["-c", "user.name=Demo", "-c", "user.email=demo@example.com"];
+  const git = (...args: string[]) => execFileSync("git", ["-C", folder, ...as, ...args]);
+  const commit = (message: string, files: Record<string, string>) => {
+    for (const [path, text] of Object.entries(files)) write(join(folder, path), text);
+    git("add", ".");
+    git("commit", "-q", "-m", message);
+  };
+  execFileSync("git", ["init", "-q", "--bare", "-b", "main", remote]);
+  // The remote keeps its name and URL; git reads the folder in its place.
+  git("config", `url.${remote}.insteadOf`, DEMO_REMOTES["infra-terraform"]!.origin!);
+  commit("First commit", { "network.tf": 'cidr = "10.0.0.0/16"\n', "db.tf": "size = 2\n" });
+  git("switch", "-q", "-c", "theirs");
+  commit("Bigger database", { "db.tf": "size = 8\n" });
+  commit("Second network", { "network-b.tf": 'cidr = "10.1.0.0/16"\n' });
+  git("push", "-q", "origin", "theirs:main");
+  git("switch", "-q", "main");
+  commit("Note on the plan", { "PLAN.md": "Resize on Sunday.\n" });
+  commit("Database for the launch", { "db.tf": "size = 4\n" });
+  git("branch", "-q", "-D", "theirs");
+}
+
 async function seed() {
   // --- Projects -------------------------------------------------------------------
 
@@ -141,6 +164,14 @@ async function seed() {
   // in their own folder and the ticket shows its Workspace and Branch.
   if (installedNames().includes("workspaces")) {
     await call("workspaces.setSetting", { projectId: projects["billing-api"], kind: "worktree" });
+  }
+  // infra-terraform's main branch is kept in sync (branch-sync.md): its remote has a commit that
+  // conflicts with a local one, which waits in Needs you.
+  if (installedNames().includes("sync")) {
+    const project = { projectId: projects["infra-terraform"] };
+    seedConflict(join(home, "projects", "infra-terraform"), join(home, "remotes", "infra.git"));
+    await call("sync.setSetting", { ...project, on: true });
+    await call("sync.now", project);
   }
   // billing-api's personal library: an agent for this project only, and a
   // skill named like the library's, both loaded (personal:review-pr).

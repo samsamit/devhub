@@ -162,3 +162,4 @@ export {
   type CommandResult,
   type CommandRun,
 } from "./commands.ts";
+export { takenCommits, type RunGit, type Taken } from "./patches.ts";

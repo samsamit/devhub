@@ -60,6 +60,38 @@ A page is rendered by dev-hub's browser code into an `<iframe srcdoc>` with:
    the frame navigated to) has the Origin `null`, which `isLocalRequest` in
    `core/server.ts` refuses for verbs and the event socket; a test pins it.
 
+7. **Files stored with the page, from one route** (amended 2026-12-18, T-98;
+   `docs/specs/files.md`, `docs/specs/pages.md` 7). A page that has stored
+   files gets `img-src data: http://localhost:<port>/api/files/` and
+   `media-src http://localhost:<port>/api/files/`. Every other directive,
+   and every page without files, stays as above. Its scripts stay the nonce
+   alone, and connect, frame, object and the rest stay `'none'`. The view
+   rewrites `src` and `poster` = `files/<name>` on `img`, `video`, `audio`
+   and `source` to that address, in the same inert parse that drops the
+   navigation tags; a name the page has no file of becomes a warning in
+   place. It keeps `autoplay` only on a `muted` player, gives every other
+   player `controls`, and keeps declarative shadow roots inert (their
+   `shadowrootmode` goes), so no markup hides from these rules. Over https
+   there are no files (they would be mixed content).
+   - **Why `localhost` and not the app's origin:** a CSP source with an
+     IP-address host may not match (the app may be open on 127.0.0.1 or
+     [::1]), and `'self'` means nothing in an opaque origin. The server
+     takes the Host `localhost` either way.
+   - **The route** (`GET /api/files/:id`) serves only an image or video
+     whose type is read from its bytes and whose feature is running, by a
+     random id. It sends `nosniff` and a `sandbox` CSP of its own, and it
+     never redirects, because a CSP checks paths only until a redirect.
+   - **No pairing:** the frame can't send the pairing header, and its loads
+     are cross-site. The id is the capability. A local page that doesn't
+     know it learns only a 404, and the bytes are what a read verb gives any
+     local caller today. A page that has files can show any stored image or
+     video whose id it knows, not only its own; ids come only from scoped
+     verbs. A page still can't call dev-hub: `/api/files/` answers GETs of
+     media and nothing else.
+   - Tests pin the policy (`template.test.ts`), the rewriting and autoplay
+     (`ui/navigation.test.ts`, `ui/PageFrame.test.tsx`), and the route's
+     types, headers and 404s (`core/tests/server.test.ts`).
+
 The HTML is stored as written. There is no sanitiser beyond dropping the
 navigation tags above: the frame is the boundary, and a sanitiser that dev-hub
 relied on in its own origin would be worse than any page.

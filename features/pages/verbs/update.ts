@@ -1,5 +1,6 @@
 import { applyEdits, defineVerb, VerbFailure } from "@dev-hub/core";
 import { z } from "zod";
+import { withMissing } from "../store.ts";
 import { Page, pageId, projectId, TITLE_MAX } from "../contract.ts";
 import { checkHtml, checkTitle, noteOwnSave, pageIn, saveRevision, type Deps } from "../pages.ts";
 
@@ -15,7 +16,9 @@ export const updateVerb = (deps: Deps) =>
       "rewrite, never both. Give `revision` (the one you last read) when others may change the " +
       "page too (a room): a page changed since is refused, so read it again with pages.get. " +
       "The user sees each save at once. Adds one to the revision and emits pages.saved. " +
-      "Agents get back { id, revision, chars } (chars: the HTML's length), not the page; the " +
+      "Agents get back { id, revision, chars } (chars: the HTML's length), plus missing (the " +
+      "files/<name> the HTML shows that the page has no file of: pages.attach them) when " +
+      "there are any; not the page; the " +
       "UI and the CLI get the page.",
     input: z.object({
       projectId,
@@ -42,7 +45,12 @@ export const updateVerb = (deps: Deps) =>
         .describe("The revision you last read; refused when the page has changed since."),
     }),
     output: z.object({ page: Page }),
-    agentReply: ({ page }) => ({ id: page.id, revision: page.revision, chars: page.html.length }),
+    agentReply: ({ page }) => ({
+      id: page.id,
+      revision: page.revision,
+      chars: page.html.length,
+      ...withMissing(page),
+    }),
     run: async ({ projectId, id, title, html, edits, revision }, ctx) => {
       if (html !== undefined && edits !== undefined) {
         throw new VerbFailure("send the whole html or edits, not both");

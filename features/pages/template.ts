@@ -36,20 +36,28 @@ export const PAGE_TOKENS = [
 /** The font stacks a page gets, checked by `safeFontStack` rather than `safeValue`. */
 export const PAGE_FONTS = ["font-sans", "font-mono", "font-heading"] as const;
 
-/** The policy every page runs under; `nonce` admits dev-hub's own script alone. */
-export function pageCsp(nonce: string): string {
+/**
+ * The policy every page runs under; `nonce` admits dev-hub's own script alone.
+ * `filesBase` (dev-hub's `http://localhost:<port>`) admits images and media
+ * from its files route alone (ADR 0003, decision 7).
+ */
+export function pageCsp(nonce: string, filesBase?: string): string {
+  if (filesBase !== undefined && !/^http:\/\/localhost:\d{1,5}$/.test(filesBase)) {
+    throw new Error("a page loads files only from dev-hub's own http://localhost:<port>");
+  }
+  const files = filesBase ? ` ${filesBase}/api/files/` : "";
   return [
     "default-src 'none'",
     `script-src 'nonce-${nonce}'`,
     "style-src 'unsafe-inline'",
-    "img-src data:",
+    `img-src data:${files}`,
     "font-src data:",
     "connect-src 'none'",
     "frame-src 'none'",
     "child-src 'none'",
     "worker-src 'none'",
     "object-src 'none'",
-    "media-src 'none'",
+    files ? `media-src${files}` : "media-src 'none'",
     "manifest-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
@@ -186,8 +194,10 @@ export function pageDocument(input: {
   sectionAttr?: string;
   /** dev-hub's bundled fonts the app uses, as `data:` woff2 (the frame loads nothing). */
   fonts?: readonly PageFont[];
+  /** dev-hub's address the page's stored files load from (`pageCsp`), when it has any. */
+  filesBase?: string;
 }): string {
-  const { html, tokens, dark, nonce, token, sectionAttr = null, fonts = [] } = input;
+  const { html, tokens, dark, nonce, token, sectionAttr = null, fonts = [], filesBase } = input;
   if (!/^[0-9a-f]{16,}$/.test(nonce) || !/^[0-9a-f]{16,}$/.test(token)) {
     throw new Error("a page's nonce and token are random hex");
   }
@@ -214,7 +224,7 @@ export function pageDocument(input: {
     );
   return (
     `<!doctype html><html><head>` +
-    `<meta http-equiv="Content-Security-Policy" content="${pageCsp(nonce)}">` +
+    `<meta http-equiv="Content-Security-Policy" content="${pageCsp(nonce, filesBase)}">` +
     `<script nonce="${nonce}">${frameScript(token, sectionAttr)}</script>` +
     `<style>${faces.length ? `${faces.join("\n")}\n` : ""}:root { ${vars} color-scheme: ${dark ? "dark" : "light"};${rootSize ? ` font-size: ${rootSize};` : ""} }\n${PAGE_BASE_CSS}</style>` +
     `</head><body>${html}</body></html>`
@@ -292,7 +302,8 @@ th { font-size: 0.75rem; font-weight: 500; color: var(--muted-foreground); backg
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 figure { margin-left: 0; margin-right: 0; }
 figcaption { font-size: 0.75rem; color: var(--muted-foreground); margin-top: 4px; }
-img, svg { max-width: 100%; height: auto; }
+img, svg, video { max-width: 100%; height: auto; }
+video { display: block; }
 /* An svg with only a viewBox stops at the width pages had before T-91; a \`width\` sets its own. */
 svg:not([width]) { max-width: min(100%, 60rem); }
 svg { color: var(--foreground); font: 0.75rem var(--font-sans, ui-sans-serif, system-ui, sans-serif); }

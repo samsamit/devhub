@@ -23,13 +23,27 @@ For a recording (a Playwright webm of a demo) or a screenshot, store the file wi
 \`pages.attach { projectId, id, path }\`, where \`path\` is the file's absolute path in the
 project's folder (worktrees included) or the temp folder. PNG, JPEG, GIF, WebP, MP4 and WebM,
 read from the bytes; at most ${FILE_MAX / 1_000_000} MB a file and ${PAGE_FILES_MAX / 1_000_000} MB for a page's files. The page
-keeps its copy when the worktree goes. Then refer to it by name:
-\`<video controls muted poster="files/demo.png" src="files/demo.webm"></video>\` or
-\`<img src="files/shot.png" alt="…">\` (also \`<source src>\`). Native controls play without
-scripts; \`autoplay\` is kept only with \`muted\`. Names keep letters, digits, \`.\`, \`_\` and
-\`-\` (attach answers with the name it stored); the same name replaces the file. \`page.files\`
-lists them with \`used\`: one the HTML doesn't use goes at the first save 24 hours after its
-attach; \`pages.detach\` removes one now.
+keeps its copy when the worktree goes. Then refer to it by name, in a figure that says what it
+shows (a video has no captions here):
+
+\`\`\`html
+<figure>
+  <video controls muted poster="files/demo.png" src="files/demo.webm"></video>
+  <figcaption>Checkout with a saved card: the order is placed and the receipt opens.</figcaption>
+</figure>
+<img src="files/shot.png" alt="The receipt page, showing the order number and total">
+\`\`\`
+
+- Images and videos shrink to the pane. Take the poster from the recording itself (same size), or
+  give the video \`width\` and \`height\`, so the page doesn't jump when the video loads.
+- Alt text says what a screenshot shows; \`alt=""\` for a decorative one.
+- Every player gets controls, and the reader can turn the sound on. \`autoplay\` is kept only
+  with \`muted\`; leave it out unless the loop is the point. There is no full screen in a page.
+- Names keep letters, digits, \`.\`, \`_\` and \`-\` (attach answers with the name it stored);
+  the same name replaces the file. A reference to a name the page has no file of shows a warning
+  in its place, and pages.create and pages.update answer with \`missing\`.
+- \`page.files\` lists the files with \`used\`: one the HTML doesn't use goes at the first save
+  24 hours after its attach; \`pages.detach\` removes one now.
 
 ## Elements
 \`h1\` (the page's own title, once), \`h2\` sections (with a rule under them), \`h3\`, \`h4\` (small caps

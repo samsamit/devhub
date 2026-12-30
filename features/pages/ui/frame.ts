@@ -76,8 +76,82 @@ export function safeLinkUrl(url: string, appOrigin: string): string | null {
  * never shows it). The navigation guard in PageFrame stays for anything this
  * misses.
  */
-export function withoutNavigation(html: string, parser: DOMParser = new DOMParser()): string {
+export function withoutNavigation(
+  html: string,
+  options: {
+    /** The page's stored files (T-98): `src` and `poster` = `files/<name>` point at them. */
+    files?: readonly { name: string; url: string }[];
+    /** dev-hub's address the files are loaded from (`filesBase`). */
+    filesBase?: string;
+    parser?: DOMParser;
+  } = {},
+): string {
+  const parser = options.parser ?? new DOMParser();
   const doc = parser.parseFromString(`<!doctype html><body>${html}`, "text/html");
   for (const el of doc.querySelectorAll("meta[http-equiv], base, noscript")) el.remove();
+  // A declarative shadow root would hide its markup from every rule here: kept inert.
+  for (const el of doc.querySelectorAll("template[shadowrootmode], template[shadowroot]")) {
+    el.removeAttribute("shadowrootmode");
+    el.removeAttribute("shadowroot");
+  }
+  if (options.filesBase) resolveFiles(doc, options.files ?? [], options.filesBase);
+  // No sound starts by itself: a player keeps autoplay only when muted, and every
+  // player but a muted autoplay gets controls, so none is left that can't be played.
+  for (const el of doc.querySelectorAll("video, audio")) {
+    const muted = el.hasAttribute("muted");
+    if (!muted) el.removeAttribute("autoplay");
+    if (!(muted && el.hasAttribute("autoplay"))) el.setAttribute("controls", "");
+  }
   return doc.body.innerHTML;
+}
+
+/**
+ * Points `files/<name>` references at the stored files; where the page has no
+ * such file, says so in place (a poster just goes), so a typo shows rather than
+ * a broken image.
+ */
+function resolveFiles(
+  doc: Document,
+  files: readonly { name: string; url: string }[],
+  base: string,
+): void {
+  const byName = new Map(files.map((f) => [f.name, f.url]));
+  for (const [selector, attr] of MEDIA_REFERENCES) {
+    for (const el of doc.querySelectorAll(selector)) {
+      const name = /^(?:\.\/)?files\/(.+)$/.exec(el.getAttribute(attr) ?? "")?.[1];
+      if (name === undefined) continue;
+      const url = byName.get(name);
+      if (url) {
+        el.setAttribute(attr, base + url);
+      } else if (attr === "poster") {
+        el.removeAttribute("poster");
+      } else {
+        const shown = el.localName === "source" ? (el.closest("video, audio") ?? el) : el;
+        const note = doc.createElement("p");
+        note.className = "warn";
+        note.textContent = `files/${name} isn't attached to this page.`;
+        shown.replaceWith(note);
+      }
+    }
+  }
+}
+
+/** Where a page refers to a stored file: the element and its attribute. */
+const MEDIA_REFERENCES = [
+  ["img[src]", "src"],
+  ["video[src]", "src"],
+  ["video[poster]", "poster"],
+  ["audio[src]", "src"],
+  ["source[src]", "src"],
+] as const;
+
+/**
+ * dev-hub's address a page's frame loads files from (none but over http):
+ * always `localhost` and the app's port, since a CSP source with an IP-address host may not match
+ * (the app may be open on 127.0.0.1 or [::1]); the server takes either.
+ */
+export function filesBase(location: { port: string; protocol: string }): string | undefined {
+  // Over https an http load would be mixed content: dev-hub serves http on loopback only.
+  if (location.protocol !== "http:") return undefined;
+  return `http://localhost:${location.port || "80"}`;
 }

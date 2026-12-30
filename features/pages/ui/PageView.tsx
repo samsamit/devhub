@@ -193,6 +193,7 @@ function PageBody({
             <PageFrame
               html={page.html}
               title={page.title}
+              files={page.files}
               onAnchor={onAnchor}
               onEscape={onEscape}
               onSections={setBoxes}

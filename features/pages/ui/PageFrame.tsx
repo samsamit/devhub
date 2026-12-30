@@ -16,7 +16,7 @@ import {
   type SectionBox,
 } from "../template.ts";
 import { namesBundled, pageFonts } from "./fonts.ts";
-import { acceptMessage, randomHex, safeLinkUrl, withoutNavigation } from "./frame.ts";
+import { acceptMessage, filesBase, randomHex, safeLinkUrl, withoutNavigation } from "./frame.ts";
 
 /** Whether the app shows dark: the `dark` class on <html> (web/src/main.tsx). */
 function subscribeTheme(listener: () => void) {
@@ -50,15 +50,21 @@ const readStacks = () => {
 /** How often a page may navigate away before dev-hub stops drawing it. */
 const MAX_ESCAPES = 3;
 
+/** One empty list, so a page without files keeps its memo. */
+const NO_FILES: readonly { name: string; url: string }[] = [];
+
 export function PageFrame({
   html,
   title,
+  files = NO_FILES,
   onAnchor,
   onEscape,
   onSections,
 }: {
   html: string;
   title: string;
+  /** The page's stored files (T-98): `files/<name>` in the HTML loads them from dev-hub. */
+  files?: readonly { name: string; url: string }[];
   /** An in-page link was followed: scroll the pane to this offset in the page. */
   onAnchor: (top: number) => void;
   /**
@@ -77,10 +83,14 @@ export function PageFrame({
   // Sections are stamped under an attribute named afresh for this view, so the
   // page's own markup can't pass a lookalike to dev-hub's measuring.
   const [sectionAttr] = useState(() => `data-dh-section-${randomHex(8)}`);
+  // Files load from dev-hub's own localhost address, and the CSP admits that route alone.
+  // References resolve (or say they're missing) on any page; the CSP opens only with files.
+  const base = filesBase(window.location);
   const body = useMemo(
-    () => withoutNavigation(stampSections(html, sectionAttr)),
-    [html, sectionAttr],
+    () => withoutNavigation(stampSections(html, sectionAttr), { files, filesBase: base }),
+    [html, sectionAttr, files, base],
   );
+  const cspBase = files.length > 0 ? base : undefined;
   // Counted per version of the page: each escape draws it again with new
   // randoms, and a new version (the agent's fix) starts from none.
   const [escapes, setEscapes] = useState({ body, count: 0 });
@@ -114,10 +124,11 @@ export function PageFrame({
         token,
         sectionAttr,
         fonts: fonts ?? [],
+        filesBase: cspBase,
       }),
     };
     // `generation` asks for a fresh render of the same page; `appearance`, one in new tokens.
-  }, [body, dark, generation, sectionAttr, appearance, fonts]);
+  }, [body, dark, generation, sectionAttr, appearance, fonts, cspBase]);
   // A load that dev-hub didn't start (a new srcdoc) is the page navigating.
   const expecting = useRef(false);
   useLayoutEffect(() => {

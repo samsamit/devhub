@@ -530,6 +530,26 @@ describe("files on a page (T-98)", () => {
     expect(h.files.of("pages").list("page-1")).toEqual([]);
   });
 
+  it("tells the agent which files/<name> the HTML shows that the page has none of", async () => {
+    const html = '<video controls poster="files/poster.png" src="files/demo.webm"></video>';
+    const created = await h.create({ html });
+    expect(agentAnswer(h.verb("pages.create"), created, {})).toMatchObject({
+      missing: ["poster.png", "demo.webm"],
+    });
+    await attach({ path: make("demo.webm", WEBM) });
+    const updated = await h.run("pages.update", {
+      projectId: "p1",
+      id: "page-1",
+      html: `${html}<p>x</p>`,
+    });
+    expect(agentAnswer(h.verb("pages.update"), updated, {})).toMatchObject({
+      missing: ["poster.png"],
+    });
+    await attach({ path: make("poster.png", PNG) });
+    const done = await h.run("pages.update", { projectId: "p1", id: "page-1", html });
+    expect(agentAnswer(h.verb("pages.update"), done, {})).not.toHaveProperty("missing");
+  });
+
   it("detaches a file by name", async () => {
     await h.create();
     const { file } = await attach({ path: make("shot.png", PNG) });

@@ -78,7 +78,11 @@ export async function startScratchHub(tool: string, home: string, port: number) 
           ? github.feature
           : f,
   );
-  const hub = await createHub({ dbPath: join(home, "dev-hub.db"), installed });
+  const hub = await createHub({
+    dbPath: join(home, "dev-hub.db"),
+    installed,
+    filesRoot: join(home, "files"),
+  });
   if (!hub.registry.features.has("sessions")) {
     fail(tool, `the sessions feature isn't enabled (${home}/features.json, else the repo's)`);
   }

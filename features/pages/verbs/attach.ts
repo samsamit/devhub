@@ -71,7 +71,7 @@ export const attachVerb = (deps: Deps) =>
     description:
       "Stores a video or image with a page, copied from a file you made (a Playwright webm of " +
       "a demo, a screenshot), so the page keeps it when the worktree goes. The page shows it " +
-      'where its HTML says <video controls muted src="files/<name>"> or <img ' +
+      'where its HTML says <video controls muted poster="files/<still>" src="files/<name>"> or <img ' +
       'src="files/<name>"> (pages.guide). The file is an absolute path in the project\'s ' +
       `folder or the temp folder; PNG, JPEG, GIF, WebP, MP4 or WebM, read from its bytes; at ` +
       `most ${MB(FILE_MAX)}, and ${MB(PAGE_FILES_MAX)} for a page's files together. A file ` +

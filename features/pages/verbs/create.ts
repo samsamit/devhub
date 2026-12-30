@@ -11,7 +11,7 @@ import {
   writerChat,
   type Deps,
 } from "../pages.ts";
-import { pagesStore } from "../store.ts";
+import { pagesStore, withMissing } from "../store.ts";
 
 export const createVerb = (deps: Deps) =>
   defineVerb({
@@ -29,7 +29,9 @@ export const createVerb = (deps: Deps) =>
       "links to its own ticket, and null links none. Linked to your session (or your " +
       "room, for a room member), so it stays in that chat's context (pages.linkChat). Saves " +
       "revision 1 and emits pages.saved. Agents get back { id, revision, ticket } (ticket: the " +
-      "linked ticket's key or null), not the page; the UI and the CLI get the page.",
+      "linked ticket's key or null), plus missing (the files/<name> the HTML shows that the " +
+      "page has no file of: pages.attach them) when there are any; not the page; the UI and the " +
+      "CLI get the page.",
     input: z.object({
       projectId,
       title: z.string().describe(`The page's title: one line, at most ${TITLE_MAX} characters.`),
@@ -54,6 +56,7 @@ export const createVerb = (deps: Deps) =>
       id: page.id,
       revision: page.revision,
       ticket: page.ticket?.key ?? null,
+      ...withMissing(page),
     }),
     run: async ({ projectId, title, html, ticketId }, ctx) => {
       const clean = { title: checkTitle(title), html: checkHtml(html) };

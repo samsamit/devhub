@@ -32,12 +32,45 @@ describe("pageDocument", () => {
     }
   });
 
-  it("admits only the nonced script and loads nothing from anywhere", () => {
-    const policy = Object.fromEntries(
-      pageCsp(NONCE)
-        .split("; ")
-        .map((d) => [d.slice(0, d.indexOf(" ")), d.slice(d.indexOf(" ") + 1)]),
+  const directives = (csp: string) =>
+    Object.fromEntries(
+      csp.split("; ").map((d) => [d.slice(0, d.indexOf(" ")), d.slice(d.indexOf(" ") + 1)]),
     );
+  const CLOSED = {
+    "default-src": "'none'",
+    "script-src": `'nonce-${NONCE}'`,
+    "style-src": "'unsafe-inline'",
+    "img-src": "data:",
+    "font-src": "data:",
+    "connect-src": "'none'",
+    "frame-src": "'none'",
+    "child-src": "'none'",
+    "worker-src": "'none'",
+    "object-src": "'none'",
+    "media-src": "'none'",
+    "manifest-src": "'none'",
+    "base-uri": "'none'",
+    "form-action": "'none'",
+  };
+
+  it("with a page's files, admits images and media from dev-hub's files route alone (T-98)", () => {
+    expect(directives(pageCsp(NONCE, "http://localhost:5280"))).toEqual({
+      ...CLOSED,
+      "img-src": "data: http://localhost:5280/api/files/",
+      "media-src": "http://localhost:5280/api/files/",
+    });
+    // Only dev-hub's own loopback name and a port: nothing a page could widen the policy with.
+    for (const bad of [
+      "http://127.0.0.1:5280",
+      "https://localhost",
+      "http://localhost:1; script-src *",
+    ]) {
+      expect(() => pageCsp(NONCE, bad)).toThrow();
+    }
+  });
+
+  it("admits only the nonced script and loads nothing from anywhere", () => {
+    const policy = directives(pageCsp(NONCE));
     expect(policy).toEqual({
       "default-src": "'none'",
       "script-src": `'nonce-${NONCE}'`,
@@ -218,6 +251,10 @@ describe("the page's width (T-91)", () => {
       expect(rule("table")).toContain(declaration);
     }
     expect(rule("th, td")).toMatch(/overflow-wrap: break-word;/);
+  });
+
+  it("shrinks an image or video wider than the pane to fit it (T-98)", () => {
+    expect(rule("img, svg, video")).toMatch(/max-width: 100%;.*height: auto;/);
   });
 
   it("measures sections again when the frame's width changes", () => {

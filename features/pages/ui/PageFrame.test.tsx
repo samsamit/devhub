@@ -47,6 +47,26 @@ describe("PageFrame", () => {
     expect(frame()!.getAttribute("srcdoc")).toContain("<h1>Plan</h1>");
   });
 
+  it("loads a page's stored files from dev-hub's localhost files route, and admits only that", () => {
+    const url = "/api/files/11111111-1111-1111-1111-111111111111";
+    const view = render(
+      <PageFrame
+        html={'<video controls src="files/demo.webm"></video>'}
+        title="Plan"
+        files={[{ name: "demo.webm", url }]}
+        onAnchor={() => {}}
+        onEscape={() => {}}
+      />,
+    );
+    const doc = view.container.querySelector("iframe")!.getAttribute("srcdoc")!;
+    const base = /src="(http:\/\/localhost:\d+)\/api\/files\/1{8}-/.exec(doc)?.[1];
+    expect(base).toBeTruthy();
+    expect(doc).toContain(`media-src ${base}/api/files/`);
+    // A page without files keeps the closed policy.
+    const plain = setup();
+    expect(plain.frame()!.getAttribute("srcdoc")).toContain("media-src 'none'");
+  });
+
   it("hears its own frame with the render's token, and nothing else", () => {
     const { frame, token, onAnchor } = setup();
     const post = (data: unknown, source: unknown) =>

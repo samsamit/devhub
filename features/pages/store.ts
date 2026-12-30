@@ -60,6 +60,24 @@ type FileRow = {
   attached_at: string;
 };
 
+/**
+ * The names a page's `src` or `poster` refers to as `files/<name>` that it has
+ * no file of: the agent is told, so a typo doesn't go unseen.
+ */
+/** `{ missing }` for an agent's reply, when the page refers to files it has none of. */
+export function withMissing(page: Pick<Page, "html" | "files">): { missing?: string[] } {
+  const missing = missingFiles(page);
+  return missing.length > 0 ? { missing } : {};
+}
+
+export function missingFiles(page: Pick<Page, "html" | "files">): string[] {
+  const have = new Set(page.files.map((f) => f.name));
+  const named = [
+    ...page.html.matchAll(/\b(?:src|poster)\s*=\s*["']?(?:\.\/)?files\/([^"'\s>]+)/gi),
+  ].map((m) => m[1]!);
+  return [...new Set(named)].filter((n) => !have.has(n));
+}
+
 /** Character references an attribute may write a file's path with (`files&#x2F;a&period;png`). */
 const NAMED: Record<string, string> = { sol: "/", period: ".", lowbar: "_", hyphen: "-", amp: "&" };
 const decoded = (html: string) =>

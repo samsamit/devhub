@@ -2,7 +2,7 @@
 // anchors, text, and stamping for the frame.
 
 import { describe, expect, it } from "vite-plus/test";
-import { findSections, readSection, stampSections } from "./sections.ts";
+import { findSections, rangeText, readSection, stampSections } from "./sections.ts";
 
 const PAGE = `<h1>Retry plan</h1>
 <p>Intro &amp; aims.</p>
@@ -110,5 +110,21 @@ describe("stampSections", () => {
       '<table data-dh-section-00ff00ff="table-1"></table>',
     );
     expect(() => stampSections("<h2>a</h2>", "onclick")).toThrow("not a section attribute");
+  });
+});
+
+describe("a section's characters and a range's text (T-119)", () => {
+  it("spans an element to its end tag's end, and an h2 to the next h2, a style included", () => {
+    const html = `<h2>A</h2><table><tr><td>1</td></tr></table><style>.a{}</style><!-- c --><h2>B</h2><p>b</p>`;
+    expect(findSections(html).map((s) => html.slice(s.start, s.end))).toEqual([
+      "<h2>A</h2><table><tr><td>1</td></tr></table><style>.a{}</style><!-- c -->",
+      "<table><tr><td>1</td></tr></table>",
+      "<h2>B</h2><p>b</p>",
+    ]);
+  });
+
+  it("reads the text of the tokens a range holds, cutting a text at either end", () => {
+    expect(rangeText("<p>Hello</p><p>World</p>", 5, 20)).toBe("llo\nWorld");
+    expect(rangeText('<p class="x">Hi</p>', 3, 19)).toBe("Hi");
   });
 });

@@ -128,7 +128,9 @@ work set `whileClosing` so they run during shutdown. A verb whose output an
 agent mostly sent itself (a page, a ticket, a room) declares `agentReply`: the
 short answer in-session tools and `devhub mcp` give instead (ids, revision,
 state, deliveries), which its description states ("Agents get back …"); the
-UI, the CLI, `ctx.call` and events keep the whole output. Every dev-hub session gets
+UI, the CLI, `ctx.call` and events keep the whole output. A read whose output
+can be more than an agent's tool output holds may declare one too (`pages.get`
+gives a long page's outline, `docs/specs/pages.md` 3.1). Every dev-hub session gets
 an in-process `devhub` MCP server (`features/sessions/hub-tools.ts`) with
 core's built-in `hub.openView` (right pane for agents) and, kept to its
 projects: what the session's agent's tool switches leave on, per feature,

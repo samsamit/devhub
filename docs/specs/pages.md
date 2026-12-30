@@ -43,7 +43,7 @@ its projects.
 | --------------- | ------- | ---------------------------------------------------------------------------------- |
 | `pages.create`  | write   | `{ projectId, title, html, ticketId? }` → `{ page }` (left out: the session's own ticket; `session-tools.md` 7) |
 | `pages.update`  | write   | `{ projectId, id, title?, html? or edits?, revision? }` → `{ page }`               |
-| `pages.get`     | read    | `{ projectId, id }` → `{ page }`                                                   |
+| `pages.get`     | read    | `{ projectId, id, section? or from?/to? or find? or outline?, text? }` → `{ page }`, or a part of it (3.1) |
 | `pages.list`    | read    | `{ projectId, ticketId? }` → `{ pages }` (no HTML), the latest change first        |
 | `pages.link`    | write   | `{ projectId, id, ticketId: string or null }` → `{ page }`                         |
 | `pages.linkChat` | write  | `{ projectId, id, chat: { kind, id }, linked }` → `{ page }` (T-28, `page-context.md`) |
@@ -79,6 +79,49 @@ gives every session, so it can read and show pages but not write them.
 
 The feature requires `projects`, is off by default and is switched on in
 Settings.
+
+### 3.1 Reading a long page in parts (T-119)
+
+An agent's tool output holds some 55,000 characters, and a page's HTML may run
+to 500,000, so `pages.get` reads a long page in parts. Offsets are characters
+of the HTML as stored, so a part's HTML is what `pages.update`'s edits find.
+
+- **Whole**: `{ projectId, id }` gives `{ page }` as before. Agents (in-session
+  tools, `devhub mcp`) get it whole only up to `READ_MAX` (40,000 characters
+  of HTML); past that their reply (`agentReply`) is `{ page, outline, note }`:
+  the page without its HTML (its `size`), the outline and how to read on. The
+  UI, the CLI and `ctx.call` keep the whole page. A short page is unchanged
+  for everyone.
+- **Outline** (`outline: true`, any size; with `from`/`to`, the sections
+  that start between them): `{ page, outline: { sections, more?, next? } }`.
+  Sections are the scanner's (`page-context.md` 4: `h2` sections up to the
+  next `h1` or `h2`, figures, tables, charts, cards, callouts, each element
+  to its end tag's end) with `{ anchor, kind, title, from, to, chars, in? }`,
+  `in` the innermost section holding it whole. The list is kept to 20,000
+  characters of JSON: past that the nested sections go first, then the last
+  ones; `more` counts what was left out and `next` is where the first one
+  left out at the end starts. The agent's reply never throws (core would
+  then answer with the whole page): a failed outline leaves the reply
+  without one.
+- **A part**: `section` (an anchor) or `from`/`to` (clamped to the page; `to`
+  left out runs to the end) gives `{ page, part: { section?, from, to, text,
+  content, next?, end? } }`. A part longer than one read is cut at the last
+  tag start in the read's second half; `next` is where the rest starts and
+  `end` where the part asked for ends. An unknown anchor is refused, naming
+  `outline: true`.
+- **Text** (`text: true`, with a section, a range or alone): the part's text
+  as a section's context gives it (no tags, styles, scripts or svg shapes; a
+  table's rows as `a | b`, an svg's labels kept), cut by its own length at
+  `READ_MAX`. Edits are copied from the HTML, never the text.
+- **Find** (`find`): `{ page, find, matches: { at, section, context }[],
+  total }`, the HTML searched ignoring case; the first 20 places, each with
+  the innermost section holding it (or null) and 120 characters of HTML on
+  each side.
+- One of section, from/to, find and outline per call (outline takes
+  from/to); `text` doesn't go with find or outline.
+- `pages.update` is unchanged: an edit's `find` must be in the whole page
+  once, so an agent that read a part copies enough of its HTML to be unique
+  (`find` shows how often a text is) and gives the part's revision.
 
 ## 4. Showing a page
 

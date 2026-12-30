@@ -184,7 +184,9 @@ export type Verb<I extends z.ZodType = z.ZodType, O extends z.ZodType = z.ZodTyp
   proposable?: Proposable<z.infer<I>>;
   /**
    * What an agent's tool call gets back, when it needs less than the output
-   * (an id and revision, not the whole page it just sent): dev-hub's
+   * (an id and revision, not the whole page it just sent), or when a read's
+   * output is more than an agent's tool output holds (a long page's outline,
+   * not its HTML; pages.get): dev-hub's
    * in-session tools and `devhub mcp` answer with it. The UI, the CLI,
    * `ctx.call` and events keep the whole output. Its description says what
    * agents get back ("Agents get back …"), which `tests/architecture.test.ts` holds.

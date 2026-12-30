@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
-import { HTML_MAX, type Page } from "./contract.ts";
+import { FIND_MAX, HTML_MAX, READ_MAX, type Page } from "./contract.ts";
 import { GUIDE } from "./guide.ts";
 import { createPagesFeature } from "./manifest.ts";
 import { GUIDE_CLASSES, PAGE_BASE_CSS } from "./template.ts";
@@ -604,5 +604,99 @@ describe("files on a page (T-98)", () => {
     ).file;
     await h.feature.on!["projects.removed"]!({ type: "projects.removed", id: "p1" }, h.ctx);
     expect(h.files.served(second.url.split("/").pop()!)).toBeNull();
+  });
+});
+
+describe("reading a page in parts (T-119)", () => {
+  /** A long page: an intro, then 30 h2 sections of about 1,600 characters, one with a table. */
+  const section = (n: number) =>
+    `<h2 id="s${n}">Step ${n}</h2>\n<p style="color: var(--muted)">${"Acme retries. ".repeat(110)}</p>\n` +
+    (n === 7 ? `<table><caption>Costs</caption><tr><td>Retry</td><td>3</td></tr></table>\n` : "");
+  const LONG = `<h1>Retry plan</h1>\n<p>Intro.</p>\n${Array.from({ length: 30 }, (_, i) => section(i + 1)).join("")}`;
+  const get = (input: Record<string, unknown>) =>
+    h.run("pages.get", { projectId: "p1", id: "page-1", ...input }) as Promise<Record<string, any>>;
+  const asAgent = async (input: Record<string, unknown>) => {
+    const full = { projectId: "p1", id: "page-1", ...input };
+    return agentAnswer(h.verb("pages.get"), await get(input), full) as Record<string, any>;
+  };
+
+  it("gives agents a short page whole, and a long one's outline; the UI and the CLI get it whole", async () => {
+    await h.create({ html: "<h2>One</h2><p>x</p>" });
+    expect((await asAgent({})).page.html).toBe("<h2>One</h2><p>x</p>");
+    await h.run("pages.update", { projectId: "p1", id: "page-1", html: LONG });
+    expect(LONG.length).toBeGreaterThan(READ_MAX);
+    expect((await get({})).page.html).toBe(LONG);
+    const reply = await asAgent({});
+    expect(reply.page).not.toHaveProperty("html");
+    expect(reply.page.size).toBe(LONG.length);
+    expect(reply.note).toContain("section");
+    const { sections } = reply.outline;
+    expect(sections).toHaveLength(31);
+    expect(sections[0]).toMatchObject({ anchor: "s1", kind: "section", title: "Step 1" });
+    expect(sections[7]).toMatchObject({ anchor: "costs", kind: "table", in: "s7" });
+    expect(LONG.slice(sections[7].from, sections[7].to)).toMatch(/^<table>.*<\/table>$/);
+    // The outline at any size, for anyone who asks.
+    expect((await get({ outline: true })).outline.sections).toEqual(sections);
+    const some = await get({ outline: true, from: sections[6].from, to: sections[8].from });
+    expect(some.outline.sections.map((s: { anchor: string }) => s.anchor)).toEqual(["s7", "costs"]);
+  });
+
+  it("reads a section or a range as stored HTML or as text, and edits found in a part save", async () => {
+    await h.create({ html: LONG });
+    const { part } = await asAgent({ section: "s7" });
+    expect(part.content).toBe(LONG.slice(part.from, part.to));
+    expect(part.content).toMatch(/^<h2 id="s7">Step 7<\/h2>[\s\S]*<\/table>\n$/);
+    const text = (await get({ section: "costs", text: true })).part.content;
+    expect(text).toBe("Costs\nRetry | 3");
+    const intro = (await get({ to: 40, text: true })).part;
+    expect(intro).toMatchObject({ from: 0, to: 40, text: true, content: "Retry plan\nIntro." });
+    expect((await get({ from: LONG.length + 5 })).part).toMatchObject({ content: "" });
+    // An edit copied from the part, with the revision it read.
+    const edits = [{ find: "<td>3</td>", replace: "<td>5</td>" }];
+    await h.run("pages.update", { projectId: "p1", id: "page-1", edits, revision: 1 });
+    expect((await get({ section: "costs", text: true })).part.content).toBe("Costs\nRetry | 5");
+  });
+
+  it("cuts a part longer than one read at a tag, saying where the rest starts", async () => {
+    await h.create({ html: LONG });
+    const { part } = await get({});
+    expect(part).toBeUndefined();
+    const first = (await get({ from: 0 })).part;
+    expect(first.to).toBeLessThanOrEqual(READ_MAX);
+    expect(LONG[first.to]).toBe("<");
+    expect(first).toMatchObject({ next: first.to, end: LONG.length });
+    const rest = (await get({ from: first.next, to: first.end })).part;
+    expect(first.content + rest.content).toBe(LONG.slice(0, rest.to));
+    // Text is cut by its own length.
+    const text = (await get({ text: true })).part;
+    expect(text.content.length).toBeLessThanOrEqual(READ_MAX);
+    expect(text.next).toBe(text.to);
+    expect(text.content).not.toMatch(/<|color/);
+  });
+
+  it("finds a text ignoring case, with its place, section and context, and counts past the cap", async () => {
+    await h.create({ html: LONG });
+    const found = await get({ find: "COSTS" });
+    expect(found.total).toBe(1);
+    expect(found.matches[0]).toMatchObject({ at: LONG.indexOf("Costs"), section: "costs" });
+    expect(found.matches[0].context).toContain("<caption>Costs</caption>");
+    // Taken as text, not a pattern.
+    const literal = await get({ find: "(--muted)" });
+    expect(literal.total).toBe(30);
+    expect(literal.matches[0].at).toBe(LONG.indexOf("(--muted)"));
+    expect(await get({ find: "step (" })).toMatchObject({ total: 0, matches: [] });
+    const all = await get({ find: "Acme" });
+    expect(all.total).toBe(30 * 110);
+    expect(all.matches).toHaveLength(FIND_MAX);
+    expect((await get({ find: "Intro" })).matches[0].section).toBeNull();
+  });
+
+  it("refuses two ways at once, text with find, an unknown anchor and a range ending before it starts", async () => {
+    await h.create({ html: LONG });
+    await expect(get({ section: "s1", find: "x" })).rejects.toThrow("one of");
+    await expect(get({ find: "x", outline: true })).rejects.toThrow("one of");
+    await expect(get({ find: "x", text: true })).rejects.toThrow("text goes with");
+    await expect(get({ section: "nope" })).rejects.toThrow('no section "nope"');
+    await expect(get({ from: 9, to: 3 })).rejects.toThrow("to comes after from");
   });
 });

@@ -18,6 +18,9 @@ export type Section = {
   /** Its tokens: from its start tag up to (not including) its end. */
   from: number;
   to: number;
+  /** Its characters in the HTML: from its start tag's "<" up to (not including) `end`. */
+  start: number;
+  end: number;
 };
 
 /** A section's context target: the page's id, a slash, the section's anchor. */
@@ -26,10 +29,12 @@ export const sectionTarget = (pageId: string, anchor: string): string => `${page
 /** The attribute dev-hub stamps on each section's element when it draws a page. */
 export const SECTION_ATTR = "data-dh-section";
 
-type Token =
+/** Every token knows its characters in the HTML: from `pos` up to (not including) `stop`. */
+type Token = { pos: number; stop: number } & (
   | { type: "start"; name: string; attrs: Record<string, string>; nameEnd: number; self: boolean }
   | { type: "end"; name: string }
-  | { type: "text"; text: string };
+  | { type: "text"; text: string }
+);
 
 const RAW = new Set([
   "script",
@@ -90,7 +95,7 @@ function tokenize(html: string): Token[] {
   let i = 0;
   let svg = 0;
   const text = (to: number) => {
-    if (to > i) out.push({ type: "text", text: html.slice(i, to) });
+    if (to > i) out.push({ pos: i, stop: to, type: "text", text: html.slice(i, to) });
   };
   while (i < html.length) {
     const lt = html.indexOf("<", i);
@@ -112,7 +117,7 @@ function tokenize(html: string): Token[] {
     const m = NAME.exec(html);
     if (!m) {
       // A lone "<" is text.
-      out.push({ type: "text", text: "<" });
+      out.push({ pos: i, stop: i + 1, type: "text", text: "<" });
       i += 1;
       continue;
     }
@@ -140,13 +145,14 @@ function tokenize(html: string): Token[] {
     const gt = html.indexOf(">", j);
     const end = gt < 0 ? html.length : gt + 1;
     const self = !closing && html[end - 2] === "/";
+    const pos = i;
     i = end;
     if (closing) {
-      out.push({ type: "end", name });
+      out.push({ pos, stop: end, type: "end", name });
       if (name === "svg" && svg > 0) svg--;
       continue;
     }
-    out.push({ type: "start", name, attrs, nameEnd, self });
+    out.push({ pos, stop: end, type: "start", name, attrs, nameEnd, self });
     if (name === "svg" && !self) svg++;
     // Raw text: its content is no markup (an svg's <title> is ordinary markup).
     if (RAW.has(name) && !(name === "title" && svg > 0) && !self) {
@@ -155,10 +161,10 @@ function tokenize(html: string): Token[] {
       const c = close.exec(html);
       const stop = c ? c.index : html.length;
       if (name === "title" || name === "textarea") {
-        out.push({ type: "text", text: html.slice(i, stop) });
+        out.push({ pos: i, stop, type: "text", text: html.slice(i, stop) });
       }
-      out.push({ type: "end", name });
       i = c ? close.lastIndex : html.length;
+      out.push({ pos: stop, stop: i, type: "end", name });
     }
   }
   text(html.length);
@@ -329,6 +335,9 @@ function scan(html: string): { tokens: Token[]; sections: Section[] } {
       at: t.nameEnd,
       from: k,
       to,
+      start: t.pos,
+      // An h2's section runs up to the next h1 or h2; an element to its end tag's end.
+      end: kind === "section" ? (tokens[to]?.pos ?? html.length) : tokens[to - 1]!.stop,
     });
   }
   return { tokens, sections };
@@ -362,4 +371,20 @@ export function readSection(
   const section = sections.find((s) => s.anchor === anchor);
   if (!section) return null;
   return { section, text: textOf(tokens, section.from, section.to) };
+}
+
+/**
+ * The text of the HTML's characters `start` to `end`, read as a section's
+ * text is: the tokens that start in the range, a text cut at either end. A
+ * range begun inside a tag or a style gives none of it.
+ */
+export function rangeText(html: string, start: number, end: number): string {
+  const inside: Token[] = [];
+  for (const t of tokenize(html)) {
+    if (t.stop <= start || t.pos >= end) continue;
+    if (t.type === "text") {
+      inside.push({ ...t, text: t.text.slice(Math.max(0, start - t.pos), end - t.pos) });
+    } else if (t.pos >= start) inside.push(t);
+  }
+  return textOf(inside, 0, inside.length);
 }

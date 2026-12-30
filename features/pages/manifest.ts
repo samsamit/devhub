@@ -63,7 +63,8 @@ export function createPagesFeature(deps: Deps = realDeps) {
       "and on the page of the ticket they are linked to. Use a page when structure, a table or " +
       "a diagram explains better than chat, and keep the same page current through the " +
       "conversation. Read pages.guide before the first page; write with pages.create, change " +
-      "with pages.update (edits for small changes), store a video or image with a page by pages.attach (the HTML shows it as files/<name>), show with hub.openView { kind: " +
+      "with pages.update (edits for small changes), read a long page in parts with pages.get " +
+      "(its outline, then a section, a range or a search), store a video or image with a page by pages.attach (the HTML shows it as files/<name>), show with hub.openView { kind: " +
       '"pages.page", params: { projectId, id } }, link to a ticket with pages.link. A page ' +
       "is linked to the session (or room) that wrote it and goes with every message the user " +
       "sends there; pages.linkChat links or unlinks one. Pages are " +

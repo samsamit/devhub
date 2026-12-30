@@ -15,6 +15,10 @@ export const updateVerb = (deps: Deps) =>
       "its turn comes, or nothing is saved). Prefer edits for small changes; send html for a " +
       "rewrite, never both. Give `revision` (the one you last read) when others may change the " +
       "page too (a room): a page changed since is refused, so read it again with pages.get. " +
+      "On a long page read in parts (pages.get with section, from/to or find), copy each " +
+      "find from a part's HTML (not text: true, which has no markup), with enough around it " +
+      "to be in the whole page once (pages.get { find } shows how often it is), and give the " +
+      "revision the part came with. " +
       "The user sees each save at once. Adds one to the revision and emits pages.saved. " +
       "Agents get back { id, revision, chars } (chars: the HTML's length), plus missing (the " +
       "files/<name> the HTML shows that the page has no file of: pages.attach them) when " +

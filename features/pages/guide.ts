@@ -97,4 +97,6 @@ appearance (Settings → Appearance), and the page is drawn again when it change
 
 Keep one page per subject and change it as the work goes on (pages.update with \`edits\` for small
 changes); the person sees each save at once.
+A long page is read in parts by its \`h2\` sections: give each a short \`id\` so its anchor stays
+the same when its heading changes.
 `;

@@ -81,11 +81,16 @@ describe("features", () => {
           ["input", verb.input],
           ["output", verb.output],
         ] as const) {
-          const json = z.toJSONSchema(schema) as {
-            properties?: Record<string, { description?: string }>;
-          };
-          for (const [prop, def] of Object.entries(json.properties ?? {})) {
-            expect(def.description, `${verb.name} ${label}.${prop} needs .describe()`).toBeTruthy();
+          type Shape = { properties?: Record<string, { description?: string }> };
+          const json = z.toJSONSchema(schema) as Shape & { anyOf?: Shape[] };
+          // A union (pages.get's output) describes each of its shapes' fields.
+          for (const shape of json.anyOf ?? [json]) {
+            for (const [prop, def] of Object.entries(shape.properties ?? {})) {
+              expect(
+                def.description,
+                `${verb.name} ${label}.${prop} needs .describe()`,
+              ).toBeTruthy();
+            }
           }
         }
         // An agent reads the description, not the output schema: it says what comes back.

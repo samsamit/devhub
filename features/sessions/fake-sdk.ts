@@ -344,14 +344,22 @@ export const sdk = {
   assistant: (
     messageId: string,
     content: Record<string, unknown>[],
-    extra: { parent?: string; agentId?: string; uuid?: string; error?: string } = {},
+    extra: {
+      parent?: string;
+      agentId?: string;
+      uuid?: string;
+      error?: string;
+      /** The API call's model and usage (token-use.ts reads them). */
+      model?: string;
+      usage?: Record<string, unknown>;
+    } = {},
   ) =>
     msg({
       type: "assistant",
       uuid: extra.uuid ?? `uuid-${messageId}-${content.length}`,
       parent_tool_use_id: extra.parent ?? null,
       agent_id: extra.agentId,
-      message: { id: messageId, content },
+      message: { id: messageId, content, model: extra.model, usage: extra.usage },
       ...(extra.error ? { error: extra.error } : {}),
     }),
 
@@ -486,7 +494,7 @@ export const sdk = {
     }),
   ],
 
-  result: (uuid = "result-1", isError = false) =>
+  result: (uuid = "result-1", isError = false, modelUsage?: Record<string, unknown>) =>
     msg({
       type: "result",
       subtype: isError ? "error_during_execution" : "success",
@@ -494,5 +502,6 @@ export const sdk = {
       is_error: isError,
       duration_ms: 1200,
       total_cost_usd: 0.01,
+      ...(modelUsage ? { modelUsage } : {}),
     }),
 };

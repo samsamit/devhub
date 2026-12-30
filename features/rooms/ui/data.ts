@@ -78,7 +78,9 @@ async function reload() {
     roomsLoad.set({ state: "error", message: errorText(error) });
   }
   // Secondary: member chips, project names and the usage limit; a failure leaves them out.
-  void callVerb<{ sessions: (MemberSession & { parentId: string | null })[] }>("sessions.list")
+  void callVerb<{
+    sessions: (MemberSession & { parentId: string | null; estimatedCostUsd?: number | null })[];
+  }>("sessions.list")
     .then(({ sessions }) => {
       sessionParents.reset(
         fromItems(
@@ -90,11 +92,12 @@ async function reload() {
         fromItems(
           sessions
             .filter((s) => s.parentId === null)
-            .map(({ id, status, permissionMode, unread }) => ({
+            .map(({ id, status, permissionMode, unread, estimatedCostUsd }) => ({
               id,
               status,
               permissionMode,
               ...(unread ? { unread } : {}),
+              ...(typeof estimatedCostUsd === "number" ? { cost: estimatedCostUsd } : {}),
             })),
           (s) => s.id,
         ),

@@ -309,3 +309,67 @@ it("lists a linked page in Results while the feature that has it runs, and close
     act(() => setMentions([]));
   }
 });
+
+const use = (costUsd: number, firstCallTokens: number | null, rewrites = 0) => ({
+  costUsd,
+  kinds: {
+    input: { tokens: 10, costUsd: 0 },
+    output: { tokens: 1000, costUsd: costUsd / 2 },
+    cacheRead: { tokens: 50_000, costUsd: costUsd / 4 },
+    cacheWrite: { tokens: 40_000, costUsd: costUsd / 4 },
+  },
+  firstCallTokens,
+  expiredRewrites: { count: rewrites, tokens: rewrites * 100_000, costUsd: rewrites * 0.8 },
+});
+
+it("shows the room's estimated cost, and on a click each member's part, removed ones too", async () => {
+  const uses: Record<string, ReturnType<typeof use>> = {
+    s1: use(1, 40_000),
+    s2: use(2, 180_000, 1),
+  };
+  const asked: string[] = [];
+  callVerb.mockImplementation(async (name: string, input: { id: string }) => {
+    if (name !== "sessions.tokenUse") return new Promise(() => {});
+    asked.push(input.id);
+    if (!uses[input.id]) throw new Error("gone");
+    return { use: uses[input.id] };
+  });
+  const costs = (s1: number) =>
+    memberSessions.reset(
+      fromItems(
+        [
+          { id: "s1", status: "idle", permissionMode: "default", cost: s1 },
+          { id: "s2", status: "stopped", permissionMode: "default", cost: 2 },
+          { id: "s9", status: "idle", permissionMode: "default", cost: 0.5 },
+        ],
+        (x) => x.id,
+      ),
+    );
+  costs(1);
+  const removed = {
+    ...room,
+    members: room.members.map((m) =>
+      m.name === "planner" ? { ...m, removedAt: "2026-12-11T10:00:00Z" } : m,
+    ),
+  };
+  header(removed);
+  // The header's figure comes with the session events: nothing is read for it.
+  const button = screen.getByRole("button", { name: /^Estimated cost \$3\.50/ });
+  expect(asked).toEqual([]);
+  fireEvent.click(button);
+  const details = await screen.findByRole("dialog");
+  await within(details).findByText("Rewrites after an expired cache");
+  const rows = within(details)
+    .getAllByRole("row")
+    .map((r) => r.textContent);
+  expect(rows.slice(-3)).toEqual([
+    "leadCouldn't read it",
+    "investigator40k–$1.00",
+    "planner (removed)180k1$2.00",
+  ]);
+  // A member's turn ends with a new cost: the header follows, the open figures read again.
+  asked.length = 0;
+  act(() => costs(3));
+  expect(screen.getByRole("button", { name: /^Estimated cost \$5\.50/ })).toBeTruthy();
+  await waitFor(() => expect(asked.toSorted()).toEqual(["s1", "s2", "s9"]));
+});

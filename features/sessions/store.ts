@@ -15,6 +15,7 @@ import {
   SubagentProgress,
   type SessionSummary,
 } from "./chat.ts";
+import { parseTokenState, tokenCostOf, type TokenState } from "./token-use.ts";
 
 export const migrations = [
   {
@@ -208,7 +209,15 @@ export const migrations = [
     id: "028-session-contact",
     sql: `ALTER TABLE sessions_sessions ADD COLUMN contact TEXT NOT NULL DEFAULT 'all';`,
   },
-  // Number the next 029.
+  {
+    // Token use and estimated cost (token-use.ts, T-102). Sessions from before start late:
+    // their first call was never seen.
+    id: "029-session-token-use",
+    sql: `ALTER TABLE sessions_sessions ADD COLUMN token_use TEXT;
+    ALTER TABLE sessions_sessions ADD COLUMN token_cost REAL;
+    UPDATE sessions_sessions SET token_use = '{"late":true}';`,
+  },
+  // Number the next 030.
 ];
 
 /** What shutdown cut off in a session (docs/specs/restart-resume.md 3). */
@@ -256,6 +265,7 @@ export type SessionRow = {
   archived_at?: string | null;
   brief_at?: string | null;
   contact?: string;
+  token_cost?: number | null;
 };
 
 /** A stored progress report; one this dev-hub can't read (a newer one wrote it) reads as none. */
@@ -313,6 +323,7 @@ export const fromRow = (row: SessionRow): SessionSummary => ({
   // One this dev-hub doesn't know (a newer one wrote it) reads as the narrowest.
   contact:
     row.contact === undefined ? "all" : (Contact.safeParse(row.contact).data ?? "permissions"),
+  estimatedCostUsd: row.token_cost ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -411,6 +422,22 @@ export function createStore(db: DatabaseSync) {
       db.prepare("UPDATE sessions_sessions SET context_used = ?, context_max = ? WHERE id = ?").run(
         context?.usedTokens ?? null,
         context?.maxTokens ?? null,
+        id,
+      );
+    },
+
+    /** Its token use (token-use.ts); null before its first call. saveSession leaves it. */
+    getTokenUse(id: string): TokenState | null {
+      const row = db.prepare("SELECT token_use FROM sessions_sessions WHERE id = ?").get(id) as
+        | { token_use: string | null }
+        | undefined;
+      return parseTokenState(row?.token_use ?? null);
+    },
+
+    setTokenUse(id: string, state: TokenState): void {
+      db.prepare("UPDATE sessions_sessions SET token_use = ?, token_cost = ? WHERE id = ?").run(
+        JSON.stringify(state),
+        tokenCostOf(state),
         id,
       );
     },

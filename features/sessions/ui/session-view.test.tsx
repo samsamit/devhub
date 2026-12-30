@@ -238,6 +238,51 @@ describe("SessionComposer", () => {
     expect(meters[0]!.nextElementSibling?.getAttribute("aria-label")).toBe("Send");
   });
 
+  it("shows its estimated cost once it has one, and tokens and cost by kind on a click (T-102)", async () => {
+    hub.verbs.set("sessions.list", async () => ({ sessions: [] }));
+    hub.verbs.set("projects.list", async () => ({ projects: [] }));
+    hub.verbs.set("sessions.listGroups", async () => ({ groups: [] }));
+    let reads = 0;
+    hub.verbs.set("sessions.tokenUse", async () => {
+      reads += 1;
+      return {
+        use: {
+          costUsd: 1.5,
+          kinds: {
+            input: { tokens: 12, costUsd: 0 },
+            output: { tokens: 20_000, costUsd: 0.4 },
+            cacheRead: { tokens: 900_000, costUsd: 0.18 },
+            cacheWrite: { tokens: 115_000, costUsd: 0.92 },
+          },
+          firstCallTokens: 41_000,
+          expiredRewrites: { count: 2, tokens: 300_000, costUsd: 0.6 },
+        },
+      };
+    });
+    render(
+      <TooltipProvider>
+        <SessionInfo session={session("new", { status: "idle" })} />
+      </TooltipProvider>,
+    );
+    expect(screen.queryByRole("button", { name: /Estimated cost/ })).toBeNull();
+    cleanup();
+    const info = (cost: number) => (
+      <TooltipProvider>
+        <SessionInfo session={session("s", { status: "idle", estimatedCostUsd: cost })} />
+      </TooltipProvider>
+    );
+    const view = render(info(1.5));
+    fireEvent.click(screen.getByRole("button", { name: /^Estimated cost \$1\.50/ }));
+    expect(await screen.findByText("Cache writes")).toBeTruthy();
+    expect(screen.getByText("41k tokens")).toBeTruthy();
+    expect(screen.getByText("2 · 300k · $0.60")).toBeTruthy();
+    expect(screen.getByText(/proportions, not a bill/)).toBeTruthy();
+    // A turn ends while it is open: its figures are read again.
+    expect(reads).toBe(1);
+    view.rerender(info(2));
+    await vi.waitFor(() => expect(reads).toBe(2));
+  });
+
   it("shows the brief a session launched with, read-only, and nothing for one without (T-63)", async () => {
     hub.verbs.set("sessions.list", async () => ({ sessions: [] }));
     hub.verbs.set("projects.list", async () => ({ projects: [] }));

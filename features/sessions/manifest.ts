@@ -36,6 +36,7 @@ import { archive, unarchive } from "./verbs/archive.ts";
 import { attachment } from "./verbs/attachment.ts";
 import { bind } from "./verbs/bind.ts";
 import { brief, setBrief, setContact } from "./verbs/brief.ts";
+import { tokenUse } from "./verbs/token-use.ts";
 import { commands } from "./verbs/commands.ts";
 import { configure } from "./verbs/configure.ts";
 import { interrupt } from "./verbs/interrupt.ts";
@@ -104,7 +105,7 @@ export function createSessionsFeature(
       "environment, no credential), which one new sessions start on, each one's account and " +
       "usage limits, and which one each session runs on; only the user adds, changes or " +
       "removes one, or moves a session to another, and only the user sets auto-switch (moving a " +
-      "session off a provider closing on a usage limit by itself, at its next turn). Shows each session's context window usage. Rename, delete (from dev-hub only) and search sessions, and sort them into the " +
+      "session off a provider closing on a usage limit by itself, at its next turn). Shows each session's context window usage, and its tokens and estimated cost by kind (sessions.tokenUse). Rename, delete (from dev-hub only) and search sessions, and sort them into the " +
       "user's sidebar groups. Sessions started outside dev-hub in a project's folder are " +
       "listed and readable, and continue in dev-hub as a copy (fork). The user can also run " +
       "a session that works only through dev-hub's verbs, kept to chosen projects (a profile). " +
@@ -146,6 +147,7 @@ export function createSessionsFeature(
         setBrief,
         setContact,
         brief,
+        tokenUse,
         makeup,
         archive,
         unarchive,

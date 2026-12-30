@@ -81,3 +81,30 @@ describe("engaged (T-68)", () => {
     expect(store.getSession("unseen")?.unread).toBe(false);
   });
 });
+
+describe("token use", () => {
+  it("marks rows from before it existed as late, so they report no first call", () => {
+    const db = openDatabase(":memory:");
+    const sessions = (ids: (id: string) => boolean) =>
+      defineFeature({
+        name: "sessions",
+        description: "Sessions.",
+        verbs: [],
+        migrations: migrations.filter((m) => ids(m.id)),
+      });
+    migrate(db, [sessions((id) => id < "029")]);
+    db.prepare(
+      `INSERT INTO sessions_sessions (id, project_id, kind, title, status, created_at, updated_at)
+       VALUES ('old', 'p1', 'session', 'Old', 'idle', 'x', 'x')`,
+    ).run();
+    migrate(db, [sessions(() => true)]);
+    db.prepare(
+      `INSERT INTO sessions_sessions (id, project_id, kind, title, status, created_at, updated_at)
+       VALUES ('new', 'p1', 'session', 'New', 'idle', 'x', 'x')`,
+    ).run();
+    const store = createStore(db);
+    expect(store.getTokenUse("old")?.late).toBe(true);
+    expect(store.getTokenUse("new")).toBeNull();
+    expect(store.getSession("old")?.estimatedCostUsd).toBeNull();
+  });
+});

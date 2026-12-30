@@ -106,6 +106,12 @@ describe("rooms apply", () => {
       session: { ...session, contact: "all" },
     });
     expect(state.items.get("s1")?.contact).toBeUndefined();
+    // Its cost, so the room's cost reads again after a turn.
+    state = applySessionEvent(state, {
+      type: "sessions.upserted",
+      session: { ...session, estimatedCostUsd: 0.4 },
+    });
+    expect(state.items.get("s1")?.cost).toBe(0.4);
     state = applySessionEvent(state, { type: "sessions.removed", id: "s1" });
     expect(state.ids).toEqual([]);
   });

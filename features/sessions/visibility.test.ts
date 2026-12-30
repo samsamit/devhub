@@ -180,6 +180,50 @@ describe("context usage", () => {
   });
 });
 
+describe("token use", () => {
+  it("keeps a session's calls and totals: its cost on the summary, the rest by verb", async () => {
+    const { session } = await verb<{ session: SessionSummary }>("start", {
+      projectId: "p1",
+      prompt: "Hi",
+    });
+    const run = lastRun();
+    run.push(sdk.init("claude-1"));
+    const usage = {
+      input_tokens: 5,
+      cache_read_input_tokens: 0,
+      cache_creation_input_tokens: 30_000,
+    };
+    // A subagent's call is not the session's first.
+    run.push(
+      sdk.assistant("sub1", [sdk.text("…")], {
+        parent: "tool-1",
+        model: "claude-opus-5-5",
+        usage: { ...usage, cache_creation_input_tokens: 9 },
+      }),
+    );
+    run.push(sdk.assistant("m1", [sdk.text("Hello")], { model: "claude-opus-5-5", usage }));
+    run.push(
+      sdk.result("r1", false, {
+        "claude-opus-5-5": {
+          inputTokens: 5,
+          outputTokens: 100,
+          cacheReadInputTokens: 0,
+          cacheCreationInputTokens: 30_000,
+          costUSD: 0.25,
+        },
+      }),
+    );
+    await settle();
+    const upserted = events.filter((e) => e.type === "sessions.upserted").at(-1)!
+      .session as SessionSummary;
+    expect(upserted.estimatedCostUsd).toBe(0.25);
+    const { use } = await verb<{ use: { costUsd: number; firstCallTokens: number } }>("tokenUse", {
+      id: session.id,
+    });
+    expect(use).toMatchObject({ costUsd: 0.25, firstCallTokens: 30_005 });
+  });
+});
+
 describe("usage limits", () => {
   it("keeps the latest five-hour and seven-day usage", async () => {
     await verb("start", { projectId: "p1", prompt: "Hi" });

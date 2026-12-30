@@ -311,6 +311,27 @@ async function seed() {
   // --- Sessions -------------------------------------------------------------------
 
   let claudeIds = 0;
+  /** A turn's result with running totals, so sessions and rooms show a cost (T-102). */
+  function demoResult(uuid = "result-1") {
+    let n = 0;
+    for (let i = 0; i < uuid.length; i++) n += uuid.charCodeAt(i);
+    const input = 40 + (n % 60);
+    const output = 4_000 + ((n * 37) % 20_000);
+    const read = 300_000 + ((n * 911) % 2_000_000);
+    const write = 60_000 + ((n * 131) % 200_000);
+    // List price of an Opus 5.5 call: $4 in, $20 out, $0.20 cache reads, $8 1h writes per 1M.
+    const costUSD = (4 * input + 20 * output + 0.2 * read + 8 * write) / 1e6;
+    return sdk.result(uuid, false, {
+      "claude-opus-5-5": {
+        inputTokens: input,
+        outputTokens: output,
+        cacheReadInputTokens: read,
+        cacheCreationInputTokens: write,
+        cacheCreationEphemeral1hInputTokens: write,
+        costUSD,
+      },
+    });
+  }
   /** The fake run behind the next session dev-hub starts. */
   async function nextRun(start: () => Promise<unknown>): Promise<FakeRun> {
     const before = fake.runs.length;
@@ -417,7 +438,7 @@ async function seed() {
   );
   run.push(sdk.toolResult("w-agent", "14 loaders in src/routes"));
   say(run, "w3", "Upgraded to v7. All 14 loaders moved to the new `loader` export; tests pass.");
-  run.push(sdk.result("w-done"));
+  run.push(demoResult("w-done"));
 
   // Running, with Claude Code's own summaries: tool calls folded under a
   // sentence (one batch with a failed call), and two subagents at work, one
@@ -561,9 +582,9 @@ async function seed() {
   // Done.
   run = await session(LONG, "Reconcile duplicate SKUs from the nightly import");
   say(run, "l1", "Found 37 duplicate SKUs from two suppliers. The merge script is ready to run.");
-  run.push(sdk.result("l-done"));
+  run.push(demoResult("l-done"));
   run = await session("old-auth-spike", "Try passkeys for sign-in");
-  run.push(sdk.result("o-done"));
+  run.push(demoResult("o-done"));
 
   if (installedNames().includes("tickets")) await seedTickets();
   if (installedNames().includes("pages")) await seedPages();
@@ -607,7 +628,7 @@ async function seed() {
   if (installedNames().includes("settings")) await seedProposals(run);
   if (installedNames().includes("pulls")) await seedPrProposal(run);
   await seedMentions(run);
-  run.push(sdk.result("lead-done"));
+  run.push(demoResult("lead-done"));
   if (installedNames().includes("rooms")) await seedPlanningRoom();
 
   /**
@@ -712,7 +733,7 @@ async function seed() {
     await call("rooms.setPauseAfter", { pauseAfter: 40 });
     for (const client of clients.values()) await client.close();
     // Where each member stands: two done for now, two at work (the panel's "now" line).
-    for (const name of ["investigator", "edge-cases"]) runOf.get(name)!.push(sdk.result());
+    for (const name of ["investigator", "edge-cases"]) runOf.get(name)!.push(demoResult());
     tool(runOf.get("planner")!, "pl-read", "Read", {
       file_path: join(home, "projects", "billing-api", "src", "users", "remove.ts"),
     });
@@ -742,7 +763,7 @@ async function seed() {
         "lead-answered",
         "Noted. I've told the planner; the plan gets one more step, and nothing else changes.",
       );
-      leadRun.push(sdk.result("lead-answered-result"));
+      leadRun.push(demoResult("lead-answered-result"));
     });
     void runOf.get("critic")!.ask("Bash", {
       command: "psql billing -c 'select count(*) from approval_delegations'",
@@ -1048,7 +1069,7 @@ async function seed() {
       "rec-2",
       "Revision 2 names Read, Grep, Glob and Edit. Hire it from the card above when it looks right.",
     );
-    recruiterRun.push(sdk.result("rec-done"));
+    recruiterRun.push(demoResult("rec-done"));
     await propose(
       "---\nname: invoice-planner\ndescription: Plans changes to billing-api's invoice model.\n" +
         "model: opus\n---\n\nYou plan changes to the invoice model before they're built.\n",
@@ -1396,7 +1417,7 @@ async function seed() {
       call("schedules.run", { projectId: projects["billing-api"], scheduleId: deps }),
     );
     say(ran, "sch1", "Three safe updates are on the branch deps/2026-11-26; two majors need you.");
-    ran.push(sdk.result("sch-done"));
+    ran.push(demoResult("sch-done"));
     await schedule(
       "web-storefront",
       "Watch the checkout error rate during the Black Friday campaign",
@@ -1552,7 +1573,7 @@ async function seed() {
       const writer = await runFor("writer");
       planner!.push(sdk.init(`demo-${++claudeIds}`));
       say(planner!, "d1", "A `dunning_reminders` table keyed on the charge; migration drafted.");
-      planner!.push(sdk.result("d-done"));
+      planner!.push(demoResult("d-done"));
       writer!.push(sdk.init(`demo-${++claudeIds}`));
       say(writer!, "d2", "Writing the schedule tests for day 3, 7 and 14.");
       // A room member's request waits in the Needs you deck like any other.
@@ -1574,7 +1595,7 @@ async function seed() {
       call("tickets.start", { projectId: projects["billing-api"], ticketId: audit }),
     );
     say(auditRun, "l1", "Every settlement line matched; two refunds booked twice are fixed.");
-    auditRun.push(sdk.result("l-done"));
+    auditRun.push(demoResult("l-done"));
     await move("billing-api", audit, "done");
     const hooks = await ticket("billing-api", "Retry failed webhook deliveries", {
       description: "Retry a failed delivery after 1, 5 and 30 minutes, then park it.",
@@ -1634,7 +1655,7 @@ async function seed() {
       call("tickets.start", { projectId: projects["web-storefront"], ticketId: a11y }),
     );
     say(started, "a1", "Three fields have no label; the focus ring is hidden on the pay button.");
-    started.push(sdk.result("a-done"));
+    started.push(demoResult("a-done"));
 
     // mobile-app shapes its tickets (slice 2): a status choice, a discussion thread, and a
     // card that shows "blocked" in the danger tone only while a ticket is blocked.

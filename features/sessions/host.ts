@@ -123,6 +123,15 @@ import {
   type UsageLimits,
   type UsageReport,
 } from "./usage.ts";
+import {
+  newTokenState,
+  noteCall,
+  noteResult,
+  startRun,
+  tokenUseOf,
+  type TokenState,
+  type TokenUse,
+} from "./token-use.ts";
 
 /** The verb naming the plugin folders sessions load; looked up by name, absent when the library is off. */
 const PLUGINS_VERB = "library.plugins";
@@ -330,6 +339,8 @@ type Live = {
   turnFailed: boolean;
   /** Its profile changed (sessions.setProfile's `restart`): a new process takes the next turn. */
   relaunch: boolean;
+  /** Its token use while this query runs (token-use.ts); read from the store at its first message. */
+  tokens?: TokenState;
   /**
    * Subsessions whose message this query was asked to pass on, until their
    * subagent resumes: the value counts the turn results to wait past.
@@ -1367,7 +1378,15 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
         if (message.type === "system" && message.subtype === "status" && message.permissionMode) {
           update(l.rootId, { permissionMode: message.permissionMode });
         }
+        // Before the result's effects: the summary they save carries its cost.
+        const costWas = message.type === "result" ? store.getSession(l.rootId) : undefined;
+        noteTokens(l, message);
         for (const effect of l.mapper.map(message)) apply(l, effect);
+        // A result that left the status as it was (a queued message goes on) still shows its cost.
+        if (costWas && store.getSession(l.rootId)?.status === costWas.status) {
+          const now = store.getSession(l.rootId);
+          if (now && now.estimatedCostUsd !== costWas.estimatedCostUsd) save(now);
+        }
         if (message.type === "result") {
           refreshContext(l);
           refreshBranch(l);
@@ -2157,6 +2176,12 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       if (session.contact === contact) return session;
       store.setContact(id, contact);
       return save(mustGet(id));
+    },
+
+    /** Its token use and estimated cost so far (token-use.ts); zeros before its first call. */
+    tokenUse(id: string): TokenUse {
+      mustGet(id);
+      return tokenUseOf(store.getTokenUse(id) ?? newTokenState(false));
     },
 
     /** The brief the session last launched with, and when; null when it had none. */
@@ -3397,6 +3422,47 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       probing.set(id, running);
     }
     return running;
+  }
+
+  /**
+   * Keeps the session's token use (token-use.ts): each main-loop API call's
+   * usage, and each result's running totals per model. Held on the query
+   * (`l.tokens`), stored when a call starts and on each result; a query that
+   * was replaced and still drains counts nothing.
+   */
+  function noteTokens(l: Live, message: SDKMessage) {
+    if (live.get(l.rootId) !== l) return;
+    const tokens = (l.tokens ??= startRun(
+      store.getTokenUse(l.rootId) ?? newTokenState(carriesHistory(l.rootId)),
+    ));
+    if (message.type === "result") {
+      const next = noteResult(tokens, message.modelUsage);
+      if (!next) return;
+      l.tokens = next;
+      store.setTokenUse(l.rootId, next);
+      return;
+    }
+    if (message.type !== "assistant" || message.parent_tool_use_id !== null) return;
+    const { id, model, usage } = message.message;
+    if (!usage || model === "<synthetic>") return;
+    const call = {
+      id,
+      model,
+      input: usage.input_tokens ?? 0,
+      cacheRead: usage.cache_read_input_tokens ?? 0,
+      cacheWrite: usage.cache_creation_input_tokens ?? 0,
+      write1h: usage.cache_creation?.ephemeral_1h_input_tokens ?? 0,
+      write5m: usage.cache_creation?.ephemeral_5m_input_tokens ?? 0,
+    };
+    l.tokens = noteCall(tokens, call, Date.now());
+    // A later message of the same call only moves its end: kept until the next store.
+    if (tokens.last?.id !== id) store.setTokenUse(l.rootId, l.tokens);
+  }
+
+  /** Its first call carries history from elsewhere: an adopted session, a forked subagent. */
+  function carriesHistory(id: string) {
+    const session = store.getSession(id);
+    return !!session?.forkedFrom || session?.kind === "subagent";
   }
 
   /** Reads the session's context usage (after a turn, or once a resumed session is up). */

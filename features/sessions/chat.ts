@@ -289,6 +289,14 @@ export const SessionSummary = z.object({
         "sessions.brief reads it.",
     ),
   contact: Contact.optional(),
+  estimatedCostUsd: z
+    .number()
+    .nullable()
+    .optional()
+    .describe(
+      "Its runs' estimated cost in USD at list price (on a subscription a proportion, not a " +
+        "bill), once a turn has reported one; sessions.tokenUse has tokens and cost by kind.",
+    ),
   createdAt: z.string().describe("ISO timestamp."),
   updatedAt: z.string().describe("ISO timestamp of the last change."),
 });

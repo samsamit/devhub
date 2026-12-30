@@ -41,14 +41,17 @@ export type MemberSession = {
   unread?: boolean;
   /** How it may reach the person (sessions' `contact`); set only when not `all`. */
   contact?: "asks" | "permissions";
+  /** Its estimated cost so far (sessions' `estimatedCostUsd`): the room's cost re-reads on a change. */
+  cost?: number;
 };
 
 type SessionsEvent =
   | {
       type: "sessions.upserted";
-      session: Omit<MemberSession, "contact"> & {
+      session: Omit<MemberSession, "contact" | "cost"> & {
         parentId: string | null;
         contact?: "all" | "asks" | "permissions";
+        estimatedCostUsd?: number | null;
       };
     }
   | { type: "sessions.removed"; id: string };
@@ -64,12 +67,14 @@ export function applySessionEvent(
   const { id, status, permissionMode } = e.session;
   const unread = e.session.unread === true;
   const contact = e.session.contact === "all" ? undefined : e.session.contact;
+  const cost = e.session.estimatedCostUsd ?? undefined;
   const old = state.items.get(id);
   if (
     old?.status === status &&
     old.permissionMode === permissionMode &&
     (old.unread ?? false) === unread &&
-    old.contact === contact
+    old.contact === contact &&
+    old.cost === cost
   ) {
     return state;
   }
@@ -79,6 +84,7 @@ export function applySessionEvent(
     permissionMode,
     ...(unread ? { unread } : {}),
     ...(contact ? { contact } : {}),
+    ...(cost !== undefined ? { cost } : {}),
   });
 }
 

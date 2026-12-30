@@ -39,6 +39,7 @@ import { PersonAvatar } from "./MessageCard.tsx";
 import { peopleOf } from "./people.ts";
 import { CLOSE_ROOM } from "./RoomMenus.tsx";
 import { ResultsButton } from "./Results.tsx";
+import { RoomCostButton } from "./RoomCost.tsx";
 import { ROW_STATE } from "./RoomRows.tsx";
 import { unreadForYou, useSeen } from "./seen.ts";
 import { useRoomState } from "./signal.ts";
@@ -82,6 +83,7 @@ export function RoomHeader(props: {
         {props.loaded && (
           <ResultsButton room={room} store={props.store} onReport={props.onMessage} />
         )}
+        {room.status !== "proposed" && <RoomCostButton room={room} />}
         <div className="ms-auto flex shrink-0 items-center gap-1">
           {room.status !== "proposed" && <CrewButton room={room} store={props.store} />}
           <RoomMenu room={room} everything={props.everything} onEverything={props.onEverything} />

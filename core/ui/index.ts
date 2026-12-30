@@ -193,6 +193,16 @@ export {
   PopoverTrigger,
 } from "./components/popover.tsx";
 export {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./components/table.tsx";
+export {
   Select,
   SelectContent,
   SelectGroup,

@@ -39,6 +39,7 @@ import { ChatTranscript, Composer, type ComposerImage } from "./chat/index.ts";
 import { ProviderNote, SessionProviderLabel } from "./ProviderNote.tsx";
 import { ProviderPicker } from "./ProviderPicker.tsx";
 import { SessionBrief } from "./SessionBrief.tsx";
+import { TokenUseButton } from "./TokenUse.tsx";
 import { queuedUserIds } from "./composer.ts";
 import {
   answer,
@@ -272,6 +273,7 @@ export function SessionInfo({ session }: { session: SessionSummary }) {
       ) : null}
       {project ? <span className="truncate">{project}</span> : null}
       <SessionProviderLabel session={session} />
+      <TokenUseButton session={session} />
       {session.gitBranch ? (
         <span className="flex min-w-0 items-center gap-1" title={session.gitBranch}>
           <GitBranchIcon className="size-3 shrink-0" aria-hidden />

@@ -83,7 +83,7 @@ const coreImports = defineRule({
 // D14: feature UI is built from core's UI package (shadcn plus the capped
 // custom pieces), never from raw elements or other component libraries.
 const UI_LIBRARIES =
-  /^(@radix-ui\/|@base-ui-components\/|@base-ui\/|radix-ui$|@headlessui\/|@mui\/|@chakra-ui\/|antd$|@mantine\/|@ui-sdk\/|react-aria)/;
+  /^(@radix-ui\/|@base-ui-components\/|@base-ui\/|radix-ui$|@headlessui\/|@mui\/|@chakra-ui\/|antd$|@mantine\/|@ui-sdk\/|react-aria|recharts$)/;
 const RAW_ELEMENTS = new Set([
   "button",
   "input",

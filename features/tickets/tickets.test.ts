@@ -420,7 +420,10 @@ describe("the verbs' risk and scope", () => {
     for (const verb of tickets.verbs) {
       // Core's form calls a presets verb with { project }, as it calls a try verb.
       const field = verb.name === "tickets.boardPresets" ? "project" : "projectId";
-      expect(verb.scope, verb.name).toEqual({ project: field });
+      // history lists projects (T-116), as pulls.needsYou does.
+      expect(verb.scope, verb.name).toEqual(
+        verb.name === "tickets.history" ? { lists: "projects" } : { project: field },
+      );
       expect(verb.whileClosing, verb.name).toBeUndefined();
     }
     const risks = Object.fromEntries(tickets.verbs.map((v) => [v.name, v.risk]));
@@ -428,6 +431,7 @@ describe("the verbs' risk and scope", () => {
       "tickets.create": "write",
       "tickets.get": "read",
       "tickets.list": "read",
+      "tickets.history": "read",
       "tickets.update": "write",
       "tickets.setFields": "write",
       "tickets.delete": "approve",
@@ -3325,5 +3329,124 @@ describe("the session brief (T-63)", () => {
     expect(await h.call("tickets.sessionBrief", { projectId: "p1", sessionId: "nobody" })).toEqual({
       brief: null,
     });
+  });
+});
+
+describe("tickets.history (T-116)", () => {
+  const WIDE = { from: "2020-01-01T00:00:00Z", to: "2100-01-01T00:00:00Z" };
+  type Changes = {
+    projects: {
+      id: string;
+      changes: {
+        ticketId: string;
+        key: string | null;
+        title: string | null;
+        at: string;
+        state: string;
+        category: string;
+        prevState: string | null;
+        prevCategory: string | null;
+      }[];
+    }[];
+  };
+  const history = (h: ReturnType<typeof hub>, input: object = WIDE) =>
+    h.call<Changes>("tickets.history", input);
+
+  it("notes a new ticket (no previous state) and each move, with the categories then", async () => {
+    const h = hub();
+    const a = await h.newTicket("First");
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, state: "doing" });
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, state: "done" });
+    const { projects } = await history(h);
+    expect(projects.map((p) => p.id)).toEqual(["p1"]);
+    expect(
+      projects[0]!.changes.map((c) => [
+        c.key,
+        c.title,
+        c.prevState,
+        c.state,
+        c.prevCategory,
+        c.category,
+      ]),
+    ).toEqual([
+      ["T-1", "First", null, "todo", null, "open"],
+      ["T-1", "First", "todo", "doing", "open", "open"],
+      ["T-1", "First", "doing", "done", "open", "done"],
+    ]);
+  });
+
+  it("writes nothing for an update that leaves the state, or a rename", async () => {
+    const h = hub();
+    const a = await h.newTicket();
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, title: "Renamed" });
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, state: "todo" });
+    expect((await history(h)).projects[0]!.changes).toHaveLength(1);
+  });
+
+  it("keeps a deleted ticket's history with no key or title, and the category it had", async () => {
+    const h = hub();
+    const a = await h.newTicket();
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, state: "done" });
+    await h.call("tickets.delete", { projectId: "p1", ticketId: a.id });
+    const changes = (await history(h)).projects[0]!.changes;
+    expect(changes).toHaveLength(2);
+    expect(changes.every((c) => c.key === null && c.title === null)).toBe(true);
+    expect(changes[1]).toMatchObject({ state: "done", category: "done" });
+  });
+
+  it("keeps the category a state had when the structure renames its states later", async () => {
+    const h = hub();
+    const a = await h.newTicket();
+    await h.call("tickets.update", { projectId: "p1", ticketId: a.id, state: "done" });
+    await h.customise("structure", {
+      ...custom,
+      states: [
+        { name: "done", category: "open" },
+        { name: "todo", category: "done" },
+      ],
+    });
+    const changes = (await history(h)).projects[0]!.changes;
+    expect(changes[1]).toMatchObject({ state: "done", category: "done" });
+  });
+
+  it("notes what a source's adoption makes and moves, and nothing when it reads the same", async () => {
+    const h = hub();
+    const adopt = (state: string) =>
+      h.call("tickets.adopt", {
+        projectId: "p1",
+        feature: "tracker",
+        label: "Tracker",
+        items: [
+          {
+            sourceId: "issue-1",
+            key: "ENG-1",
+            url: "https://example.test/ENG-1",
+            title: "Issue",
+            state,
+            fields: {},
+          },
+        ],
+      });
+    await adopt("todo");
+    await adopt("todo");
+    await adopt("done");
+    const changes = (await history(h)).projects[0]!.changes;
+    expect(changes.map((c) => [c.key, c.prevState, c.state, c.category])).toEqual([
+      ["ENG-1", null, "todo", "open"],
+      ["ENG-1", "todo", "done", "done"],
+    ]);
+  });
+
+  it("answers for the range and projects asked, oldest first", async () => {
+    const h = hub();
+    await h.newTicket("One");
+    await h.call("tickets.create", { projectId: "p2", title: "Two" });
+    expect((await history(h)).projects.map((p) => p.id).sort()).toEqual(["p1", "p2"]);
+    expect((await history(h, { ...WIDE, projectIds: ["p2"] })).projects.map((p) => p.id)).toEqual([
+      "p2",
+    ]);
+    expect(
+      (await history(h, { from: "2020-01-01T00:00:00Z", to: "2021-01-01T00:00:00Z" })).projects,
+    ).toEqual([]);
   });
 });

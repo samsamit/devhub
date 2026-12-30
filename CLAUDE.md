@@ -135,9 +135,11 @@ an in-process `devhub` MCP server (`features/sessions/hub-tools.ts`) with
 core's built-in `hub.openView` (right pane for agents) and, kept to its
 projects: what the session's agent's tool switches leave on, per feature,
 read and write apart (`core/agent-tools.ts`, Settings' Agents tab; `ctx.call`
-refuses a switched-off verb). A built-in agent kept narrow in code names a
-ceiling (`AgentRef.only`, a profile's `tools`; the recruiter, ADR 0011) that
-no switch widens. The agents are the lead, each role, and
+refuses a switched-off verb; the verbs a verb calls itself aren't switched, so
+one that combines other features' data asks `ctx.switchedOff(verb)` and leaves
+out what the agent may not read, as the dashboard does). A built-in agent
+kept narrow in code names a ceiling (`AgentRef.only`, a profile's `tools`;
+the recruiter, ADR 0011) that no switch widens. The agents are the lead, each role, and
 "Project sessions" for every other session (reads, pages write and settings
 proposals by default,
 in its own project; `docs/specs/session-tools.md`). Verbs a feature binds narrowed to one item

@@ -27,6 +27,9 @@ const verb = (name: string, extra: Partial<Verb> = {}): Verb =>
     ...extra,
   });
 
+// What tasks.add last saw of the calling agent's switches (`ctx.switchedOff`).
+let seen: { notesWrite?: boolean; notesRead?: boolean } = {};
+
 const notes = defineFeature({
   name: "notes",
   description: "Notes, with a read, a write, an approve and an unscoped verb.",
@@ -67,6 +70,10 @@ const tasks = defineFeature({
   verbs: [
     verb("tasks.add", {
       run: async (_, ctx) => {
+        seen = {
+          notesWrite: ctx.switchedOff?.("notes.write"),
+          notesRead: ctx.switchedOff?.("notes.read"),
+        };
         await ctx.call!("notes.write", {});
         return { ran: "tasks.add" };
       },
@@ -270,6 +277,17 @@ describe("ctx.call with an agent", () => {
     expect(await boss.call!("tasks.add", {})).toEqual({ ran: "tasks.add" });
     // The floor still holds for the verbs it calls.
     await expect(boss.call!("tasks.grant", {})).rejects.toThrow(/approving is the user's call/);
+  });
+
+  it("lets a verb ask which verbs the calling agent has off, for that call alone", async () => {
+    const h = hub();
+    await h.set("boss", "notes", "write", false);
+    const boss = h.ctx.as!("agent", { agent: { key: "boss", defaults: "all" } });
+    await boss.call!("tasks.add", {});
+    expect(seen).toEqual({ notesWrite: true, notesRead: false });
+    // No agent, no switches: the person's own call can't ask.
+    await h.ctx.call!("tasks.add", {});
+    expect(seen).toEqual({ notesWrite: undefined, notesRead: undefined });
   });
 
   it("refuses a role its write verbs until the user switches them on", async () => {

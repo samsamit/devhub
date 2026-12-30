@@ -5,6 +5,7 @@
   "dependencies": {
     "@dev-hub/core": "workspace:*",
     "@dev-hub/feature-connectors": "workspace:*",
+    "@dev-hub/feature-dashboard": "workspace:*",
     "@dev-hub/feature-harness": "workspace:*",
     "@dev-hub/feature-hello": "workspace:*",
     "@dev-hub/feature-hiring": "workspace:*",

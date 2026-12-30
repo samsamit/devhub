@@ -148,6 +148,7 @@ describe("dev-hub tools in a session", () => {
       "mcp__devhub__hub_customisations",
       "mcp__devhub__hub_openView",
       "mcp__devhub__projects_list",
+      "mcp__devhub__sessions_activity",
       "mcp__devhub__sessions_applied",
       "mcp__devhub__sessions_commands",
       "mcp__devhub__sessions_external",

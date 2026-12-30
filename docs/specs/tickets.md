@@ -1299,6 +1299,12 @@ from these actuals: the whole came to about 14,600 lines against about
   `callVerb`, so a feature test that mocks `@dev-hub/core/client` seeds
   `customisationStore` or stubs `useCustomisation`.
 
+- State history (T-116): `tickets_history` keeps each change of a ticket's state
+  (made, moved, or changed by a source's adoption) with the category the state had
+  then, kept when the ticket is deleted and pruned past 60 days at start; it reads
+  through `tickets.history`. Only from when it shipped. A restructure that renames
+  states writes none.
+
 ## 15. Open questions
 
 - **Should a role be startable alone in a project**, by you, from the

@@ -260,6 +260,30 @@ export {
   type MarkdownMedia,
   type MarkdownMode,
 } from "./custom/Markdown.tsx";
+export {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "./components/chart.tsx";
+// The recharts parts charts are drawn with: features import them from here, never from
+// recharts itself (lint: dev-hub/ui-from-core), so core holds the one chart library.
+export {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  LineChart,
+  ReferenceLine,
+  Scatter,
+  XAxis,
+  YAxis,
+} from "recharts";
 export { Shortcut } from "./custom/Shortcut.tsx";
 export { ProgressRing } from "./custom/ProgressRing.tsx";
 export { ActionsMenu, RowMenus, type RowAction } from "./custom/RowMenus.tsx";

@@ -5,6 +5,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "@dev-hub/core";
+import { pruneHistoryDaily } from "./history.ts";
 import type { Author, Comment, Enriched, Source, Ticket } from "./contract.ts";
 import {
   keyOf,
@@ -111,6 +112,22 @@ export const migrations = [
     // tickets.sessionBrief named once, in the pass that binds reads again (manifest.ts).
     id: "008-brief-sources",
     sql: `INSERT OR IGNORE INTO tickets_rebind SELECT session_id FROM tickets_sessions;`,
+  },
+  {
+    // Each change of a ticket's state (T-116, history.ts): kept when the ticket is deleted,
+    // with the category the state had then, since a restructure renames states.
+    id: "009-history",
+    sql: `CREATE TABLE tickets_history (
+      id INTEGER PRIMARY KEY,
+      ticket_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      at TEXT NOT NULL,
+      state TEXT NOT NULL,
+      category TEXT NOT NULL,
+      prev_state TEXT,
+      prev_category TEXT
+    );
+    CREATE INDEX tickets_history_project ON tickets_history (project_id, at);`,
   },
 ];
 
@@ -238,6 +255,30 @@ export function createTicketsStore(db: DatabaseSync, structures: Structures) {
         .prepare("SELECT COUNT(*) AS n FROM tickets_comments WHERE ticket_id = ?")
         .get(ticketId) as { n: number }
     ).n;
+
+  /** A ticket's state became `state` (was `prev`, null for a new ticket): history.ts reads it. */
+  const noteState = (
+    ticketId: string,
+    projectId: string,
+    at: string,
+    state: string,
+    prev: string | null,
+  ) => {
+    pruneHistoryDaily(db);
+    const structure = structures(projectId);
+    db.prepare(
+      `INSERT INTO tickets_history (ticket_id, project_id, at, state, category, prev_state, prev_category)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      ticketId,
+      projectId,
+      at,
+      state,
+      stateIn(structure, state).category,
+      prev,
+      prev === null ? null : stateIn(structure, prev).category,
+    );
+  };
 
   const toTicket = (row: Row): Ticket => {
     const structure = structures(row.project_id);
@@ -373,6 +414,7 @@ export function createTicketsStore(db: DatabaseSync, structures: Structures) {
           item.source.key,
           json,
         );
+        noteState(id, projectId, now, item.state, null);
         return { ticket: toTicket(row(id)!), created: true, changed: true };
       }
       const before = valuesFrom(old.fields);
@@ -394,6 +436,7 @@ export function createTicketsStore(db: DatabaseSync, structures: Structures) {
            SET title = ?, state = ?, fields = ?, source_key = ?, source = ?, updated_at = ?
          WHERE id = ?`,
       ).run(item.title, item.state, stored, item.source.key, json, now, old.id);
+      if (old.state !== item.state) noteState(old.id, projectId, now, item.state, old.state);
       return { ticket: toTicket(row(old.id)!), created: false, changed: true };
     },
 
@@ -440,6 +483,7 @@ export function createTicketsStore(db: DatabaseSync, structures: Structures) {
       db.prepare(
         "INSERT INTO tickets_tickets (id, project_id, number, title, state, fields, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       ).run(id, projectId, number, title, state, JSON.stringify(fields), now, now);
+      noteState(id, projectId, now, state, null);
       return toTicket(row(id)!);
     },
 
@@ -447,9 +491,12 @@ export function createTicketsStore(db: DatabaseSync, structures: Structures) {
     update(id: string, change: { title?: string; state?: string }): Ticket | undefined {
       const old = row(id);
       if (!old) return undefined;
+      const at = new Date().toISOString();
+      const state = change.state ?? old.state;
       db.prepare(
         "UPDATE tickets_tickets SET title = ?, state = ?, updated_at = ? WHERE id = ?",
-      ).run(change.title ?? old.title, change.state ?? old.state, new Date().toISOString(), id);
+      ).run(change.title ?? old.title, state, at, id);
+      if (state !== old.state) noteState(id, old.project_id, at, state, old.state);
       return toTicket(row(id)!);
     },
 

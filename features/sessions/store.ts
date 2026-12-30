@@ -15,6 +15,7 @@ import {
   SubagentProgress,
   type SessionSummary,
 } from "./chat.ts";
+import { recordCost, recordStatus } from "./activity.ts";
 import { parseTokenState, tokenCostOf, type TokenState } from "./token-use.ts";
 
 export const migrations = [
@@ -217,7 +218,35 @@ export const migrations = [
     ALTER TABLE sessions_sessions ADD COLUMN token_cost REAL;
     UPDATE sessions_sessions SET token_use = '{"late":true}';`,
   },
-  // Number the next 031 (030 is idle-compaction.ts).
+  // Status spans and cost per 15 minutes for the dashboard (T-116, activity.ts).
+  {
+    id: "031-activity",
+    sql: `CREATE TABLE sessions_activity (
+      id INTEGER PRIMARY KEY,
+      session_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      parent_id TEXT,
+      status TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      ended_at TEXT
+    );
+    CREATE INDEX sessions_activity_project ON sessions_activity (project_id, started_at);
+    CREATE INDEX sessions_activity_session ON sessions_activity (session_id, ended_at);
+    CREATE TABLE sessions_cost (
+      session_id TEXT NOT NULL,
+      project_id TEXT NOT NULL,
+      bucket TEXT NOT NULL,
+      provider TEXT NOT NULL DEFAULT '',
+      usd REAL NOT NULL,
+      PRIMARY KEY (session_id, bucket, provider)
+    );
+    CREATE INDEX sessions_cost_project ON sessions_cost (project_id, bucket);
+    CREATE TABLE sessions_cost_base (
+      session_id TEXT PRIMARY KEY,
+      usd REAL NOT NULL
+    );`,
+  },
+  // Number the next 032 (030 is idle-compaction.ts).
 ];
 
 /** What shutdown cut off in a session (docs/specs/restart-resume.md 3). */
@@ -332,6 +361,7 @@ export const fromRow = (row: SessionRow): SessionSummary => ({
 export function createStore(db: DatabaseSync) {
   return {
     saveSession(session: SessionSummary): void {
+      recordStatus(db, session);
       db.prepare(
         `INSERT INTO sessions_sessions
            (id, claude_session_id, project_id, parent_id, kind, title, agent_type, agent_id, status, created_at, updated_at, model, effort, permission_mode, forked_from)
@@ -432,6 +462,11 @@ export function createStore(db: DatabaseSync) {
         | { token_use: string | null }
         | undefined;
       return parseTokenState(row?.token_use ?? null);
+    },
+
+    /** A turn's result moved the cost: the rise goes to the activity history (activity.ts). */
+    recordCost(id: string, before: number | null): void {
+      recordCost(db, id, before);
     },
 
     setTokenUse(id: string, state: TokenState): void {

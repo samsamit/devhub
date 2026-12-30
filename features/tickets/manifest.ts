@@ -11,6 +11,7 @@ import { ticketContext } from "./context.ts";
 import { customisations } from "./customisations.ts";
 import { featuresChanged, notePublished, structureChanged } from "./restructure.ts";
 import { bindMembers, roomsIn, sessionIds, type RoomLite } from "./rooms.ts";
+import { pruneHistory } from "./history.ts";
 import { migrations } from "./store.ts";
 import { asUser, call, linksStore, readBinding, republish } from "./tickets.ts";
 import { adopt } from "./verbs/adopt.ts";
@@ -20,6 +21,7 @@ import { provide } from "./verbs/provide.ts";
 import { comment, comments } from "./verbs/comment.ts";
 import { create } from "./verbs/create.ts";
 import { remove } from "./verbs/delete.ts";
+import { history } from "./verbs/history.ts";
 import { get } from "./verbs/get.ts";
 import { link } from "./verbs/link.ts";
 import { nameBrief } from "./session-brief.ts";
@@ -128,6 +130,7 @@ export default defineFeature({
     create,
     get,
     list,
+    history,
     update,
     setFields,
     remove,
@@ -147,6 +150,7 @@ export default defineFeature({
   context: [ticketContext],
   // Sessions deleted while tickets was off lose their links now: one pass over sessions.list.
   start: async (ctx) => {
+    pruneHistory(ctx.db);
     try {
       await republish(ctx, linksStore(ctx).sweep(await sessionIds(ctx)));
     } catch (error) {

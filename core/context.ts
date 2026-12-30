@@ -82,10 +82,13 @@ export function createVerbContext(deps: {
   feature?: string;
   /** The feature whose own context called the verb this context runs (`ctx.from`); set by `call` only. */
   from?: string;
+  /** The agent whose switches let the call through (`ctx.switchedOff`); set by `call` only. */
+  switchedFor?: AgentRef;
 }): VerbContext {
   // `feature` stays here: no context made from this one (for `as`, for a called verb) carries its secrets.
-  const { agent, feature, from, ...rest } = deps;
-  // The context a switched call's verb runs in: the same caller and session, no switches.
+  const { agent, feature, from, switchedFor, ...rest } = deps;
+  // The context a switched call's verb runs in: the same caller and session, no switches
+  // (it can ask which verbs the agent has off, `switchedOff`).
   let unswitched: VerbContext | undefined;
   // What a called verb gets to spread: this context without the feature's secrets, naming the
   // feature as `from`; for a context that has `from`, one without it (it isn't carried on).
@@ -95,6 +98,14 @@ export function createVerbContext(deps: {
     ...(deps.session ? { session: deps.session } : {}),
     ...(from ? { from } : {}),
     ...(agent ? { agent } : {}),
+    ...(switchedFor
+      ? {
+          switchedOff: (name: string) => {
+            const verb = deps.registry.verbs.get(name);
+            return verb === undefined || switchRefusal(deps.db, switchedFor, verb) !== undefined;
+          },
+        }
+      : {}),
     db: deps.db,
     emit: (event) => deps.bus.emit(redact(event, hiding.getStore() ?? [])),
     ...(feature
@@ -117,7 +128,7 @@ export function createVerbContext(deps: {
         (agent ? switchRefusal(deps.db, agent, verb) : undefined);
       if (refused) throw new VerbFailure(refused);
       const runIn = agent
-        ? (unswitched ??= createVerbContext(rest))
+        ? (unswitched ??= createVerbContext({ ...rest, switchedFor: agent }))
         : feature
           ? (bare ??= createVerbContext({ ...rest, from: feature }))
           : from

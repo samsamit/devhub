@@ -64,6 +64,52 @@ it("positions every scroll box, so its rows' labels can't scroll the panel aroun
   for (const box of boxes) expect(box.className.split(/\s+/)).toContain("relative");
 });
 
+it("scrolls in one place when the panel is too short for its scrolling parts", () => {
+  shellUi.sidebarTop = [{ id: "tall", order: 1, Row: () => <p data-tall>Rows</p> }];
+  shellUi.sidebar = [{ id: "list", title: "List", fill: true, Section: () => <p>Many rows</p> }];
+  // A 300px panel whose top area alone is 280px tall: nothing left to scroll in.
+  const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(300);
+  const offset = vi
+    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.matches("[data-sidebar-top]") ? 280 : 16;
+    });
+  try {
+    const { container } = render(
+      <div>
+        <Sidebar />
+      </div>,
+    );
+    const nav = screen.getByRole("navigation", { name: "Sidebar" });
+    expect(nav.dataset.short).toBe("true");
+    for (const box of container.querySelectorAll("[data-sidebar-scroll]"))
+      expect(box.className).not.toContain("overflow-y-auto");
+  } finally {
+    client.mockRestore();
+    offset.mockRestore();
+  }
+});
+
+it("keeps the tree and fill sections scrolling on their own when there is room", () => {
+  shellUi.sidebar = [{ id: "list", title: "List", fill: true, Section: () => <p>Many rows</p> }];
+  const client = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(900);
+  const offset = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(16);
+  try {
+    const { container } = render(
+      <div>
+        <Sidebar />
+      </div>,
+    );
+    expect(screen.getByRole("navigation", { name: "Sidebar" }).dataset.short).toBeUndefined();
+    expect(container.querySelector("[data-sidebar-scroll]")!.className).toContain(
+      "overflow-y-auto",
+    );
+  } finally {
+    client.mockRestore();
+    offset.mockRestore();
+  }
+});
+
 it("splits the spare height among fill sections by their weight, 1 by default", () => {
   shellUi.sidebar = [
     { id: "a", title: "A", fill: true, Section: () => <p>Many rows</p> },

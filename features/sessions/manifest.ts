@@ -42,6 +42,7 @@ import {
   setProvider,
   updateProvider,
 } from "./verbs/providers.ts";
+import { activity } from "./verbs/activity.ts";
 import { answer } from "./verbs/answer.ts";
 import { applied } from "./verbs/applied.ts";
 import { archive, unarchive } from "./verbs/archive.ts";
@@ -182,6 +183,7 @@ export function createSessionsFeature(
       ].map((make) => make(hostOf)),
       // Housekeeping: titles, deleting, search and sidebar groups.
       rename,
+      activity,
       remove(hostOf),
       search,
       rebuildSearch,

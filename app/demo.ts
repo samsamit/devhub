@@ -2236,6 +2236,19 @@ async function seed() {
     });
   }
 
+  // --- Dashboard history (T-116): two weeks of agents at work, estimated cost and tickets
+  // done, written as sessions and tickets record them, so the dashboard's trends and timeline
+  // have something to show. Deterministic: the same demo every run.
+  {
+    const { sessions } = (await call("sessions.list", { archived: false })) as {
+      sessions: { id: string; projectId: string; parentId: string | null }[];
+    };
+    const { tickets } = (await call("tickets.list", { category: "all" })) as {
+      tickets: { id: string; projectId: string; state: string; category: string }[];
+    };
+    seedDashboardHistory(hub.db, sessions, tickets);
+  }
+
   // --- Auto-switch (docs/specs/auto-switch.md), on once the sessions are seeded so they stay
   // where they started: at 80%, Claude's weekly 83% is closing, Personal is at its limit and
   // Work (unread) has room, so new sessions start on Work and the foot card says so.
@@ -2251,6 +2264,74 @@ async function seed() {
       `  Linear is fake: keys ${FAKE_LINEAR_KEYS.acme} (Acme) and ${FAKE_LINEAR_KEYS.side} (Side Co, refused)\n` +
       `  Ctrl+C stops`,
   );
+}
+
+/**
+ * Spans of work over the last 14 days for each top-level session (with its subagents now and
+ * then, and a few that end in an error), cost per 15 minutes while they run, and a done change
+ * for each done ticket.
+ */
+function seedDashboardHistory(
+  db: { prepare: (sql: string) => { run: (...args: (string | number | null)[]) => unknown } },
+  sessions: { id: string; projectId: string; parentId: string | null }[],
+  tickets: { id: string; projectId: string; state: string; category: string }[],
+) {
+  let seed = 116;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const span = db.prepare(
+    "INSERT INTO sessions_activity (session_id, project_id, parent_id, status, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  const cost = db.prepare(
+    "INSERT OR IGNORE INTO sessions_cost (session_id, project_id, bucket, provider, usd) VALUES (?, ?, ?, 'own', ?)",
+  );
+  const iso = (t: number) => new Date(t).toISOString();
+  const QUARTER = 15 * 60_000;
+  const now = Date.now();
+  const top = sessions.filter((s) => s.parentId === null);
+  for (const s of top) {
+    const children = sessions.filter((c) => c.parentId === s.id);
+    const count = 2 + Math.floor(rand() * 6);
+    for (let i = 0; i < count; i++) {
+      const day = new Date(now - Math.floor(rand() * 14) * 86_400_000);
+      // Weekends are quiet: most work lands on weekdays.
+      if ((day.getDay() === 0 || day.getDay() === 6) && rand() < 0.8) continue;
+      day.setHours(8 + Math.floor(rand() * 10), Math.floor(rand() * 60), 0, 0);
+      const start = day.getTime();
+      const end = Math.min(start + (20 + Math.floor(rand() * 130)) * 60_000, now - 60 * 60_000);
+      if (end <= start) continue;
+      span.run(s.id, s.projectId, null, "running", iso(start), iso(end));
+      const failed = rand() < 0.08;
+      span.run(s.id, s.projectId, null, failed ? "error" : "idle", iso(end), iso(end + 5 * 60_000));
+      for (const c of children) {
+        if (rand() < 0.5) continue;
+        const cs = start + Math.floor(rand() * (end - start) * 0.5);
+        span.run(c.id, s.projectId, s.id, "running", iso(cs), iso(Math.min(end, cs + 40 * 60_000)));
+      }
+      for (let t = start - (start % QUARTER); t < end; t += QUARTER) {
+        cost.run(s.id, s.projectId, iso(t), Math.round((0.04 + rand() * 0.32) * 100) / 100);
+      }
+    }
+  }
+  const change = db.prepare(
+    "INSERT INTO tickets_history (ticket_id, project_id, at, state, category, prev_state, prev_category) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  );
+  for (const t of tickets) {
+    if (t.category !== "done") continue;
+    const at = new Date(now - Math.floor(rand() * 13) * 86_400_000);
+    at.setHours(9 + Math.floor(rand() * 9), Math.floor(rand() * 60), 0, 0);
+    change.run(
+      t.id,
+      t.projectId,
+      iso(Math.min(at.getTime(), now - 30 * 60_000)),
+      t.state,
+      "done",
+      "In progress",
+      "open",
+    );
+  }
 }
 
 /**

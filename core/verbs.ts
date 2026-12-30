@@ -40,6 +40,15 @@ export type VerbContext = {
    * carry it. A verb that requires it is a feature's alone.
    */
   from?: string;
+  /**
+   * Whether the agent whose switched call this verb runs for has the verb `name`
+   * switched off (`agent-tools.ts`). For a verb that combines other features' data
+   * (the dashboard): the verbs it calls itself aren't switched, so it asks, and leaves
+   * out what that agent may not read. Set only in the context of a call an agent's
+   * switches let through, for that verb alone (its own calls don't carry it); unset
+   * means no switches apply.
+   */
+  switchedOff?: (name: string) => boolean;
   /** dev-hub's database. A feature touches only its own `<feature>_` tables. */
   db: DatabaseSync;
   /** Publishes an event carrying the changed item: `{ type: "projects.added", project }`. */

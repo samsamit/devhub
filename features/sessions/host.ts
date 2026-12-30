@@ -117,6 +117,7 @@ import { checkFiles } from "@dev-hub/core";
 import type { NewFile, NewImage } from "@dev-hub/core/pure";
 import { createMapper, type Effect, type Mapper } from "./mapping.ts";
 import { createViewers, endsTurn } from "./unread.ts";
+import { endActivity, tidyActivity } from "./activity.ts";
 import { createStore, type RestartMark } from "./store.ts";
 import {
   argsRefusal,
@@ -3073,6 +3074,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       const images = ids.flatMap((sid) =>
         store.items(sid).flatMap((item) => (item.kind === "user" ? item.attachments : [])),
       );
+      endActivity(ctx.db, ids);
       housekeeping.deleteSession(id);
       attachments().remove(images);
       const files = ctx.files;
@@ -3085,6 +3087,7 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
     recover() {
       recovering = true;
       try {
+        tidyActivity(ctx.db);
         store.clearLive();
         // A crash: what was live then was cut off, as a shutdown would have marked it.
         for (const session of store.liveSessions()) {
@@ -3824,7 +3827,9 @@ export function createHost(ctx: VerbContext, options: HostOptions) {
       const next = noteResult(tokens, message.modelUsage);
       if (!next) return;
       l.tokens = next;
+      const before = store.getSession(l.rootId)?.estimatedCostUsd ?? null;
       store.setTokenUse(l.rootId, next);
+      store.recordCost(l.rootId, before);
       return;
     }
     if (message.type !== "assistant" || message.parent_tool_use_id !== null) return;
